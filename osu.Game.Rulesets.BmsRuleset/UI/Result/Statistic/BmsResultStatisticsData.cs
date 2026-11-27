@@ -52,12 +52,9 @@ internal sealed record BmsResultStatisticsData(
     {
         var profile = GameplayProfile.FromMods(score.Mods);
         var timeline = BmsTimelineStatistic.CreateData(profile, beatmap, hitEvents, scoringEvents, minimumDuration);
+        var (scatter, offset) = BmsResultTimingStatistics.Create(profile, beatmap, hitEvents, minimumDuration);
         return new BmsResultStatisticsData(
-            BmsGaugeHistoryGraph.CreateSeries(beatmap, gauges, minimumDuration),
-            [],
-            timeline,
-            BmsHitScatterStatistic.CreateStatistics(profile, beatmap, hitEvents, minimumDuration),
-            BmsHitOffsetStatistic.CreateStatistics(profile, beatmap, hitEvents))
+            BmsGaugeHistoryGraph.CreateSeries(beatmap, gauges, minimumDuration), [], timeline, scatter, offset)
         {
             HitEvents = hitEvents,
             GaugeDuration = Math.Max(timeline.Duration, gauges.Select(entry => entry.Time).DefaultIfEmpty(0).Max()),
@@ -66,20 +63,15 @@ internal sealed record BmsResultStatisticsData(
     }
 
     internal static BmsResultStatisticsData CreateCourse(IReadOnlyList<BmsResultStatisticsData> stages)
-    {
-        var played = stages.Where(stage => stage.HitEvents.Count > 0).ToArray();
-        return combine(stages,
-            BmsHitScatterStatistic.CombineStatistics(played.Select(stage => stage.Scatter).ToArray()),
-            BmsHitOffsetStatistic.CombineStatistics(played.Select(stage => stage.Offset).ToArray()));
-    }
+        => combine(stages, stages.Where(stage => stage.HitEvents.Count > 0).ToArray());
 
     internal static BmsResultStatisticsData Combine(IReadOnlyList<BmsResultStatisticsData> attempts)
-        => combine(attempts, BmsHitScatterStatistic.CombineStatistics(attempts.Select(attempt => attempt.Scatter).ToArray()),
-            BmsHitOffsetStatistic.CombineStatistics(attempts.Select(attempt => attempt.Offset).ToArray()));
+        => combine(attempts, attempts);
 
     private static BmsResultStatisticsData combine(IReadOnlyList<BmsResultStatisticsData> stages,
-        BmsHitScatterStatistic.HitScatterStatistics scatter, BmsHitOffsetStatistic.HitOffsetStatistics offset)
+                                               IReadOnlyList<BmsResultStatisticsData> timingStages)
     {
+        var (scatter, offset) = BmsResultTimingStatistics.Combine(timingStages);
         var durations = stages.Select(stage => stage.GaugeDuration).ToArray();
         return new BmsResultStatisticsData(
             BmsGaugeHistoryGraph.CreateCourseSeries(stages.Select(stage => stage.Gauges).ToArray(), durations),

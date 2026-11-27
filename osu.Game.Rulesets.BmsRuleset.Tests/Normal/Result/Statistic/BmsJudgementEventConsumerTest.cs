@@ -48,7 +48,7 @@ public class BmsJudgementEventConsumerTest
     public void TestTimingProjectionMarksLongNoteRelease()
     {
         var score = createStandardLongNoteScore(HitResult.Great);
-        var data = BmsHitScatterStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, createBeatmap(), score.Score.HitEvents);
+        var data = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, createBeatmap(), score.Score.HitEvents).Scatter;
 
         Assert.Multiple(() =>
         {

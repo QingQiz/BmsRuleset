@@ -52,7 +52,7 @@ public class BmsHitOffsetStatisticTest
 
         var score = new ScoreInfo();
         processor.PopulateScore(score);
-        var statistics = BmsHitOffsetStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, score.HitEvents);
+        var statistics = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, score.HitEvents).Offset;
 
         Assert.Multiple(() =>
         {
@@ -75,12 +75,12 @@ public class BmsHitOffsetStatisticTest
     [Test]
     public void TestPmsStatisticsHaveNoScratch()
     {
-        var statistics = BmsHitOffsetStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE,
+        var statistics = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE,
             createBeatmap(BmsLayoutVariant.Popn9K),
             [
                 new HitEvent(12, 1, HitResult.Great, new BmsNote { Column = 0, StartTime = 1000 }, null, null),
                 new HitEvent(-8, 1, HitResult.Perfect, new BmsNote { Column = 8, StartTime = 1500 }, null, null),
-            ]);
+            ]).Offset;
 
         Assert.That(statistics.Keys.Select(k => k.Label), Is.EqualTo(Enumerable.Range(1, 9).Select(BmsStrings.Key)));
         Assert.That(statistics.Keys[0].Summary.Count, Is.EqualTo(1));
@@ -91,12 +91,12 @@ public class BmsHitOffsetStatisticTest
     [Test]
     public void TestPoorUsesEdgeMatchingTimingDirection()
     {
-        var statistics = BmsHitOffsetStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE,
+        var statistics = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE,
             createBeatmap(BmsLayoutVariant.Bms5K),
             [
                 new HitEvent(-500, 1, HitResult.Meh, new BmsNote { Column = 0, StartTime = 1000 }, null, null),
                 new HitEvent(500, 1, HitResult.Meh, new BmsNote { Column = 0, StartTime = 2000 }, null, null),
-            ]);
+            ]).Offset;
 
         var poorBins = statistics.Overall.BinsByResult[HitResult.Meh];
 
@@ -136,7 +136,7 @@ public class BmsHitOffsetStatisticTest
     [Test]
     public void TestStatisticsAreGroupedByKey()
     {
-        var statistics = BmsHitOffsetStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE,
+        var statistics = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE,
             createBeatmap(BmsLayoutVariant.Bms5K),
             [
                 new HitEvent(-12, 1, HitResult.Great, new BmsNote { Column = 0, StartTime = 1000 }, null, null),
@@ -147,7 +147,7 @@ public class BmsHitOffsetStatisticTest
                 new HitEvent(100, 1, HitResult.Miss, new BmsNote { Column = 0, StartTime = 3000 }, null, null),
                 new HitEvent(0, 1, HitResult.Miss, new HitObject { StartTime = 3250 }, null, null),
                 new HitEvent(5, 1, HitResult.Great, new HitObject { StartTime = 3500 }, null, null),
-            ]);
+            ]).Offset;
 
         Assert.That(statistics.Overall.Count, Is.EqualTo(7));
         Assert.That(statistics.Overall.AverageOffset, Is.EqualTo(1.5).Within(0.001));
@@ -170,15 +170,37 @@ public class BmsHitOffsetStatisticTest
     }
 
     [Test]
+    public void TestHistogramRoundsInEventOrderWhileScatterSortsByChartTime()
+    {
+        var beatmap = createBeatmap(BmsLayoutVariant.Bms5K);
+        var data = BmsResultStatisticsData.Create(new ScoreInfo
+        {
+            HitEvents =
+            [
+                new HitEvent(0.5, 1, HitResult.Great, new BmsNote { Column = 0, StartTime = 1001 }, null, null),
+                new HitEvent(1.5, 1, HitResult.Perfect, new BmsNote { Column = 1, StartTime = 1000 }, null, null),
+                new HitEvent(0.75, 1, HitResult.Good, new BmsNote { Column = 2, StartTime = 1001 }, null, null),
+            ],
+        }, beatmap);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(data.Scatter.Overall.Points.Select(point => point.Offset), Is.EqualTo([1.5, 0.5, 0.75]));
+            Assert.That(data.Offset.Overall.BinsByResult[HitResult.Great][51], Is.EqualTo(1));
+            Assert.That(data.Offset.Overall.BinsByResult[HitResult.Perfect][51], Is.EqualTo(1));
+        });
+    }
+
+    [Test]
     public void TestPressAndReleaseFiltersRecalculateOffsetSummary()
     {
-        var statistics = BmsHitOffsetStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE,
+        var statistics = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE,
             createBeatmap(BmsLayoutVariant.Bms5K),
             [
                 new HitEvent(20, 1, HitResult.Great, new BmsNote { Column = 0, StartTime = 1000 }, null, null),
                 new HitEvent(40, 1, HitResult.Great, new BmsNote { Column = 0, StartTime = 2000 }, null, null),
                 new HitEvent(-10, 1, HitResult.Great, new BmsLongNoteTailHitObject { Column = 0, StartTime = 3000 }, null, null),
-            ]);
+            ]).Offset;
 
         var press = BmsHitOffsetStatistic.FilterStatistics(statistics, true, false);
         var release = BmsHitOffsetStatistic.FilterStatistics(statistics, false, true);

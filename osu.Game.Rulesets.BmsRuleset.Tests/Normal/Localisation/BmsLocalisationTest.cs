@@ -55,8 +55,7 @@ public class BmsLocalisationTest
             HitObjects = [new BmsNote { StartTime = 1000, Column = 1 }],
         };
         var first = BmsTimelineStatistic.CreateData(BmsGameplayProfile.INSTANCE, beatmap, [], []);
-        var offset = BmsHitOffsetStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, []);
-        var scatter = BmsHitScatterStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, []);
+        var (scatter, offset) = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, []);
         var key = localisation.GetLocalisedBindableString(offset.Keys[1].Label);
         var scratch = localisation.GetLocalisedBindableString(scatter.Keys[0].Label);
         var note = localisation.GetLocalisedBindableString(first.Notes.Categories.Single(category => category.Label == BmsStrings.Note).Label);

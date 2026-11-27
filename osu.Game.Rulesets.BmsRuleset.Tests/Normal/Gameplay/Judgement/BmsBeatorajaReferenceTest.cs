@@ -29,7 +29,7 @@ public class BmsBeatorajaReferenceTest
         processor.ApplyTestNonConsumingJudgement(HitResult.Ok, 850, 1000, 1);
         var saved = new ScoreInfo();
         processor.PopulateScore(saved);
-        var statistics = BmsHitScatterStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, saved.HitEvents);
+        var statistics = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, saved.HitEvents).Scatter;
         Assert.That(statistics.Keys[1].Data.Points.Single().DisplayOffset(statistics.Keys[1].Data.OffsetRange), Is.EqualTo(-150));
         Assert.That(statistics.Keys[0].Data.Points, Is.Empty);
         Assert.That(processor.ScoringJudgementEventCount, Is.Zero);

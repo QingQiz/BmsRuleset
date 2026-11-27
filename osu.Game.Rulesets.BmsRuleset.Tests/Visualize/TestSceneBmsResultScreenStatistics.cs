@@ -953,7 +953,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 Origin = Anchor.Centre,
                 Width = 720,
                 AutoSizeAxes = Axes.Y,
-                Child = hitOffsetStatistic = new BmsHitOffsetStatistic(BmsHitOffsetStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()), BmsGameplayProfile.INSTANCE),
+                Child = hitOffsetStatistic = new BmsHitOffsetStatistic(BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()).Offset, BmsGameplayProfile.INSTANCE),
             };
         });
 
@@ -999,7 +999,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 Origin = Anchor.Centre,
                 Width = 720,
                 AutoSizeAxes = Axes.Y,
-                Child = hitOffsetStatistic = new BmsHitOffsetStatistic(BmsHitOffsetStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()), BmsGameplayProfile.INSTANCE),
+                Child = hitOffsetStatistic = new BmsHitOffsetStatistic(BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()).Offset, BmsGameplayProfile.INSTANCE),
             };
         });
 
@@ -1032,7 +1032,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 Width = 720,
                 AutoSizeAxes = Axes.Y,
                 Child = hitScatterStatistic = new BmsHitScatterStatistic(
-                    BmsHitScatterStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()), BmsGameplayProfile.INSTANCE),
+                    BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()).Scatter, BmsGameplayProfile.INSTANCE),
             };
         });
 
@@ -1109,7 +1109,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 Width = 720,
                 AutoSizeAxes = Axes.Y,
                 Child = hitScatterStatistic = new BmsHitScatterStatistic(
-                    BmsHitScatterStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, hitEvents), BmsGameplayProfile.INSTANCE),
+                    BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, hitEvents).Scatter, BmsGameplayProfile.INSTANCE),
             };
         });
 
@@ -1168,7 +1168,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 Width = 720,
                 AutoSizeAxes = Axes.Y,
                 Child = hitScatterStatistic = new BmsHitScatterStatistic(
-                    BmsHitScatterStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()), BmsGameplayProfile.INSTANCE),
+                    BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()).Scatter, BmsGameplayProfile.INSTANCE),
             };
         });
 

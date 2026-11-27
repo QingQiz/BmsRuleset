@@ -66,7 +66,7 @@ public partial class TestSceneBmsBeatorajaPmsConsumers : BmsPlayerTestScene
             Assert.That(((BmsHitObject)hit.HitObject).Column, Is.EqualTo(1));
             Assert.That(hit.HitObject.StartTime, Is.EqualTo(1000));
             Assert.That(hit.TimeOffset, Is.EqualTo(-150));
-            var scatter = BmsHitScatterStatistic.CreateStatistics(BmsGameplayProfile.INSTANCE, (BmsBeatmap)Player.GameplayState.Beatmap, saved.HitEvents);
+            var scatter = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, (BmsBeatmap)Player.GameplayState.Beatmap, saved.HitEvents).Scatter;
             Assert.That(scatter.Keys[1].Data.Points.Single().DisplayOffset(scatter.Keys[1].Data.OffsetRange), Is.EqualTo(-150));
             Assert.That(saved.Statistics.GetValueOrDefault(HitResult.Ok), Is.EqualTo(1));
         }, advanceNormally: true);

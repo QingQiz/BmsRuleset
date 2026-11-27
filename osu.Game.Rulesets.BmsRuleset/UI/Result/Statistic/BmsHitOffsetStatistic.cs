@@ -7,15 +7,10 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using osu.Game.Beatmaps;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Rulesets.BmsRuleset.Beatmaps;
-using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
-using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.Scoring;
 using osuTK;
 using osuTK.Graphics;
@@ -76,46 +71,11 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
             rebuild();
     }
 
-    internal static HitOffsetStatistics CreateStatistics(GameplayProfile profile, IBeatmap playableBeatmap, IReadOnlyList<HitEvent> hitEvents)
-    {
-        var observations = hitEvents.Where(profile.IsTimingEvent).Select(hit => new HitOffsetObservation(hit, profile.TimingKindFor(hit.Result))).ToArray();
-        var noteObservations = observations.Where(observation => observation.Hit.HitObject is BmsHitObject).ToArray();
-
-        var variant = playableBeatmap is BmsBeatmap bms ? bms.LayoutVariant : BmsLayoutVariant.Bms5K;
-        var totalColumns = playableBeatmap is BmsBeatmap { TotalColumns: > 0 } bmsWithColumns
-            ? bmsWithColumns.TotalColumns
-            : Math.Max(BmsLayout.GetTotalColumns(variant), noteObservations.Select(observation => ((BmsHitObject)observation.Hit.HitObject).Column + 1).DefaultIfEmpty(0).Max());
-
-        var hitsByColumn = noteObservations.ToLookup(observation => ((BmsHitObject)observation.Hit.HitObject).Column);
-        var keyIndex = 0;
-
-        var keyGroups = Enumerable.Range(0, totalColumns)
-            .Select(column => new KeyHitOffsetStatistics(labelFor(column, variant, ref keyIndex), createSummary(hitsByColumn[column])))
-            .ToArray();
-
-        return new HitOffsetStatistics(createSummary(observations), keyGroups, observations);
-    }
-
-    private static LocalisableString labelFor(int column, BmsLayoutVariant variant, ref int keyIndex)
-    {
-        if (BmsLayout.IsScratchColumn(column, variant))
-            return BmsStrings.Scratch;
-
-        return BmsStrings.Key(++keyIndex);
-    }
-
-    internal static HitOffsetStatistics CombineStatistics(IReadOnlyList<HitOffsetStatistics> attempts)
+    internal static HitOffsetStatistics CombineStatistics(IReadOnlyList<HitOffsetStatistics> stages, IReadOnlyList<LocalisableString> keyLabels)
     {
         // Keep each stage's interpretation and original offsets when choosing new histogram bins.
-        var observations = attempts.SelectMany(attempt => attempt.Observations).ToArray();
-        var keyCount = attempts.Select(attempt => attempt.Keys.Count).DefaultIfEmpty().Max();
-        var hitsByColumn = observations.Where(observation => observation.Hit.HitObject is BmsHitObject)
-            .ToLookup(observation => ((BmsHitObject)observation.Hit.HitObject).Column);
-        return new HitOffsetStatistics(
-            createSummary(observations),
-            Enumerable.Range(0, keyCount).Select(column => new KeyHitOffsetStatistics(
-                attempts.First(attempt => attempt.Keys.Count > column).Keys[column].Label,
-                createSummary(hitsByColumn[column]))).ToArray(), observations);
+        var observations = stages.SelectMany(stage => stage.Observations).ToArray();
+        return createStatistics(observations, keyLabels);
     }
 
     private void rebuild()
@@ -137,12 +97,16 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
         if (showPresses && showReleases)
             return statistics;
 
-        var observations = statistics.Observations.Where(observation => observation.Hit.HitObject is BmsLongNoteTailHitObject ? showReleases : showPresses).ToArray();
-        var byColumn = observations.Where(observation => observation.Hit.HitObject is BmsHitObject)
-            .ToLookup(observation => ((BmsHitObject)observation.Hit.HitObject).Column);
+        var observations = statistics.Observations.Where(observation => observation.IsRelease ? showReleases : showPresses).ToArray();
+        return createStatistics(observations, statistics.Keys.Select(key => key.Label));
+    }
+
+    private static HitOffsetStatistics createStatistics(IReadOnlyList<BmsResultTimingPoint> observations, IEnumerable<LocalisableString> keyLabels)
+    {
+        var byColumn = BmsResultTimingStatistics.GroupByColumn(observations);
         return new HitOffsetStatistics(
-            createSummary(observations),
-            statistics.Keys.Select((key, column) => key with { Summary = createSummary(byColumn[column]) }).ToArray(),
+            CreateSummary(observations),
+            keyLabels.Select((label, column) => new KeyHitOffsetStatistics(label, CreateSummary(byColumn.GetValueOrDefault(column) ?? []))).ToArray(),
             observations);
     }
 
@@ -218,10 +182,9 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
         ],
     };
 
-    private static HitOffsetSummary createSummary(IEnumerable<HitOffsetObservation> hits)
+    internal static HitOffsetSummary CreateSummary(IReadOnlyList<BmsResultTimingPoint> observations)
     {
-        var hitList = hits.ToList();
-        var timedValues = hitList.Where(h => h.Kind == ResultTimingKind.Timed).Select(h => h.Hit.TimeOffset).ToArray();
+        var timedValues = observations.Where(observation => observation.Kind == ResultTimingKind.Timed).Select(observation => observation.Offset).ToArray();
         var averageOffset = timedValues.Length == 0 ? 0 : timedValues.Average();
         var standardDeviation = timedValues.Length == 0
             ? 0
@@ -230,9 +193,9 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
         var binSize = Math.Max(1, Math.Ceiling(timedValues.Select(Math.Abs).DefaultIfEmpty(0).Max() / bins_per_side));
         var roundUp = true;
 
-        foreach (var observation in hitList)
+        foreach (var observation in observations)
         {
-            var (offset, result) = (observation.Hit.TimeOffset, observation.Hit.Result);
+            var (offset, result) = (observation.Offset, observation.Result);
             if (observation.Kind != ResultTimingKind.Timed)
             {
                 if (!binsByResult.TryGetValue(result, out var untimedBins))
@@ -260,7 +223,7 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
         var results = binsByResult.Keys.OrderBy(r => r.GetIndexForOrderedDisplay()).ToArray();
 
         return new HitOffsetSummary(
-            hitList.Count,
+            observations.Count,
             averageOffset,
             standardDeviation,
             binSize,
@@ -268,10 +231,7 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
             binsByResult);
     }
 
-
-    internal readonly record struct HitOffsetObservation(HitEvent Hit, ResultTimingKind Kind);
-
-    internal sealed record HitOffsetStatistics(HitOffsetSummary Overall, IReadOnlyList<KeyHitOffsetStatistics> Keys, IReadOnlyList<HitOffsetObservation> Observations);
+    internal sealed record HitOffsetStatistics(HitOffsetSummary Overall, IReadOnlyList<KeyHitOffsetStatistics> Keys, IReadOnlyList<BmsResultTimingPoint> Observations);
 
     internal sealed record KeyHitOffsetStatistics(LocalisableString Label, HitOffsetSummary Summary);
 
