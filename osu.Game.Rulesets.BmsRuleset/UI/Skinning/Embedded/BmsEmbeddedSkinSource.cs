@@ -7,7 +7,6 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Audio;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Configuration;
@@ -233,9 +232,7 @@ public sealed class BmsEmbeddedSkinSource : ISkinSource, IDisposable, IBmsGamepl
 
         var widthForNoteHeightScale = widthOverride
                                       ?? GetBaseConfig<float>(new BmsSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.WidthForNoteHeightScale, lookup))?.Value;
-        return new BmsResolvedDrawableFactory(() => textures.Length == 1 && textures[0].DisplayWidth >= 1 && (widthForNoteHeightScale == null || widthForNoteHeightScale > 0)
-            ? new BmsResolvedNoteSprite(textures[0], widthForNoteHeightScale)
-            : new BmsResolvedNotePiece(lookup, textures, widthForNoteHeightScale));
+        return BmsResolvedDrawableFactory.ForNote(lookup, textures, widthForNoteHeightScale);
     }
 
     internal void Refresh() => raiseSourceChanged();

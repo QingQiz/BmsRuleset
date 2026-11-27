@@ -40,13 +40,9 @@ public sealed class BmsEmbeddedSkinFallbackChain : IDisposable
     internal Drawable? GetDrawableComponent(ISkinComponentLookup lookup) =>
         primary.GetDrawableComponent(lookup) ?? fallback?.GetDrawableComponent(lookup);
 
-    internal BmsResolvedDrawableFactory? GetDrawableFactory(BmsSkinComponentLookup lookup)
-    {
-        var primaryFactory = ((IBmsGameplaySkinDrawableSource)primary).GetDrawableFactory(lookup);
-        var fallbackFactory = ((IBmsGameplaySkinDrawableSource?)fallback)?.GetDrawableFactory(lookup);
-
-        return primaryFactory ?? fallbackFactory;
-    }
+    internal BmsResolvedDrawableFactory? GetDrawableFactory(BmsSkinComponentLookup lookup) =>
+        ((IBmsGameplaySkinDrawableSource)primary).GetDrawableFactory(lookup)
+        ?? ((IBmsGameplaySkinDrawableSource?)fallback)?.GetDrawableFactory(lookup);
 
     internal Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT) =>
         primary.GetTexture(componentName, wrapModeS, wrapModeT)
