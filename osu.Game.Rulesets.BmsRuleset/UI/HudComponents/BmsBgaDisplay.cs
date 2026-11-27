@@ -27,6 +27,7 @@ using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.Media.Video;
 using osu.Game.Rulesets.BmsRuleset.Media.Video.Supplemental;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
+using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
@@ -71,7 +72,8 @@ public sealed partial class BmsBgaDisplay : BmsHudComponent, ISerialisableDrawab
     // Otherwise deserialised BGAs would stay in the HUD overlay and render above the playfield.
     public bool RenderOutsideHudVisibility { get; init; } = true;
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.BgaFillScreen), nameof(BmsStrings.BgaFillScreenDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.BgaFillScreen), nameof(BmsStrings.BgaFillScreenDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public BindableBool FillScreen { get; } = new();
 
     private readonly Container layers;

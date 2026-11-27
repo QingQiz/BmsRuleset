@@ -13,7 +13,6 @@ using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics;
-using osu.Game.Overlays.Settings;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
@@ -21,6 +20,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
+using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -76,7 +76,7 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
     public BindableColour4 BackgroundColour { get; } = new(new Color4(13, 16, 20, 255));
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ScoreGraphBackgroundOpacity), nameof(BmsStrings.ScoreGraphBackgroundOpacityDescription),
-        SettingControlType = typeof(SettingsPercentageSlider<float>))]
+        SettingControlType = typeof(BmsSkinFormPercentageSlider))]
     public BindableNumber<float> BackgroundOpacity { get; } = new BindableFloat(0.2f)
     {
         MinValue = 0,
@@ -88,7 +88,7 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
     public BindableColour4 SectionBackgroundColour { get; } = new(new Color4(22, 26, 32, 255));
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ScoreGraphSectionBackgroundOpacity), nameof(BmsStrings.ScoreGraphSectionBackgroundOpacityDescription),
-        SettingControlType = typeof(SettingsPercentageSlider<float>))]
+        SettingControlType = typeof(BmsSkinFormPercentageSlider))]
     public BindableNumber<float> SectionBackgroundOpacity { get; } = new BindableFloat(0.4f)
     {
         MinValue = 0,
@@ -96,13 +96,16 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
         Precision = 0.01f,
     };
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ScoreGraphShowBars), nameof(BmsStrings.ScoreGraphShowBarsDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ScoreGraphShowBars), nameof(BmsStrings.ScoreGraphShowBarsDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public BindableBool ShowBars { get; } = new(true);
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ScoreGraphShowScoreDifference), nameof(BmsStrings.ScoreGraphShowScoreDifferenceDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ScoreGraphShowScoreDifference), nameof(BmsStrings.ScoreGraphShowScoreDifferenceDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public BindableBool ShowScoreDifference { get; } = new(true);
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ScoreGraphShowJudgementComparison), nameof(BmsStrings.ScoreGraphShowJudgementComparisonDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ScoreGraphShowJudgementComparison), nameof(BmsStrings.ScoreGraphShowJudgementComparisonDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public BindableBool ShowJudgementComparison { get; } = new(true);
 
     private readonly List<Box> sectionBackgrounds = [];

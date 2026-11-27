@@ -7,6 +7,7 @@ using osu.Framework.Threading;
 using osu.Game.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
+using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Configuration;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
@@ -19,7 +20,8 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 public sealed partial class BmsComboCounter : BmsHudComponent
 {
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.AutoHideDelay), nameof(BmsStrings.AutoHideDelayDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.AutoHideDelay), nameof(BmsStrings.AutoHideDelayDescription),
+        SettingControlType = typeof(BmsSkinFormSlider<float>))]
     public BindableFloat AutoHideDelay { get; } = new(3f)
     {
         MinValue = -1f,
@@ -27,7 +29,8 @@ public sealed partial class BmsComboCounter : BmsHudComponent
         Precision = 1f,
     };
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.MinVisibleCombo), nameof(BmsStrings.MinVisibleComboDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.MinVisibleCombo), nameof(BmsStrings.MinVisibleComboDescription),
+        SettingControlType = typeof(BmsSkinFormSlider<int>))]
     public Bindable<int> MinVisibleCombo { get; } = new BindableInt(10)
     {
         MinValue = 0,

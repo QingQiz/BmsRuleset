@@ -8,7 +8,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Configuration;
-using osu.Game.Overlays.Settings;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
@@ -19,6 +18,7 @@ using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
+using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
 using osu.Game.Screens.Play.HUD;
@@ -32,7 +32,8 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
 {
     private const float judgement_line = 0.25f;
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerTimeRange), nameof(BmsStrings.ReplayVisualizerTimeRangeDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerTimeRange), nameof(BmsStrings.ReplayVisualizerTimeRangeDescription),
+        SettingControlType = typeof(BmsSkinFormSlider<float>))]
     public BindableNumber<float> TimeRange { get; } = new BindableFloat(4)
     {
         MinValue = 1,
@@ -40,14 +41,16 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
         Precision = 0.1f,
     };
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerShowNotes), nameof(BmsStrings.ReplayVisualizerShowNotesDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerShowNotes), nameof(BmsStrings.ReplayVisualizerShowNotesDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public BindableBool ShowNotes { get; } = new(true);
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerShowInputs), nameof(BmsStrings.ReplayVisualizerShowInputsDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerShowInputs), nameof(BmsStrings.ReplayVisualizerShowInputsDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public BindableBool ShowInputs { get; } = new(true);
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerBackgroundOpacity), nameof(BmsStrings.ReplayVisualizerBackgroundOpacityDescription),
-        SettingControlType = typeof(SettingsPercentageSlider<float>))]
+        SettingControlType = typeof(BmsSkinFormPercentageSlider))]
     public BindableNumber<float> BackgroundOpacity { get; } = new BindableFloat(0.65f)
     {
         MinValue = 0,

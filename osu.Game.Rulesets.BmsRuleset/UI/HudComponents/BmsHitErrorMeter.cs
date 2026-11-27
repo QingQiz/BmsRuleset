@@ -10,7 +10,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Configuration;
-using osu.Game.Overlays.Settings;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
@@ -19,6 +18,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
+using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
@@ -31,7 +31,8 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 [Cached]
 public partial class BmsHitErrorMeter : HitErrorMeter
 {
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterLineThickness), nameof(BmsStrings.HitErrorMeterLineThicknessDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterLineThickness), nameof(BmsStrings.HitErrorMeterLineThicknessDescription),
+        SettingControlType = typeof(BmsSkinFormSlider<float>))]
     public BindableNumber<float> JudgementLineThickness { get; } = new BindableFloat(3)
     {
         MinValue = 1,
@@ -39,7 +40,8 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         Precision = 0.1f,
     };
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterColourBarHeight), nameof(BmsStrings.HitErrorMeterColourBarHeightDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterColourBarHeight), nameof(BmsStrings.HitErrorMeterColourBarHeightDescription),
+        SettingControlType = typeof(BmsSkinFormSlider<float>))]
     public BindableNumber<float> ColourBarHeight { get; } = new BindableFloat(bar_height)
     {
         MinValue = 0,
@@ -48,7 +50,7 @@ public partial class BmsHitErrorMeter : HitErrorMeter
     };
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterBackgroundOpacity), nameof(BmsStrings.HitErrorMeterBackgroundOpacityDescription),
-        SettingControlType = typeof(SettingsPercentageSlider<float>))]
+        SettingControlType = typeof(BmsSkinFormPercentageSlider))]
     public BindableNumber<float> BackgroundOpacity { get; } = new BindableFloat(0.6f)
     {
         MinValue = 0,
@@ -56,7 +58,8 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         Precision = 0.01f,
     };
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterFadeDuration), nameof(BmsStrings.HitErrorMeterFadeDurationDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterFadeDuration), nameof(BmsStrings.HitErrorMeterFadeDurationDescription),
+        SettingControlType = typeof(BmsSkinFormSlider<float>))]
     public BindableNumber<float> JudgementFadeDuration { get; } = new BindableFloat(10)
     {
         MinValue = 0.1f,
@@ -64,10 +67,12 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         Precision = 0.1f,
     };
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterShowEmptyPoor), nameof(BmsStrings.HitErrorMeterShowEmptyPoorDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterShowEmptyPoor), nameof(BmsStrings.HitErrorMeterShowEmptyPoorDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public Bindable<bool> ShowEmptyPoor { get; } = new BindableBool(true);
 
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterShowPoor), nameof(BmsStrings.HitErrorMeterShowPoorDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterShowPoor), nameof(BmsStrings.HitErrorMeterShowPoorDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public Bindable<bool> ShowPoor { get; } = new BindableBool(true);
 
     private const float bar_height = 3;

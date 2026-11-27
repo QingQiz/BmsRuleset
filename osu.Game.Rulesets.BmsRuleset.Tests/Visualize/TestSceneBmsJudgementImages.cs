@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,7 +9,8 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
-using osu.Game.Overlays.Settings;
+using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Overlays;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
@@ -24,6 +24,9 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 
 public partial class TestSceneBmsJudgementImages : BmsPlayerTestScene
 {
+    [Cached]
+    private readonly OverlayColourProvider colourProvider = new(OverlayColourScheme.Blue);
+
     protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
     {
         var beatmap = BmsTestBeatmaps.CreateBeatmap();
@@ -39,7 +42,7 @@ public partial class TestSceneBmsJudgementImages : BmsPlayerTestScene
         const string image_name = "custom-judgement.png";
         const int image_width = 93;
         const int image_height = 19;
-        var controls = Array.Empty<SettingsDropdown<string>>();
+        FillFlowContainer settings = null!;
 
         AddStep("add an image to a copy of the built-in skin", () =>
         {
@@ -58,22 +61,21 @@ public partial class TestSceneBmsJudgementImages : BmsPlayerTestScene
         AddUntilStep("playfield HUD loaded", () => Player.IsLoaded && playfieldHud().ComponentsLoaded);
         AddStep("open judgement display settings", () =>
         {
-            controls = display().CreateSettingsControls().OfType<SettingsDropdown<string>>().ToArray();
-            Add(new FillFlowContainer
+            Add(settings = new FillFlowContainer
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
                 Width = 250,
                 AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
-                Children = controls
+                ChildrenEnumerable = display().CreateSettingsControls()
             });
         });
         AddUntilStep("each grade offers default, imported, and built-in images", () =>
-            controls.Length == 6 && controls.All(control => control.IsLoaded
+            controls().Count() == 6 && controls().All(control => control.IsLoaded
                 && control.Items.Contains(string.Empty) && control.Items.Contains(image_name) && control.Items.Contains(builtInImage)));
         AddStep("choose the imported image only for E-POOR", () =>
-            controls.Single(control => control.LabelText.Equals(BmsStrings.JudgementDisplayMissImage)).Current.Value = image_name);
+            controls().Single(control => control.Caption.Equals(BmsStrings.JudgementDisplayMissImage)).Current.Value = image_name);
         AddAssert("POOR keeps its own default image", () => display().MissImage.Value == image_name && display().MehImage.IsDefault);
         AddAssert("only one grade uses the custom image", () => customJudgements().Count(), () => Is.EqualTo(1));
         var customJudgementWasVisible = false;
@@ -94,7 +96,7 @@ public partial class TestSceneBmsJudgementImages : BmsPlayerTestScene
         });
         AddUntilStep("the custom judgement is visible", () => customJudgementWasVisible);
         AddStep("choose a built-in image for PGREAT", () =>
-            controls.Single(control => control.LabelText.Equals(BmsStrings.JudgementDisplayPerfectImage)).Current.Value = builtInImage);
+            controls().Single(control => control.Caption.Equals(BmsStrings.JudgementDisplayPerfectImage)).Current.Value = builtInImage);
         AddAssert("the built-in image and its display scale are applied", selectedBuiltInImageIsReady);
         AddStep("save and reload the playfield layout", () =>
         {
@@ -107,6 +109,8 @@ public partial class TestSceneBmsJudgementImages : BmsPlayerTestScene
         AddAssert("no grade uses the custom file", () => !customJudgements().Any());
 
         return;
+
+        IEnumerable<FormDropdown<string>> controls() => settings.ChildrenOfType<FormDropdown<string>>();
 
         SkinManager skins() => Dependencies.Get<SkinManager>();
 

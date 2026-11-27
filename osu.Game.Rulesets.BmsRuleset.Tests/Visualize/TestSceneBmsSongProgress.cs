@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
@@ -11,11 +12,15 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
+using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Overlays;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
+using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 using osu.Game.Rulesets.Judgements;
@@ -31,6 +36,9 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 [TestFixture]
 public partial class TestSceneBmsSongProgress : BmsPlayerTestScene
 {
+    [Cached]
+    private readonly OverlayColourProvider colourProvider = new(OverlayColourScheme.Blue);
+
     private bool tapWindowChart;
 
     [SetUp]
@@ -403,6 +411,9 @@ public partial class TestSceneBmsSongProgress : BmsPlayerTestScene
         Box badWindow() => meter().ChildrenOfType<Box>().Single(child => child.Name == $"{HitResult.Ok} window");
         Container colourBar() => meter().ChildrenOfType<Container>().Single(child => child.Name == "judgement windows");
         Drawable judgements() => meter().Judgements;
+        FillFlowContainer settings = null!;
+        FormSliderBar<float> opacity() => settings.ChildrenOfType<FormSliderBar<float>>()
+            .Single(control => control.Caption.Equals(BmsStrings.HitErrorMeterBackgroundOpacity));
 
         float originalWindowWidth = 0;
         float originalJudgementHeight = 0;
@@ -422,13 +433,24 @@ public partial class TestSceneBmsSongProgress : BmsPlayerTestScene
             var background = meter().ChildrenOfType<Box>().Single(child => child.Name == "background");
             return background.Colour == Colour4.Black && background.Alpha == 0.6f;
         });
-        AddStep("make background transparent", () => meter().BackgroundOpacity.Value = 0);
+        AddStep("open hit error meter settings", () => Add(settings = new FillFlowContainer
+        {
+            Anchor = Anchor.TopRight,
+            Origin = Anchor.TopRight,
+            Width = 250,
+            AutoSizeAxes = Axes.Y,
+            Direction = FillDirection.Vertical,
+            ChildrenEnumerable = meter().CreateSettingsControls()
+        }));
+        AddUntilStep("opacity slider is ready", () => opacity().IsLoaded);
+        AddAssert("opacity slider uses percentages", () => opacity().DisplayAsPercentage);
+        AddStep("make background transparent", () => opacity().Current.Value = 0);
         AddAssert("only background becomes transparent", () =>
             meter().ChildrenOfType<Box>().Single(child => child.Name == "background").Alpha == 0
             && badWindow().IsPresent && meter().ChildrenOfType<Triangle>().Single().IsPresent);
-        AddStep("make background opaque", () => meter().BackgroundOpacity.Value = 1);
+        AddStep("make background opaque", () => opacity().Current.Value = 1);
         AddAssert("background is fully opaque", () => meter().ChildrenOfType<Box>().Single(child => child.Name == "background").Alpha == 1);
-        AddStep("restore background opacity", () => meter().BackgroundOpacity.SetDefault());
+        AddStep("restore background opacity", () => opacity().SetDefault());
         AddAssert("meter has one window bar", () => meter().ChildrenOfType<Container>().Count(child => child.Name == "judgement windows") == 1);
         AddStep("thicken colour bar", () => meter().ColourBarHeight.Value = 5.5f);
         AddAssert("colour bar uses configured height", () => Math.Abs(colourBar().DrawHeight - 5.5f * LegacySkin.STABLE_MAGIC_SCALE_FACTOR) < 0.001);

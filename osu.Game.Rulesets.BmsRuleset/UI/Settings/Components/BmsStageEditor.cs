@@ -1,19 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
-using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
-using osu.Framework.Input;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
-using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays.Settings;
@@ -92,12 +87,12 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
         {
             Children =
             [
-                withCaptionActions(new FormCheckBox
+                new FormCheckBox
                 {
                     Caption = BmsStrings.StageKeepTotalWidth,
                     HintText = BmsStrings.StageKeepTotalWidthDescription,
                     Current = settingValue(true, style.KeepTotalWidth, (currentStyle, value) => currentStyle.KeepTotalWidth = value ?? true),
-                }),
+                }.WithCaptionActions(colours),
                 boundSlider(BmsStrings.NoteHeightScale, BmsStrings.NoteHeightScaleDescription, stage.NoteHeightScale),
             ],
         });
@@ -163,8 +158,8 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
                 Children =
                 [
                     imageFileSelector(BmsStageImage.HitTarget, null, style, files, BmsStrings.StageHitTarget),
-                    withCaptionActions(slider(BmsStrings.StageHitTargetHeight, 1, style.HitTargetHeightScale, 0.1f, BmsStageStyle.MAX_HIT_TARGET_HEIGHT_SCALE,
-                        (currentStyle, value) => currentStyle.HitTargetHeightScale = value)),
+                    slider(BmsStrings.StageHitTargetHeight, 1, style.HitTargetHeightScale, 0.1f, BmsStageStyle.MAX_HIT_TARGET_HEIGHT_SCALE,
+                        (currentStyle, value) => currentStyle.HitTargetHeightScale = value).WithCaptionActions(colours),
                     boundSlider(BmsStrings.JudgementLineOffset, BmsStrings.JudgementLineOffsetDescription, stage.JudgementLineOffset),
                     boundSlider(BmsStrings.LightPositionOffset, BmsStrings.LightPositionOffsetDescription, stage.LightPositionOffset),
                 ],
@@ -173,9 +168,9 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
             {
                 Children =
                 [
-                    withCaptionActions(new FormCheckBox { Caption = BmsStrings.StageShowMeasureLines, Current = showLines }),
-                    withCaptionActions(slider(BmsStrings.StageBarHeight, baseBarHeight, style.BarHeight, 0, BmsStageStyle.MAX_LINE_WIDTH,
-                        (currentStyle, value) => currentStyle.BarHeight = value)),
+                    new FormCheckBox { Caption = BmsStrings.StageShowMeasureLines, Current = showLines }.WithCaptionActions(colours),
+                    slider(BmsStrings.StageBarHeight, baseBarHeight, style.BarHeight, 0, BmsStageStyle.MAX_LINE_WIDTH,
+                        (currentStyle, value) => currentStyle.BarHeight = value).WithCaptionActions(colours),
                     new SettingsColour { LabelText = BmsStrings.StageBarColour, Current = colour },
                 ],
             },
@@ -205,7 +200,7 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
         // The toolbox listens to top-level settings only; these sliders still edit the original HUD bindables.
         if (changeHandler != null)
             control.ValueChanged += changeHandler.SaveState;
-        return withCaptionActions(control);
+        return control.WithCaptionActions(colours);
     }
 
     private void rebuildLaneFields()
@@ -322,9 +317,9 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
                                  Func<int, float>? defaultValue = null)
     {
         if (count == 1)
-            return withCaptionActions(control);
+            return control.WithCaptionActions(colours);
 
-        return withCaptionActions(control, label, () => updateStyle(style =>
+        return control.WithCaptionActions(colours, label, () => updateStyle(style =>
         {
             var entries = values(style);
             var value = control.Current.Value;
@@ -344,7 +339,7 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
         imageName.BindValueChanged(change => updateStyle(currentStyle => currentStyle.SetImage(slot, selectedColumn, change.NewValue)));
         var original = baseImageName(slot, selectedColumn);
         var defaultLabel = original == null ? BmsStrings.StageUseSkin : BmsStrings.StageUseSkinImage(original);
-        var control = new StageImageDropdown(name => string.IsNullOrEmpty(name) ? defaultLabel : files.GetValueOrDefault(name, name))
+        var control = new BmsSkinEditorControls.ImageDropdown(name => string.IsNullOrEmpty(name) ? defaultLabel : files.GetValueOrDefault(name, name))
         {
             Caption = label,
             AlwaysShowSearchBar = true,
@@ -353,9 +348,9 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
         };
         var count = BmsLayout.GetTotalColumns(layout);
         if (selectedColumn == null || count == 1)
-            return withCaptionActions(control);
+            return control.WithCaptionActions(colours);
 
-        return withCaptionActions(control, BmsStrings.StageApplyToAllColumns, () => updateStyle(currentStyle =>
+        return control.WithCaptionActions(colours, BmsStrings.StageApplyToAllColumns, () => updateStyle(currentStyle =>
         {
             currentStyle.SetImage(slot, null, null);
             for (var i = 0; i < count; i++)
@@ -393,115 +388,6 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
     }
 
     private IReadOnlyDictionary<string, string> imageFiles() => BmsSkinImageFiles.StageChoices(skins, stage.GameplaySkin);
-
-    private Drawable withCaptionActions<T>(IHasCurrentValue<T> control, LocalisableString applyLabel = default, Action? apply = null)
-    {
-        var drawable = (Drawable)control;
-        var value = control.Current;
-        drawable.OnLoadComplete += _ =>
-        {
-            var caption = findCaption(drawable)!;
-            caption.OnLoadComplete += _ =>
-            {
-                var text = (OsuTextFlowContainer)getInternalChildren(caption).Single();
-                var resetButton = new CaptionActionButton
-                {
-                    Size = new Vector2(16),
-                    // Match the question mark inside the help circle while keeping the full hit target.
-                    IconScale = new Vector2(0.34f),
-                    Icon = FontAwesome.Solid.Undo,
-                    IconColour = colours.BlueLight,
-                    TooltipText = BmsStrings.StageRestoreDefault,
-                    Action = () =>
-                    {
-                        // Commit a focused number field before resetting it.
-                        drawable.FindClosestParent<IFocusManager>()!.ChangeFocus(null);
-                        value.SetDefault();
-                    },
-                };
-
-                resetButton.Add(new Circle
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Size = new Vector2(11),
-                    Depth = 1,
-                    Colour = colours.Gray4,
-                });
-
-                var actions = new CaptionActions
-                {
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Horizontal,
-                    Children = [resetButton],
-                };
-
-                if (apply != null)
-                {
-                    actions.Add(new CaptionActionButton
-                    {
-                        Size = new Vector2(16),
-                        IconScale = new Vector2(0.58f),
-                        Icon = FontAwesome.Regular.Clone,
-                        TooltipText = applyLabel,
-                        Action = () =>
-                        {
-                            drawable.FindClosestParent<IFocusManager>()!.ChangeFocus(null);
-                            apply();
-                        },
-                    });
-                }
-
-                updateReset();
-                value.ValueChanged += _ => updateReset();
-                value.DefaultChanged += _ => updateReset();
-                value.DisabledChanged += _ => updateReset();
-
-                // Use the caption's text flow so the actions follow the help icon even when a translation wraps.
-                text.AddArbitraryDrawable(actions);
-
-                void updateReset()
-                {
-                    var canReset = !value.IsDefault && !value.Disabled;
-                    resetButton.Alpha = canReset ? 1 : 0;
-                    resetButton.Enabled.Value = canReset;
-                }
-            };
-        };
-        return drawable;
-    }
-
-    private sealed partial class CaptionActions : FillFlowContainer<IconButton>, IHasLineBaseHeight
-    {
-        // FormFieldCaption draws its 10-unit help icon one unit below the baseline.
-        public float LineBaseHeight => DrawHeight > 0 ? DrawHeight / 2 + 4 : 0;
-    }
-
-    private sealed partial class CaptionActionButton : IconButton
-    {
-        public override bool HandlePositionalInput => Enabled.Value && base.HandlePositionalInput;
-    }
-
-    private static FormFieldCaption? findCaption(Drawable drawable)
-    {
-        if (drawable is FormFieldCaption caption)
-            return caption;
-
-        if (drawable is CompositeDrawable composite)
-        {
-            foreach (var child in getInternalChildren(composite))
-            {
-                if (findCaption(child) is { } found)
-                    return found;
-            }
-        }
-
-        return null;
-    }
-
-    // Form controls construct their captions privately and expose no caption accessory slot.
-    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_InternalChildren")]
-    private static extern IReadOnlyList<Drawable> getInternalChildren(CompositeDrawable drawable);
 
     private FormSliderBar<float> slider(LocalisableString caption, float defaultValue, float? value, float min, float max, Action<BmsStageStyle, float?> apply)
     {
@@ -652,21 +538,5 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
                 TooltipText = tooltipText;
             }
         }
-    }
-
-    private sealed partial class StageImageDropdown(Func<string, LocalisableString> name) : FormDropdown<string>
-    {
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
-
-            // The header's last child is its full-area click handler. Give the caption buttons priority.
-            changeInternalChildDepth(Header, getInternalChildren(Header).Last(), 1);
-        }
-
-        protected override LocalisableString GenerateItemText(string item) => name(item);
-
-        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ChangeInternalChildDepth")]
-        private static extern void changeInternalChildDepth(CompositeDrawable parent, Drawable child, float depth);
     }
 }

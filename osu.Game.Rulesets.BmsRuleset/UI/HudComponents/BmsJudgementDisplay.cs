@@ -5,16 +5,15 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Localisation;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Platform;
 using osu.Game.Configuration;
-using osu.Game.Graphics.UserInterface;
-using osu.Game.Overlays.Settings;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
+using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Configuration;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Embedded;
 using osu.Game.Rulesets.Scoring;
@@ -25,7 +24,8 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 
 public sealed partial class BmsJudgementDisplay : BmsHudComponent
 {
-    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.JudgementDisplayShowEmptyPoor), nameof(BmsStrings.JudgementDisplayShowEmptyPoorDescription))]
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.JudgementDisplayShowEmptyPoor), nameof(BmsStrings.JudgementDisplayShowEmptyPoorDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
     public Bindable<bool> ShowEmptyPoor { get; } = new BindableBool(true);
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.JudgementDisplayPerfectImage), nameof(BmsStrings.JudgementDisplayImageDescription), SettingControlType = typeof(ImageSelector))]
@@ -202,27 +202,20 @@ public sealed partial class BmsJudgementDisplay : BmsHudComponent
         drawable.PlayAnimation();
     }
 
-    private sealed partial class ImageSelector : SettingsDropdown<string>
+    private sealed partial class ImageSelector : BmsSkinFormSetting<string>
     {
-        public ImageSelector()
+        protected override IHasCurrentValue<string> CreateFormControl()
         {
-            AlwaysShowSearchBar = true;
-        }
-
-        [BackgroundDependencyLoader]
-        private void load(SkinManager skins)
-        {
+            var skins = Dependencies.Get<SkinManager>();
             var display = (BmsJudgementDisplay)SettingSourceObject;
             // Preserve saved choices even when their source files have been removed.
-            Items = BmsSkinImageFiles.Enumerate(skins, display.activeSkin).Prepend(string.Empty).Append(Current.Value).Distinct(StringComparer.Ordinal);
-        }
-
-        protected override OsuDropdown<string> CreateDropdown() => new ImageDropdown();
-
-        private sealed partial class ImageDropdown : DropdownControl
-        {
-            protected override LocalisableString GenerateItemText(string item)
-                => string.IsNullOrEmpty(item) ? BmsStrings.JudgementDisplayDefaultImage : item;
+            return new BmsSkinEditorControls.ImageDropdown(item => string.IsNullOrEmpty(item) ? BmsStrings.JudgementDisplayDefaultImage : item)
+            {
+                Caption = LabelText,
+                HintText = TooltipText,
+                AlwaysShowSearchBar = true,
+                Items = BmsSkinImageFiles.Enumerate(skins, display.activeSkin).Prepend(string.Empty).Append(Current.Value).Distinct(StringComparer.Ordinal)
+            };
         }
     }
 }

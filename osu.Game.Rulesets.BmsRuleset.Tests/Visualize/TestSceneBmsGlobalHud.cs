@@ -3,11 +3,19 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Input;
+using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.UserInterface;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays.SkinEditor;
+using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
+using osu.Game.Screens.Edit;
 using osu.Game.Skinning;
 using osu.Game.Tests.Visual;
 using osuTK;
@@ -19,6 +27,9 @@ public partial class TestSceneBmsGlobalHud : BmsPlayerTestScene
 {
     [Cached]
     private readonly SkinEditorOverlay skinEditor = new(new ScalingContainer());
+
+    [Cached]
+    private readonly EditorClipboard clipboard = new();
 
     private ArgonSkin skin = null!;
 
@@ -80,7 +91,7 @@ public partial class TestSceneBmsGlobalHud : BmsPlayerTestScene
         BmsBgaDisplay display() => rulesetHud().Components.OfType<BmsBgaDisplay>().Single();
         var size = new Vector2(320, 240);
         var position = new Vector2(20, 40);
-        SkinEditorChangeHandler changes = null!;
+        SkinEditor editor = null!;
 
         AddStep("load player", LoadPlayer);
         AddUntilStep("ruleset HUD loaded", () => Player.IsLoaded && rulesetHud().ComponentsLoaded);
@@ -89,20 +100,35 @@ public partial class TestSceneBmsGlobalHud : BmsPlayerTestScene
             display().FillScreen.Value = false;
             display().Size = size;
             display().Position = position;
-            changes = new SkinEditorChangeHandler(rulesetHud());
         });
-        AddStep("enable full screen", () =>
+        AddStep("open BGA settings in the skin editor", () =>
         {
-            changes.BeginChange();
-            display().FillScreen.Value = true;
-            changes.EndChange();
+            Add(editor = new SkinEditor(rulesetHud()));
+            editor.Show();
         });
-        AddStep("undo full screen", () => changes.RestoreState(-1));
+        AddUntilStep("skin editor is ready", () => editor.IsLoaded && editor.Alpha == 1);
+        AddStep("select the BGA display", () => editor.SelectedComponents.Add(display()));
+        waitForFullScreenSwitch();
+        AddStep("enable full screen", () => fullScreen().ChildrenOfType<SwitchButton>().Single().TriggerClick());
+        AddAssert("BGA fills the screen", () => display().FillScreen.Value);
+        AddStep("undo full screen", () => editor.OnPressed(new KeyBindingPressEvent<PlatformAction>(new InputState(), PlatformAction.Undo)));
         AddAssert("fixed BGA layout restored", () => (display().RelativeSizeAxes, display().Size, display().Position),
             () => Is.EqualTo((Axes.None, size, position)));
-        AddStep("redo full screen", () => changes.RestoreState(1));
+        AddStep("redo full screen", () => editor.OnPressed(new KeyBindingPressEvent<PlatformAction>(new InputState(), PlatformAction.Redo)));
         AddAssert("full-screen BGA layout restored", () => (display().RelativeSizeAxes, display().Size, display().Position),
             () => Is.EqualTo((Axes.Both, Vector2.One, Vector2.Zero)));
+        AddStep("reselect the BGA display after redo", () => editor.SelectedComponents.Add(display()));
+        waitForFullScreenSwitch();
+        AddStep("restore the full-screen default", () => fullScreen().ChildrenOfType<IconButton>()
+            .Single(button => button.Icon.Equals(FontAwesome.Solid.Undo)).TriggerClick());
+        AddAssert("the full-screen switch and component are back to default", () => fullScreen().Current.IsDefault && display().FillScreen.IsDefault);
+
+        return;
+
+        FormCheckBox fullScreen() => editor.ChildrenOfType<FormCheckBox>().Single(control => control.Caption.Equals(BmsStrings.BgaFillScreen));
+
+        void waitForFullScreenSwitch() => AddUntilStep("full-screen switch is ready", () => editor.ChildrenOfType<FormCheckBox>()
+            .Any(control => control.Caption.Equals(BmsStrings.BgaFillScreen) && control.IsLoaded));
     }
 
     [Test]
