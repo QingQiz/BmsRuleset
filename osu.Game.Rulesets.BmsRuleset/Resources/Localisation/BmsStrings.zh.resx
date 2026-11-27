@@ -737,7 +737,7 @@
   <data name="long_note_mode_longnote" xml:space="preserve"><value>LN</value></data>
   <data name="long_note_mode_chargenote" xml:space="preserve"><value>CN</value></data>
   <data name="long_note_mode_hellchargenote" xml:space="preserve"><value>HCN</value></data>
-  <data name="stage_column_settings" xml:space="preserve"><value>轨道</value></data>
+  <data name="stage_column_settings" xml:space="preserve"><value>列设置</value></data>
   <data name="stage_keep_total_width" xml:space="preserve"><value>保持总宽度</value></data>
   <data name="stage_keep_total_width_description" xml:space="preserve"><value>编辑列宽或列间距时，将所有列和间距缩放到当前 Stage 的总宽度。</value></data>
   <data name="stage_boundary_settings" xml:space="preserve"><value>列间距和分隔线</value></data>

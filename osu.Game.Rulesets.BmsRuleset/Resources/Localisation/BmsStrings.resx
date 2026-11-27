@@ -737,7 +737,7 @@ Click to open the BMS log for the complete list and error details.</value>
   <data name="long_note_mode_longnote" xml:space="preserve"><value>LN</value></data>
   <data name="long_note_mode_chargenote" xml:space="preserve"><value>CN</value></data>
   <data name="long_note_mode_hellchargenote" xml:space="preserve"><value>HCN</value></data>
-  <data name="stage_column_settings" xml:space="preserve"><value>Track</value></data>
+  <data name="stage_column_settings" xml:space="preserve"><value>Lanes</value></data>
   <data name="stage_keep_total_width" xml:space="preserve"><value>Keep total width</value></data>
   <data name="stage_keep_total_width_description" xml:space="preserve"><value>Fit the columns and gaps to the current Stage width when editing their sizes.</value></data>
   <data name="stage_boundary_settings" xml:space="preserve"><value>Column spacing and dividers</value></data>
