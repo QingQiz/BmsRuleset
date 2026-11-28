@@ -17,6 +17,7 @@ using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -28,6 +29,7 @@ using osu.Game.Overlays.Mods;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.Mods;
@@ -88,6 +90,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
     private bool inputValid = true;
     private bool loading;
     private bool refreshingMods;
+    private ModSettingChangeTracker? profileSettings;
     private bool startInputEdited;
     private bool endInputEdited;
     private BmsPracticeSettingsStore? store;
@@ -571,14 +574,22 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
         refreshingMods = true;
         modSelect.SelectedMods.Value = localMods.Where(mod => mod.Type != ModType.System).ToArray();
         refreshingMods = false;
+        profileSettings?.Dispose();
+        profileSettings = new ModSettingChangeTracker(modSelect.SelectedMods.Value.Where(mod => mod is IApplicableToGameplayProfile));
+        profileSettings.SettingChanged = _ => Scheduler.AddOnce(refreshProfileSettings);
     }
 
+    private void refreshProfileSettings() => updateLocalMods(modSelect.SelectedMods.Value);
+
     private void selectedModsChanged(ValueChangedEvent<IReadOnlyList<Mod>> e)
+        => updateLocalMods(e.NewValue);
+
+    private void updateLocalMods(IReadOnlyList<Mod> selected)
     {
         if (refreshingMods || !ownsModSelect && State.Value != Visibility.Visible)
             return;
 
-        var values = e.NewValue.Where(mod => mod.Type != ModType.System).Concat(localMods.OfType<BmsModBranchReplay>());
+        var values = selected.Where(mod => mod.Type != ModType.System).Concat(localMods.OfType<BmsModBranchReplay>());
         localMods = BmsPracticeSession.PrepareMods(values);
         ActivateModSelection();
         refreshChart();
@@ -644,6 +655,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
 
     protected override void Dispose(bool isDisposing)
     {
+        profileSettings?.Dispose();
         modSelect.SelectedMods.ValueChanged -= selectedModsChanged;
         conversionCancellation?.Cancel();
         conversionCancellation?.Dispose();

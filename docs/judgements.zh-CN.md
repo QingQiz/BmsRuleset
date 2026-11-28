@@ -504,6 +504,8 @@ $$
 本节记录 osu!BMS 单曲与练习中 **LR2（R2）** Mod 使用的 LR2oraja 兼容规则。所有布局的键盘与皿使用同一套窗口，
 长音符统一转换为经典 LN。
 
+在 Mod 自定义面板勾选 **使用原版 LR2 规则**，可切换到 **LR2 beta3 100201**。原版预设以整数毫秒判定，使用谱面的 `#RANK`（0–3，其余按 Normal），并提供 Normal、Easy、Hard 和 Hazard 血条。它使用经典 LN，移除地雷；Auto Gauge 在这四档中切换。下表均为默认的 LR2oraja 兼容规则。
+
 <a id="lr2-timing-windows"></a>
 
 ### 判定等级与窗口

@@ -1085,6 +1085,10 @@ public static class BmsStrings
 
     public static LocalisableString ModLr2 => get("mod_lr2");
 
+    public static LocalisableString Lr2UseOriginal => get("lr2_use_original");
+
+    public static LocalisableString Lr2UseOriginalDescription => get("lr2_use_original_description");
+
     public static LocalisableString ModConstant => get("mod_constant");
 
     public static LocalisableString ModHideScratch => get("mod_hide_scratch");

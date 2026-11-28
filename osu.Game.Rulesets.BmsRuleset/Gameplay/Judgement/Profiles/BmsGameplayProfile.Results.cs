@@ -12,7 +12,7 @@ using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 
-internal sealed partial class BmsGameplayProfile
+internal partial class BmsGameplayProfile
 {
     internal override LocalisableString ScoreLabel => BmsStrings.ExScore;
 

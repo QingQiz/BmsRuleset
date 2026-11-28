@@ -58,9 +58,6 @@ public enum BmsGauge
 /// <remarks>Active hold interactions take priority. Playable targets precede empty POOR targets, and shared-input candidates are dispatched separately.</remarks>
 public enum BmsSelection
 {
-    /// <summary>Resolved by profile creation: beatoraja uses Combo, while the LR2 compatibility profile uses Oldest.</summary>
-    Default,
-
     /// <summary>Scans in time order, replacing a candidate past its late GOOD boundary when a later candidate has reached its early GOOD boundary.</summary>
     Combo,
 
@@ -78,7 +75,7 @@ public sealed record BmsOptions(
     BmsRank Rank = BmsRank.Normal,
     BmsGauge Gauge = BmsGauge.Normal,
     double Total = 260,
-    BmsSelection Selection = BmsSelection.Default);
+    BmsSelection Selection = BmsSelection.Combo);
 
 public enum BmsJudgementMode
 {
@@ -121,9 +118,7 @@ public sealed class BmsTimingDefinition(TimingWindows windows, long passiveDeadl
 
 /// <summary>Normalized per-object policy after chart and mod configuration.</summary>
 public sealed record BmsRuleOptions(
-    bool RetainResolvedHeads = true,
     bool ImmediateBadHead = false,
-    bool ShareLateBad = false,
     bool NonConsumingBad = false,
     long? HeadDeadline = null,
     long? TailDeadline = null,
@@ -196,7 +191,10 @@ public enum Lr2Beta3Gauge
     Easy,
 }
 
-public sealed record Lr2Beta3Options(BmsRank Rank = BmsRank.Normal, Lr2Beta3Gauge Gauge = Lr2Beta3Gauge.Normal, int Total = 260);
+public sealed record Lr2Beta3Options(BmsRank Rank = BmsRank.Normal, Lr2Beta3Gauge Gauge = Lr2Beta3Gauge.Normal, int Total = Lr2Beta3Options.DEFAULT_TOTAL)
+{
+    public const int DEFAULT_TOTAL = 260;
+}
 
 /// <summary>Result identities emitted and consumed by the Bms profiles; ordering and scoring remain configured.</summary>
 public static class BmsResults

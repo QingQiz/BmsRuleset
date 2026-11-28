@@ -79,7 +79,7 @@ public partial class BmsRuleset : Ruleset
     }
 
     public override ScoreMultiplierCalculator CreateScoreMultiplierCalculator(ScoreMultiplierContext context) =>
-        new BmsScoreMultiplierCalculator(context);
+        new BmsScoreMultiplierCalculator(context, AllMods.OfType<IApplicableToGameplayProfile>());
 
     public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods = null) =>
         new BmsDrawableRuleset(this, beatmap, mods);

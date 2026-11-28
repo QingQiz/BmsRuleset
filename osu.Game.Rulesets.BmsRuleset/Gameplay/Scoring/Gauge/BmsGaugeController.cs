@@ -31,7 +31,7 @@ internal sealed class BmsGaugeController : GameplayHealth
         var noteCount = compiled.Chart.ScorePlan.Opportunities.Length;
         var total = (beatmap as BmsBeatmap)?.Total;
         var fullNoteCount = (beatmap as BmsBeatmap)?.PracticeFullGaugeOpportunities ?? noteCount;
-        var calculators = gaugeStates.Select(state => new BmsGaugeCalculator(state.Profile, total, noteCount, effectiveProfileFamily, fullNoteCount))
+        var calculators = gaugeStates.Select(state => gameplayProfile.CreateGaugeCalculator(state.Profile, total, noteCount, effectiveProfileFamily, fullNoteCount))
             .ToImmutableArray();
         return BmsEngineGauge.Create(compiled.Objects, calculators,
             healthState.Layers);
@@ -114,11 +114,19 @@ internal sealed class BmsGaugeController : GameplayHealth
         gameplayProfile = (BmsGameplayProfile)profile;
         var layers = healthState.Layers.ToBuilder();
 
-        for (var i = 0; i < gaugeStates.Count; i++)
+        for (var i = gaugeStates.Count - 1; i >= 0; i--)
         {
             var state = gaugeStates[i];
-            var layer = healthState.Layers[i];
+            var layer = layers[i];
             var defaultInitialHealth = initialGaugeStates == null && !state.HasExplicitInitialHealth && layer.Value == state.Profile.InitialHealth;
+            if (!gameplayProfile.SupportsGauge(state.GaugeType))
+            {
+                gaugeStates.RemoveAt(i);
+                layers.RemoveAt(i);
+                activeGaugeIndex = endResultIndex = 0;
+                continue;
+            }
+
             state.Profile = createProfile(state.GaugeType);
             if (defaultInitialHealth)
                 layer = layer with { Value = state.Profile.InitialHealth };
@@ -132,6 +140,8 @@ internal sealed class BmsGaugeController : GameplayHealth
         }
         else
         {
+            if (!gameplayProfile.SupportsGauge(GaugeType))
+                GaugeType = BmsGaugeType.Normal;
             updateGaugeProfile(createProfile(GaugeType));
         }
     }
@@ -151,6 +161,9 @@ internal sealed class BmsGaugeController : GameplayHealth
 
     public void SetGaugeType(BmsGaugeType gaugeType, BmsGaugeProfileFamily? profileFamilyOverride = null)
     {
+        if (!gameplayProfile.SupportsGauge(gaugeType))
+            return;
+
         if (gaugeStates.Count == 1
             && gaugeStates[0].GaugeType == gaugeType
             && ConfiguredProfileFamily == profileFamilyOverride)
@@ -191,7 +204,7 @@ internal sealed class BmsGaugeController : GameplayHealth
         var states = gaugeStates.Select((state, index) => (Configuration: state, Health: healthState.Layers[index])).ToList();
         var existingCount = states.Count;
 
-        foreach (var type in types)
+        foreach (var type in types.Where(gameplayProfile.SupportsGauge))
         {
             // Skip if already in the chain (dedup during replay).
             if (states.Any(state => state.Configuration.GaugeType == type))

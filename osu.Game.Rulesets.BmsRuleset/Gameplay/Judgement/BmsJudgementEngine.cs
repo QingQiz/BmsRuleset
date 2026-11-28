@@ -209,10 +209,13 @@ internal sealed class BmsJudgementEngine
                     }
                     else if (!scoresHead)
                     {
-                        // Some profiles resolve the hold as a single tail judgement without emitting a head.
-                        var endpoints = heads.TryGetValue(result.NoteId, out var head)
-                            ? compiled.Profile.IncludeHeadOnly(part) ? new[] { head } : [head, endpoint]
-                            : [endpoint];
+                        BmsLongNoteEndpointResult? head = heads.TryGetValue(result.NoteId, out var observedHead) ? observedHead : null;
+                        // A silent head can still supply timing to the final aggregate judgement.
+                        if (head == null && transition.After.Parts.Single(p => p.Part == NoteParts.HEAD) is { Offset: { } headOffset } headPart)
+                            head = new BmsLongNoteEndpointResult(hold, BmsLongNoteEndpointKind.Head, hold.StartTime + headOffset / 1000.0,
+                                step.GameplayRate, compiled.Profile.HitResultFor(headPart.Result), step.SimulationTime);
+                        var endpoints = head is not { } headEndpoint ? [endpoint]
+                            : compiled.Profile.IncludeHeadOnly(part) ? new[] { headEndpoint } : [headEndpoint, endpoint];
                         output.ApplyMainResult(hold, type, endpoints, step, result.SuppressPenalty);
                     }
                     else output.ApplySyntheticEndpoint(endpoint, step, result.SuppressPenalty);

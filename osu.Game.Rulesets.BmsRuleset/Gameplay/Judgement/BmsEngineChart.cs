@@ -45,7 +45,7 @@ internal sealed class BmsEngineChart
         Profile = profile ?? BmsGameplayProfile.INSTANCE;
         BmsInvisibleNote[] extraSources = [];
         (Chart, Configuration) = Profile.Compile(Objects, new KeyChart(columnCount, Objects.Select(createKeyNote),
-            endTime: beatmap.PracticeEndTime is { } practiceEndTime ? Time.FromMilliseconds(practiceEndTime) : null), beatmap.BeatmapInfo, collectMarkers);
+            endTime: beatmap.PracticeEndTime is { } practiceEndTime ? Time.FromMilliseconds(practiceEndTime) : null), beatmap, collectMarkers);
         extraKeySoundSources = extraSources;
         MaximumScore = Score.MaximumScore(Chart.ScorePlan);
 
@@ -69,12 +69,15 @@ internal sealed class BmsEngineChart
         _ => KeyNoteKind.Tap,
     };
 
-    private static KeyNote createKeyNote(BmsHitObject note, int id)
+    private KeyNote createKeyNote(BmsHitObject note, int id)
     {
         var longNote = note as BmsLongNote;
         var layout = note.Beatmap.LayoutVariant;
-        return new KeyNote(id, note.Column, Time.FromMilliseconds(note.StartTime),
-            Time.FromMilliseconds(longNote?.EndTime ?? note.StartTime), KindFor(note),
+        var kind = KindFor(note);
+        var start = Time.FromMilliseconds(note.StartTime);
+        var end = longNote == null ? start : Time.FromMilliseconds(longNote.EndTime);
+        (start, end) = Profile.EngineNoteTimes(kind, start, end);
+        return new KeyNote(id, note.Column, start, end, kind,
             Directional: BmsLayout.IsScratchColumn(note.Column, layout)
                          && layout is not (BmsLayoutVariant.Keyboard24K or BmsLayoutVariant.Keyboard24KDouble),
             MineDamage: note is BmsLandmine mine ? mine.LandmineDamagePercent : 0);

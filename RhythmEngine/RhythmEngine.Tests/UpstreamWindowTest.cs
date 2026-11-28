@@ -142,7 +142,20 @@ public class UpstreamWindowTest
         var count = row.GetProperty("count").GetInt32();
         var source = new KeyChart(1, Enumerable.Range(0, count).Select(i => new KeyNote(i, 0, i * 1000000L, i * 1000000L)));
         var options = new BmsOptions(Gauge: (BmsGauge)row.GetProperty("gauge").GetInt32(), Total: row.GetProperty("total").GetDouble());
-        var profile = row.GetProperty("lr2").GetBoolean() ? BmsProfiles.CreateLr2(source, options) : BmsProfiles.CreateBeatoraja(source, options);
+        if (row.GetProperty("lr2").GetBoolean())
+        {
+            // The LR2 family is independently available to courses; its coefficients do not depend on a judgement preset.
+            var gaugeProfile = BmsGaugeProfiles.Create(options.Gauge, BmsGaugeProfileFamily.Lr2);
+            var calculator = new BmsGaugeCalculator(gaugeProfile, options.Total, count);
+            ResultId[] results = [BmsResults.PGREAT, BmsResults.GREAT, BmsResults.GOOD, BmsResults.BAD, BmsResults.POOR, BmsResults.EMPTY_POOR];
+            Assert.That(gaugeProfile.InitialHealth * 100, Is.EqualTo(row.GetProperty("initial").GetDouble()));
+            for (var i = 0; i < results.Length; i++)
+                Assert.That(calculator.ApplyDelta(0.6, calculator.GetDeltaFor(results[i], 0.6)) * 100,
+                    Is.EqualTo(Math.Clamp(60 + row.GetProperty("changes")[i].GetDouble(), row.GetProperty("minimum").GetDouble(), 100)).Within(0.0002));
+            return;
+        }
+
+        var profile = BmsProfiles.CreateBeatoraja(source, options);
         var gauge = profile.Configuration.Health;
         var minimum = row.GetProperty("minimum").GetDouble();
         Assert.That(gauge.InitialState.Value, Is.EqualTo(row.GetProperty("initial").GetDouble()));
@@ -200,11 +213,19 @@ public class UpstreamWindowTest
     {
         var source = new KeyChart(1, [new KeyNote(0, 0, 1_000_000, 1_000_000)]);
         var options = new BmsOptions(Gauge: gauge, Total: 130);
-        var profile = lr2 ? BmsProfiles.CreateLr2(source, options) : BmsProfiles.CreateBeatoraja(source, options);
+        if (lr2)
+        {
+            var calculator = new BmsGaugeCalculator(BmsGaugeProfiles.Create(gauge, BmsGaugeProfileFamily.Lr2), options.Total, 1);
+            Assert.That(calculator.GetDeltaFor(BmsResults.POOR, 0.1) * 100,
+                Is.EqualTo(poorDamage * (gauge == BmsGauge.GradeHard ? 0.6 : 1)).Within(0.000001));
+            return;
+        }
+
+        var profile = BmsProfiles.CreateBeatoraja(source, options);
         var judgement = new JudgementEvent(0, 0, 0, new PartId("tap"), new ResultId("poor"), 0, 0, null);
         var health = profile.Configuration.Health.Reduce(new HealthContext(judgement, new HealthState(10, false),
             profile.Configuration.Score.InitialState, profile.Chart.ScorePlan));
-        Assert.That(health.Value, Is.EqualTo(Math.Max(0, 10 + poorDamage * (lr2 && gauge == BmsGauge.GradeHard ? 0.6 : 1))).Within(0.000001));
+        Assert.That(health.Value, Is.EqualTo(Math.Max(0, 10 + poorDamage)).Within(0.000001));
     }
 
     [TestCaseSource(nameof(BeatorajaTables))]

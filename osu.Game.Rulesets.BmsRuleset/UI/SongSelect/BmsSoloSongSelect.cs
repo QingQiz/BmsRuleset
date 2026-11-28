@@ -21,6 +21,7 @@ using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Practice;
@@ -176,6 +177,10 @@ public partial class BmsSoloSongSelect : BmsSongSelect
         if (playerLoader != null) return;
 
         modsAtGameplayStart = Mods.Value.Select(m => m.DeepClone()).ToArray();
+
+        var compatibleMods = GameplayProfile.ResolveModConflicts(Mods.Value);
+        if (!ReferenceEquals(compatibleMods, Mods.Value))
+            Mods.Value = compatibleMods;
 
         // Ctrl+Enter should start map with autoplay enabled.
         if (GetContainingInputManager()?.CurrentState?.Keyboard.ControlPressed == true)

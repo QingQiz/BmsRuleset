@@ -18,56 +18,43 @@ public static partial class BmsProfiles
     private static readonly ImmutableHashSet<ResultId> bad_results = [BmsResults.BAD];
     private static readonly ImmutableHashSet<ResultId> recovery_results = [BmsResults.PGREAT, BmsResults.GREAT, BmsResults.GOOD];
 
-    public static CompiledProfile CreateBeatoraja(KeyChart source, BmsOptions? options = null) => compile(source, options ?? new BmsOptions(), false);
-
-    public static CompiledProfile CreateLr2(KeyChart source, BmsOptions? options = null) => compile(source, options ?? new BmsOptions(), true);
-
-    private static CompiledProfile compile(KeyChart source, BmsOptions options, bool lr2)
+    public static CompiledProfile CreateBeatoraja(KeyChart source, BmsOptions? options = null)
     {
+        options ??= new BmsOptions();
         ProfileSupport.RequireRange(options.Total, double.Epsilon, double.MaxValue, nameof(options.Total));
-        if (!Enum.IsDefined(options.Rank) || !Enum.IsDefined(options.Gauge) || !Enum.IsDefined(options.Selection))
+        if (options.Rank is < BmsRank.VeryHard or > BmsRank.VeryEasy || !Enum.IsDefined(options.Gauge) || !Enum.IsDefined(options.Selection))
             throw new ArgumentOutOfRangeException(nameof(options));
 
-        if (lr2 && options.Rank == BmsRank.VeryEasy)
-            throw new NotSupportedException("The LR2 reference has no VeryEasy timing table.");
-
-        if (options.Selection == BmsSelection.Default)
-            options = options with { Selection = lr2 ? BmsSelection.Oldest : BmsSelection.Combo };
-
-        var chart = compileChart(source, options.Rank, lr2);
+        var compiled = compileBeatoraja(source, options.Rank);
+        const string id = "beatoraja-7key-v1";
+        var descriptor = new ProfileDescriptor(id, "9cddf911113e74da87458344bb85a4ea45431d0b", EvidenceLevel.PublicSource,
+            ["https://github.com/exch-bms2/beatoraja/tree/9cddf911113e74da87458344bb85a4ea45431d0b/src/bms/player/beatoraja/play"],
+            ["Seven-key judgement and gauge rules; five-key and PMS tables are separate modes and are not selected implicitly."]);
         var score = new ScoreConfiguration(new ScoreState(), (state, context) => ProfileSupport.Accumulate(state, context, values),
             plan => plan.MaximumAccuracy);
-        var health = createHealth(source, chart.ScorePlan, options, lr2);
-        var id = lr2 ? "lr2-key-v1" : "beatoraja-7key-v1";
-        var descriptor = new ProfileDescriptor(id, lr2 ? "f6286f316f68770e07ca76cd0672ce4f5c50ef8d" : "9cddf911113e74da87458344bb85a4ea45431d0b",
-            lr2 ? EvidenceLevel.CommunityCompatibility : EvidenceLevel.PublicSource,
-            lr2
-                ?
-                [
-                    "https://github.com/yaasdf/lunaticvibes/tree/f6286f316f68770e07ca76cd0672ce4f5c50ef8d",
-                    "https://github.com/exch-bms2/beatoraja/blob/9cddf911113e74da87458344bb85a4ea45431d0b/src/bms/player/beatoraja/play/GaugeProperty.java",
-                ]
-                : ["https://github.com/exch-bms2/beatoraja/tree/9cddf911113e74da87458344bb85a4ea45431d0b/src/bms/player/beatoraja/play"],
-            lr2
-                ? ["LR2 is closed source; this profile is a versioned compatibility configuration, not binary-verified parity."]
-                : ["Seven-key judgement and gauge rules; five-key and PMS tables are separate modes and are not selected implicitly."]);
 
-        return new CompiledProfile(chart, new SessionConfiguration(id, score, health,
-            context => SelectCandidates(context, chart, options.Selection))
+        return new CompiledProfile(compiled, new SessionConfiguration(id, score, createHealth(source, compiled.ScorePlan, options),
+            context => SelectCandidates(context, compiled, options.Selection))
         {
-            KeySounds = lr2 ? KeySoundPolicies.Lr2 : KeySoundPolicies.Beatoraja(chart),
+            KeySounds = KeySoundPolicies.Beatoraja(compiled),
         }, descriptor);
     }
 
-    // Compilation lookups must not be retained by the runtime arbitration closure.
-    private static Chart compileChart(KeyChart source, BmsRank rank, bool lr2)
+    private static Chart compileBeatoraja(KeyChart source, BmsRank rank)
     {
-        var rules = new Dictionary<(KeyNoteKind Kind, bool Directional), INoteRule>();
+        var rules = BmsJudgementRules.For(BmsJudgementMode.SevenKey);
+        var timing = rules.GetProfile(rules.RateForRank((int)rank));
+        // This standalone preset orders passive judgements before simultaneous input; the osu! host supplies its own ordering.
+        var noteRules = new Dictionary<(KeyNoteKind, bool), INoteRule>();
         return source.Compile(note =>
         {
             var key = (note.Kind, note.Directional);
-            if (!rules.TryGetValue(key, out var rule))
-                rules.Add(key, rule = createRule(note, rank, lr2));
+            if (!noteRules.TryGetValue(key, out var rule))
+            {
+                var head = timing.GetTiming(note.Directional, false).Windows;
+                var tail = timing.GetTiming(note.Directional, true).Windows;
+                noteRules.Add(key, rule = CreateRule(note, head, tail, new BmsRuleOptions()));
+            }
             return rule;
         }, note => CreateScoringOpportunities(note.Id, note.Kind));
     }
@@ -130,19 +117,6 @@ public static partial class BmsProfiles
         }
     }
 
-    private static INoteRule createRule(KeyNote note, BmsRank rank, bool lr2)
-    {
-        if (lr2 && note.Kind is KeyNoteKind.ReleaseHold or KeyNoteKind.SustainHold)
-            throw ProfileSupport.Unsupported("LR2", note.Kind);
-
-        var windows = note.Kind == KeyNoteKind.Mine ? null : createWindows(rank, note.Directional, false, lr2);
-        var tailWindows = note.Kind is KeyNoteKind.Hold or KeyNoteKind.ReleaseHold or KeyNoteKind.SustainHold
-            ? createWindows(rank, note.Directional, true, lr2)
-            : null;
-        return CreateRule(note, windows, tailWindows, new BmsRuleOptions(
-            RetainResolvedHeads: !lr2, ImmediateBadHead: lr2, ShareLateBad: lr2));
-    }
-
     public static INoteRule CreateRule(KeyNote note, TimingWindows? windows, TimingWindows? tailWindows, BmsRuleOptions options)
     {
         if (note.Kind == KeyNoteKind.Mine)
@@ -151,14 +125,13 @@ public static partial class BmsProfiles
         ArgumentNullException.ThrowIfNull(windows);
         var empty = windows.Entries.FirstOrDefault(w => w.Result == BmsResults.EMPTY_POOR);
         var headDeadline = options.HeadDeadline ?? windows.Entries.Single(w => w.Result == BmsResults.BAD).Late;
-        var ghosts = options.RetainResolvedHeads && !options.NonConsumingBad && empty.Result != null ? new TimingWindows([empty]) : null;
+        var ghosts = !options.NonConsumingBad && empty.Result != null ? new TimingWindows([empty]) : null;
         var nonResolving = options.NonConsumingBad ? non_consuming_results : empty_poor_results;
 
         if (note.Kind == KeyNoteKind.Tap)
         {
             return new TapRule(new TapConfiguration(windows, headDeadline, BmsResults.POOR,
                 NonResolvingResults: nonResolving, ResolvedWindows: ghosts, CandidatePriority: candidatePriority,
-                ShareInput: options.ShareLateBad ? (result, offset) => result == BmsResults.BAD && offset > 0 : null,
                 SuppressRepeatedMistakes: options.NonConsumingBad, RecoveringResults: recovery_results, PassiveOrder: options.PassiveOrder));
         }
 
@@ -222,63 +195,34 @@ public static partial class BmsProfiles
 
     private static int candidatePriority(ResultId result) => result == BmsResults.EMPTY_POOR ? empty_poor_priority : 1;
 
-    private static TimingWindows createWindows(BmsRank rank, bool directional, bool tail, bool lr2)
-    {
-        if (lr2)
-        {
-            var bounds = rank switch
-            {
-                BmsRank.VeryHard => new[] { 8.0, 27, 40, 200, 600 },
-                BmsRank.Hard => [15.0, 32, 60, 200, 600],
-                BmsRank.Normal => [18.0, 40, 96, 200, 650],
-                BmsRank.Easy => [21.0, 60, 116, 200, 800],
-                _ => throw new NotSupportedException("The LR2 reference has no VeryEasy timing table."),
-            };
-            var regular = new[] { (BmsResults.PGREAT, bounds[0]), (BmsResults.GREAT, bounds[1]), (BmsResults.GOOD, bounds[2]), (BmsResults.BAD, bounds[3]) };
-            var lr2Entries = regular.Select(w => new TimingWindow(w.Item1, -Time.FromMilliseconds(w.Item2), Time.FromMilliseconds(w.Item2) - 1)).ToList();
-            if (!tail)
-                lr2Entries.Add(new TimingWindow(BmsResults.EMPTY_POOR, -Time.FromMilliseconds(bounds[4]) + 1, -Time.FromMilliseconds(bounds[3]) - 1));
-
-            return new TimingWindows(lr2Entries);
-        }
-
-        var rules = BmsJudgementRules.For(BmsJudgementMode.SevenKey);
-        return rules.GetProfile(rules.RateForRank((int)rank)).GetTiming(directional, tail).Windows;
-    }
-
-    private static HealthConfiguration createHealth(KeyChart source, ScorePlan plan, BmsOptions options, bool lr2)
+    private static HealthConfiguration createHealth(KeyChart source, ScorePlan plan, BmsOptions options)
     {
         var count = plan.Opportunities.Length;
-        var recovery = count == 0 ? 0 : options.Total / count;
-        var profile = BmsGaugeProfiles.Create(options.Gauge, lr2 ? BmsGaugeProfileFamily.Lr2 : BmsGaugeProfileFamily.SevenKeys);
+        var profile = BmsGaugeProfiles.Create(options.Gauge, BmsGaugeProfileFamily.SevenKeys);
         var normal = profile.Algorithm == BmsGaugeAlgorithm.Total;
         var deltas = new[] { profile.PerfectGain, profile.GreatGain, profile.GoodGain, profile.BadDelta, profile.PoorDelta, profile.EmptyPoorDelta }
             .Select(value => normal && value > 0 ? value : value * 100).ToArray();
 
-        if (!lr2)
+        // GrooveGauge freezes float coefficients after applying its chart-wide modifier.
+        for (var i = 0; i < deltas.Length; i++)
         {
-            // GrooveGauge freezes float coefficients after applying its chart-wide modifier.
-            for (var i = 0; i < deltas.Length; i++)
+            var increment = (float)deltas[i];
+
+            if (increment > 0)
             {
-                var increment = (float)deltas[i];
-
-                if (increment > 0)
+                if (normal)
+                    increment = count == 0 ? 0 : (float)(increment * options.Total / count);
+                else if (options.Gauge is BmsGauge.Hard or BmsGauge.ExHard)
                 {
-                    if (normal)
-                        increment = count == 0 ? 0 : (float)(increment * options.Total / count);
-                    else if (options.Gauge is BmsGauge.Hard or BmsGauge.ExHard)
-                    {
-                        var pgreat = (float)Math.Clamp(count == 0 ? 0 : (2 * options.Total - 320) / count, 0, 0.15f);
-                        increment *= pgreat / 0.15f;
-                    }
+                    var pgreat = (float)Math.Clamp(count == 0 ? 0 : (2 * options.Total - 320) / count, 0, 0.15f);
+                    increment *= pgreat / 0.15f;
                 }
-
-                deltas[i] = increment;
             }
+
+            deltas[i] = increment;
         }
 
         var mineDamage = source.Notes.Where(n => n.Kind == KeyNoteKind.Mine).ToImmutableDictionary(n => n.Id, n => n.MineDamage);
-        var damageMultiplier = lr2 && options.Gauge is BmsGauge.Hard or BmsGauge.ExHard ? BmsGaugeCalculator.CalculateDamageScale(options.Total, count) : 1;
         return HealthRules.LatchedGauge(profile.MinHealth * 100, profile.MaxHealth * 100, profile.InitialHealth * 100, context =>
         {
             if (context.Health.HasFailed)
@@ -288,9 +232,7 @@ public static partial class BmsProfiles
 
             if (result == BmsResults.MINE_HIT)
             {
-                return lr2
-                    ? -mineDamage[context.Event.NoteId] * 0.5
-                    : (float)context.Health.Value - (float)mineDamage[context.Event.NoteId] - context.Health.Value;
+                return (float)context.Health.Value - (float)mineDamage[context.Event.NoteId] - context.Health.Value;
             }
 
             if (result == BmsResults.MINE_AVOIDED || (context.Event.Part != NoteParts.EMPTY && context.Event.Part != NoteParts.BODY
@@ -309,13 +251,7 @@ public static partial class BmsProfiles
                 var id when id == BmsResults.SUSTAIN_LOSS => 3,
                 _ => throw new InvalidOperationException($"Undefined gauge result {result}."),
             };
-            var delta = deltas[index];
-            if (!lr2)
-                delta = (float)delta * (context.Event.Part == NoteParts.BODY ? 0.5f : 1);
-            else if (delta < 0)
-                delta *= damageMultiplier;
-            if (lr2 && delta > 0)
-                delta *= normal ? recovery : 1;
+            var delta = (float)deltas[index] * (context.Event.Part == NoteParts.BODY ? 0.5f : 1);
 
             if (delta < 0)
             {
@@ -324,14 +260,12 @@ public static partial class BmsProfiles
                     if (context.Health.Value >= rule.HealthThreshold * 100)
                         continue;
 
-                    delta = lr2 ? delta * rule.DamageMultiplier : (float)delta * (float)rule.DamageMultiplier;
+                    delta *= (float)rule.DamageMultiplier;
                     break;
                 }
             }
 
-            return lr2
-                ? context.Event.Part == NoteParts.BODY ? delta * 0.5 : delta
-                : (float)context.Health.Value + (float)delta - context.Health.Value;
+            return (float)context.Health.Value + delta - context.Health.Value;
         }, value => !normal && value <= 0, value => value >= profile.ClearThreshold * 100 && value > 0);
     }
 }

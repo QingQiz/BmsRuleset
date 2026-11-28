@@ -13,7 +13,7 @@ internal readonly record struct BmsReplayPosition(double Time, BmsReplayFrame? L
 
 public class BmsFramedReplayInputHandler(Replay replay, Action<double>? onEnd = null) : FramedReplayInputHandler<BmsReplayFrame>(replay)
 {
-    internal BmsManiaReplayCadence? ManiaCadence { get; init; }
+    internal BmsReplayCadence? Cadence { get; init; }
 
     internal bool IsJudgementFrame { get; private set; } = true;
 
@@ -38,7 +38,7 @@ public class BmsFramedReplayInputHandler(Replay replay, Action<double>? onEnd = 
 
     public override double? SetFrameFromTime(double time)
     {
-        IsJudgementFrame = ManiaCadence == null;
+        IsJudgementFrame = Cadence == null;
         var target = getSeekTarget?.Invoke() ?? time;
         // Explicit seeks can skip frame stability; ordinary playback must still deliver each input.
         if (seekRequested || target < CurrentTime)
@@ -75,7 +75,7 @@ public class BmsFramedReplayInputHandler(Replay replay, Action<double>? onEnd = 
 
         advancing = time >= CurrentTime;
         if (!advancing) ended = false;
-        if (!advancing || ManiaCadence is not { } cadence)
+        if (!advancing || Cadence is not { } cadence)
             return base.SetFrameFromTime(time);
 
         // Advance visuals to the host time, but split at every judgement step or input frame.
@@ -91,7 +91,7 @@ public class BmsFramedReplayInputHandler(Replay replay, Action<double>? onEnd = 
         do
         {
             inputs.Add(new BmsReplayState { PressedActions = CurrentFrame?.Actions ?? [] });
-            if (ManiaCadence != null || !advancing || NextFrame?.Time != CurrentTime)
+            if (Cadence != null || !advancing || NextFrame?.Time != CurrentTime)
                 break;
 
             base.SetFrameFromTime(CurrentTime);

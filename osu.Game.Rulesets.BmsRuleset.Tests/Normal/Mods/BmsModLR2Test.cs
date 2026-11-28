@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using RhythmEngine.Profiles.Bms;
+using RhythmEngine.Profiles.Common;
 using osu.Game.Beatmaps;
 using osu.Game.Models;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
@@ -46,9 +47,122 @@ public class BmsModLr2Test
         Assert.That(mod!.Type, Is.EqualTo(ModType.Fun));
         Assert.That(mod.Icon?.FontName, Is.EqualTo("bmsIcons"));
         Assert.That(mod.IncompatibleMods, Does.Contain(typeof(BmsModChargeNote)).And.Contain(typeof(BmsModHellChargeNote)));
-        Assert.That(new BmsModChargeNote().IncompatibleMods, Does.Contain(typeof(BmsModLr2)));
-        Assert.That(new BmsModHellChargeNote().IncompatibleMods, Does.Contain(typeof(BmsModLr2)));
-        Assert.That(new BmsModLongNote().IncompatibleMods, Does.Not.Contain(typeof(BmsModLr2)));
+        Assert.That(new BmsModChargeNote().IncompatibleMods.Any(type => type.IsInstanceOfType(mod)), Is.True);
+        Assert.That(new BmsModHellChargeNote().IncompatibleMods.Any(type => type.IsInstanceOfType(mod)), Is.True);
+        Assert.That(new BmsModLongNote().IncompatibleMods.Any(type => type.IsInstanceOfType(mod)), Is.False);
+    }
+
+    [Test]
+    public void PracticeRemovesConflictsIntroducedByChangingPreset()
+    {
+        var profile = new BmsModLr2();
+        Mod[] selected = [new BmsModNoGreat(), profile, new BmsModAssistEasyGauge(), new BmsModMirror()];
+        Assert.That(BmsPracticeSession.PrepareMods(selected), Is.EqualTo(selected));
+
+        profile.UseOriginal.Value = true;
+
+        var prepared = BmsPracticeSession.PrepareMods(selected);
+        Assert.That(prepared, Is.EqualTo(new[] { selected[1], selected[3] }));
+        Assert.That(prepared[0], Is.Not.SameAs(profile));
+    }
+
+    [TestCase(false, HitResult.Meh)]
+    [TestCase(true, HitResult.Ok)]
+    public void PresetControlsSamePressJudgementsAndReplay(bool useOriginal, HitResult firstResult)
+    {
+        var mod = new BmsModLr2 { UseOriginal = { Value = useOriginal } };
+        var beatmap = createBeatmap();
+        beatmap.HitObjects.AddRange([
+            new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000.6 },
+            new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1160.6 },
+        ]);
+        mod.ApplyToBeatmap(beatmap);
+        foreach (var note in beatmap.HitObjects)
+            note.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
+
+        var score = new Score
+        {
+            ScoreInfo = new ScoreInfo { Ruleset = new BmsRuleset().RulesetInfo, Mods = [mod, new BmsModAutoGauge()] },
+            Replay = { HasReceivedAllFrames = true, Frames = [new BmsReplayFrame(1150, BmsAction.Key1), new BmsReplayFrame(1151), new BmsReplayFrame(1500)] }
+        };
+        var stored = BmsTestReplayArchive.RoundTrip(score);
+        var restoredMod = stored.ScoreInfo.Mods.OfType<BmsModLr2>().Single();
+        Assert.That(restoredMod.UseOriginal.Value, Is.EqualTo(useOriginal));
+        Assert.That(restoredMod.UseOriginal, Is.Not.SameAs(mod.UseOriginal));
+
+        var result = BmsReplaySimulation.Run(beatmap, stored.Replay, stored.ScoreInfo);
+        Assert.That(result.Judgements.Select(e => (e.Source.StartTime, e.Result)), Is.EqualTo(useOriginal
+            ? new[] { (1000.6, firstResult), (1160.6, HitResult.Perfect) }
+            : new[] { (1160.6, HitResult.Perfect), (1000.6, firstResult) }));
+        Assert.That(result.Gauges[0].Health.Layers, Has.Length.EqualTo(useOriginal ? 4 : 6));
+        var normalLayer = useOriginal ? 2 : 3;
+        if (useOriginal)
+            Assert.That(result.Gauges[1].Health.Layers[normalLayer].Value, Is.EqualTo(0.16).Within(1e-12));
+        Assert.That(result.Gauges[^1].Health.Layers[normalLayer].Value, Is.EqualTo(useOriginal ? 1.0 : 0.94).Within(1e-12));
+    }
+
+    [TestCase(false, HitResult.Great)]
+    [TestCase(true, HitResult.Perfect)]
+    public void PresetUsesItsOwnTimingClockAndRank(bool useOriginal, HitResult expected)
+    {
+        var beatmap = createBeatmap();
+        beatmap.ExRank = 75;
+        var note = new BmsNote { Beatmap = beatmap, ExRank = 75, Column = 1, StartTime = 1000.2 };
+        beatmap.HitObjects.Add(note);
+        var mod = new BmsModLr2 { UseOriginal = { Value = useOriginal } };
+        mod.ApplyToBeatmap(beatmap);
+        note.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
+        var result = BmsReplaySimulation.Run(beatmap,
+            new Game.Replays.Replay { HasReceivedAllFrames = true, Frames = [new BmsReplayFrame(1018.9, BmsAction.Key1), new BmsReplayFrame(1300)] },
+            new ScoreInfo { Mods = [mod] });
+        Assert.That(result.Judgements.Single().Result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void OriginalPresetQuantisesJudgementsWithoutEndingTheChartEarly()
+    {
+        var mod = new BmsModLr2 { UseOriginal = { Value = true } };
+        var beatmap = createBeatmap();
+        var note = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000.6 };
+        beatmap.HitObjects.Add(note);
+        mod.ApplyToBeatmap(beatmap);
+        note.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
+
+        var compiled = new BmsEngineChart(beatmap, GameplayProfile.FromMods([mod]));
+        var session = new RhythmEngine.Core.JudgementSession(compiled.Chart, compiled.Configuration);
+        var result = session.AdvanceTo(1_000_000, [new(1_000_000, 1, true)]).Transitions.Single().Judgements.Single().Event;
+        Assert.That(result.Offset, Is.Zero);
+        Assert.That(note.StartTime, Is.EqualTo(1000.6));
+        Assert.That(session.Completed, Is.False);
+
+        session.AdvanceTo(1_000_600);
+        Assert.That(session.Completed, Is.True);
+    }
+
+    [Test]
+    public void OriginalHoldDefersBadAndCanReplayAutoplay()
+    {
+        var mod = new BmsModLr2 { UseOriginal = { Value = true } };
+        var beatmap = createBeatmap();
+        var hold = new BmsLongNote { Beatmap = beatmap, Column = 1, StartTime = 1000.6, Duration = 500, Kind = KeyNoteKind.SustainHold };
+        beatmap.HitObjects.AddRange([hold, new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1800 }]);
+        mod.ApplyToBeatmap(beatmap);
+        hold.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
+        Assert.That(beatmap.HitObjects, Is.EqualTo(new[] { hold }));
+        var profile = GameplayProfile.FromMods([mod]);
+        var output = new BmsRecordingJudgementOutput();
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output, profile);
+        engine.QueueInput(850, 1, true, false);
+        engine.ProcessFrame(new BmsFrameContext(1000, 1), 0);
+        Assert.That(output.GetMainResult(hold).HasResult, Is.False);
+        engine.ProcessFrame(new BmsFrameContext(1502, 1), 502);
+        Assert.That(output.GetMainResult(hold).Type, Is.EqualTo(HitResult.Ok));
+        Assert.That(output.GetEndpoints(hold).Select(endpoint => endpoint.Kind),
+            Is.EqualTo(new[] { BmsLongNoteEndpointKind.Head, BmsLongNoteEndpointKind.Tail }));
+
+        var autoplay = new BmsAutoGenerator(beatmap, [mod]).Generate();
+        var replay = BmsReplaySimulation.Run(beatmap, autoplay, new ScoreInfo { Mods = [mod] });
+        Assert.That(replay.Judgements.Single().Result, Is.EqualTo(HitResult.Perfect));
     }
 
     // Values are transcribed from LR2oraja's JudgeProperty.LR2_SCALING, independently of production interpolation.

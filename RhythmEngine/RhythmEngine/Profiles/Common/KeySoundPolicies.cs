@@ -318,7 +318,7 @@ public static class KeySoundPolicies
                 {
                     var hit = judgement.Event;
                     var part = hit.Part;
-                    if (part == NoteParts.HEAD || part == NoteParts.TAP || part == NoteParts.NOTE || (includeEmpty && part == NoteParts.EMPTY))
+                    if (part == NoteParts.HEAD || part == NoteParts.TAP || (includeEmpty && part == NoteParts.EMPTY))
                         return new KeySoundDecision(hit.Result == silentResult ? null : new KeySound(hit.NoteId),
                             remember == null ? remembered : remember(remembered, hit.NoteId));
                 }

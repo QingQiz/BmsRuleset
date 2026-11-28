@@ -11,6 +11,7 @@ public class BmsGaugeCalculator
     public int NoteCount { get; }
 
     private readonly double limitIncrementScale;
+    private readonly double damageScale;
 
     public BmsGaugeCalculator(
         BmsGaugeProfile profile,
@@ -36,6 +37,9 @@ public class BmsGaugeCalculator
 
         var perNoteMaxPercent = Math.Max(Math.Min(0.15, (2 * Total - 320) / NoteCount), 0);
         limitIncrementScale = perNoteMaxPercent / 0.15;
+        damageScale = Profile.Algorithm == BmsGaugeAlgorithm.ModifyDamage
+            ? Profile.DamageScale?.Invoke(Total, NoteCount) ?? CalculateDamageScale(Total, NoteCount)
+            : 1;
     }
 
     public static double CalculateDefaultTotal(int noteCount, BmsGaugeProfileFamily profileFamily = BmsGaugeProfileFamily.SevenKeys)
@@ -60,10 +64,7 @@ public class BmsGaugeCalculator
             _ => 0,
         };
 
-        if (delta < 0 && Profile.Algorithm == BmsGaugeAlgorithm.ModifyDamage)
-            delta *= Profile.DamageScale?.Invoke(Total, NoteCount) ?? CalculateDamageScale(Total, NoteCount);
-
-        return applyGuts(delta, currentHealth);
+        return applyGuts(delta < 0 ? delta * damageScale : delta, currentHealth);
     }
 
     public double ApplyDelta(double currentHealth, double delta)

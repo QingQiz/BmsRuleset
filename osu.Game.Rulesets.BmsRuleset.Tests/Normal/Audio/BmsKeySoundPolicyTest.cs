@@ -99,7 +99,7 @@ public partial class BmsKeySoundPolicyTest
         var old = new BmsLongNote { Beatmap = beatmap, StartTime = 2000, Duration = 1000, Column = 1 };
         var next = new BmsNote { Beatmap = beatmap, StartTime = 5000, Column = 1 };
         beatmap.HitObjects.AddRange([old, next]);
-        var compiled = new BmsEngineChart(beatmap, new BmsGameplayProfile(BmsJudgementModifiers.Lr2oraja));
+        var compiled = new BmsEngineChart(beatmap, GameplayProfile.FromMods([new BmsModLr2()]));
         var session = new JudgementSession(compiled.Chart, compiled.Configuration);
         Assert.That(session.AdvanceTo(2500_000, [new(2500_000, 1, true)]).Inputs.Single().KeySound, Is.EqualTo(new KeySound(compiled.Ids[old])));
         session.AdvanceTo(2600_000, [new(2600_000, 1, false)]);
@@ -176,7 +176,7 @@ public partial class BmsKeySoundPolicyTest
     {
         var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2 };
         beatmap.HitObjects.Add(new BmsLongNote { Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 1000 });
-        var compiled = new BmsEngineChart(beatmap, new BmsGameplayProfile(BmsJudgementModifiers.Lr2oraja));
+        var compiled = new BmsEngineChart(beatmap, GameplayProfile.FromMods([new BmsModLr2()]));
         var session = new JudgementSession(compiled.Chart, compiled.Configuration);
         var batch = session.AdvanceTo(2500_000, [new(1000_000, 1, true), new(release * 1000, 1, false)]);
         Assert.That(batch.Transitions.SelectMany(t => t.KeySounds),
@@ -190,7 +190,7 @@ public partial class BmsKeySoundPolicyTest
     {
         var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2 };
         beatmap.HitObjects.Add(new BmsLongNote { Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 2000, Kind = kind });
-        var compiled = new BmsEngineChart(beatmap, new BmsGameplayProfile(r2 ? BmsJudgementModifiers.Lr2oraja : BmsJudgementModifiers.None));
+        var compiled = new BmsEngineChart(beatmap, GameplayProfile.FromMods(r2 ? [new BmsModLr2()] : []));
         var session = new JudgementSession(compiled.Chart, compiled.Configuration);
         var passive = session.AdvanceTo(1700_000);
         Assert.That(passive.Transitions.SelectMany(t => t.KeySounds), Is.Empty);

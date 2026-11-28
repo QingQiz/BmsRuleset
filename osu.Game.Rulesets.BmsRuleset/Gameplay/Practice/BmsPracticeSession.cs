@@ -10,6 +10,7 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice.Audio;
 using osu.Game.Rulesets.Mods;
 
@@ -82,7 +83,7 @@ public sealed class BmsPracticeSession
 
     public static Mod[] PrepareMods(IEnumerable<Mod> mods)
     {
-        var result = mods.Select(mod => mod.DeepClone()).ToArray();
+        var result = GameplayProfile.ResolveModConflicts(mods.ToArray()).Select(mod => mod.DeepClone()).ToArray();
         foreach (var seeded in result.OfType<IHasSeed>())
             seeded.Seed.Value ??= RNG.Next();
 

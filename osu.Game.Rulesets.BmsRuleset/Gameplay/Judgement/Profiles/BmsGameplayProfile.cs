@@ -6,7 +6,6 @@ using RhythmEngine.Profiles.Bms;
 using RhythmEngine.Profiles.Common;
 using RhythmEngine.Profiles.Patterns;
 using osu.Framework.Bindables;
-using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
@@ -23,30 +22,38 @@ using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 
-internal sealed partial class BmsGameplayProfile : GameplayProfile
+internal partial class BmsGameplayProfile : GameplayProfile
 {
     internal static readonly BmsGameplayProfile INSTANCE = new();
 
-    private readonly BmsJudgementModifiers modifiers;
+    internal BmsJudgementModifiers JudgementModifiers { get; }
+
+    protected virtual BmsJudgementModifiers TimingModifiers => JudgementModifiers;
 
     internal BmsGameplayProfile(BmsJudgementModifiers modifiers = BmsJudgementModifiers.None)
     {
-        this.modifiers = modifiers;
+        JudgementModifiers = modifiers;
     }
 
-    internal BmsGameplayProfile WithJudgementModifier(BmsJudgementModifiers modifier) => new(modifiers | modifier);
+    internal virtual BmsGameplayProfile WithJudgementModifier(BmsJudgementModifiers modifier) => new(JudgementModifiers | modifier);
 
     internal override GameplayHealth CreateHealthModel(BindableDouble health) => new BmsGaugeController(health, this);
 
-    internal BmsGaugeProfile CreateGaugeProfile(BmsGaugeType type, BmsGaugeProfileFamily family)
-        => (modifiers & BmsJudgementModifiers.Lr2oraja) != 0
-            ? BmsGaugeProfiles.CreateLr2Oraja(BmsGaugeProfileFactory.ToEngineGauge(type))
-            : BmsGaugeProfileFactory.Create(type, family);
+    internal virtual bool SupportsGauge(BmsGaugeType type) => true;
+
+    internal virtual BmsGaugeProfile CreateGaugeProfile(BmsGaugeType type, BmsGaugeProfileFamily family)
+        => BmsGaugeProfileFactory.Create(type, family);
+
+    internal BmsGaugeCalculator CreateGaugeCalculator(BmsGaugeProfile profile, double? total, int count, BmsGaugeProfileFamily family,
+                                                      int? fullCount = null)
+        => new(profile, NormalizeGaugeTotal(total), count, family, fullCount);
+
+    protected virtual double? NormalizeGaugeTotal(double? total) => total;
 
     internal override double RatingWindowFor(BmsBeatmap beatmap)
     {
         // Result constraints must not remove the rating model's base GREAT tolerance.
-        var ratingModifiers = modifiers & BmsJudgementModifiers.Lr2oraja;
+        var ratingModifiers = TimingModifiers & ~(BmsJudgementModifiers.NoBad | BmsJudgementModifiers.NoGood | BmsJudgementModifiers.NoGreat);
         var rate = BmsEngineRules.ForLayout(beatmap.LayoutVariant, ratingModifiers).ResolveRate(beatmap.Rank, beatmap.ExRank);
         var column = BmsLayout.IsScratchColumn(0, beatmap.LayoutVariant) ? 1 : 0;
         return BmsEngineRules.GetTiming(beatmap.LayoutVariant, column, rate, false, ratingModifiers).FrameworkWindowFor(HitResult.Great);
@@ -79,25 +86,27 @@ internal sealed partial class BmsGameplayProfile : GameplayProfile
     // Historical BMS fast/slow totals include POOR's direction, although averages exclude it.
     internal override bool CountsForFastSlow(HitResult result) => result.IsHit();
 
-    internal override (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, IBeatmapInfo beatmapInfo,
+    internal override (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                 Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
     {
         var chart = new Chart(source.LaneCount, source.Notes.Select(note => new ChartNote(note.Id, note.Lane, note.StartTime, note.EndTime,
-                BmsEngineRules.ForBeatmap(objects[note.Id].Beatmap, modifiers).GetProfile(BmsEngineRules.RateFor(objects[note.Id], modifiers)).CreateRule(note))),
+                BmsEngineRules.ForBeatmap(objects[note.Id].Beatmap, TimingModifiers).GetProfile(BmsEngineRules.RateFor(objects[note.Id], TimingModifiers)).CreateRule(note))),
             source.Notes.SelectMany(note => BmsProfiles.CreateScoringOpportunities(note.Id, note.Kind)));
-        var rules = objects.Length == 0 ? BmsJudgementRules.For(BmsJudgementMode.SevenKey, modifiers) : BmsEngineRules.ForBeatmap(objects[0].Beatmap, modifiers);
+        var rules = objects.Length == 0 ? BmsJudgementRules.For(BmsJudgementMode.SevenKey, TimingModifiers) : BmsEngineRules.ForBeatmap(objects[0].Beatmap, TimingModifiers);
         return (chart, new SessionConfiguration("bms-ruleset-v1", BmsProfiles.CreateScore(rules.EmptyPoorBreaksCombo),
             BmsEngineGauge.CreateDefault(objects, chart.ScorePlan, this), context => BmsProfiles.SelectCandidates(context, chart, rules.SelectionOverride ?? BmsSelection.Combo),
-            BmsProfiles.CreateCompletion(source, objects.Select(note => BmsEngineRules.GetTiming(note, false, modifiers).PassiveDeadline)))
+            BmsProfiles.CreateCompletion(source, objects.Select(note => BmsEngineRules.GetTiming(note, false, TimingModifiers).PassiveDeadline)))
         {
-            KeySounds = modifiers.HasFlag(BmsJudgementModifiers.Lr2oraja)
-                ? KeySoundPolicies.Lr2 : KeySoundPolicies.Beatoraja(chart, collectKeySoundMarkers()),
+            KeySounds = CreateKeySoundPolicy(chart, collectKeySoundMarkers),
         });
     }
 
+    protected virtual KeySoundPolicy CreateKeySoundPolicy(Chart chart, Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
+        => KeySoundPolicies.Beatoraja(chart, collectKeySoundMarkers());
+
     internal override SessionConfiguration ConfigureSession(BmsEngineChart compiled, BmsJudgementAlgorithm? algorithm, HealthConfiguration health)
     {
-        var rules = compiled.Objects.Length == 0 ? BmsJudgementRules.For(BmsJudgementMode.SevenKey, modifiers) : BmsEngineRules.ForBeatmap(compiled.Objects[0].Beatmap, modifiers);
+        var rules = compiled.Objects.Length == 0 ? BmsJudgementRules.For(BmsJudgementMode.SevenKey, TimingModifiers) : BmsEngineRules.ForBeatmap(compiled.Objects[0].Beatmap, TimingModifiers);
         var selection = rules.SelectionOverride ?? algorithm switch
         {
             BmsJudgementAlgorithm.Duration => BmsSelection.Nearest,
@@ -132,14 +141,14 @@ internal sealed partial class BmsGameplayProfile : GameplayProfile
     // Actual release judgement still uses the engine's tail windows.
     internal override HitWindows CreateHitWindows(BmsHitObject source, NoteTiming timing, PartId part)
     {
-        var head = BmsEngineRules.GetTiming(source, false, modifiers);
+        var head = BmsEngineRules.GetTiming(source, false, TimingModifiers);
         return new BmsHitWindows(head.Windows, head.PassiveDeadline, this);
     }
 
     // BMS historically exposes its passive deadline for BAD/POOR/empty POOR to framework consumers.
     internal override double FrameworkWindowFor(TimingWindows windows, long deadline, HitResult result)
         => result is HitResult.Ok or HitResult.Meh or HitResult.Miss
-            ? deadline / 1000.0
+            ? Time.ToMilliseconds(deadline)
             : base.FrameworkWindowFor(windows, deadline, result);
 
     internal override int AccuracyValue(HitResult result)

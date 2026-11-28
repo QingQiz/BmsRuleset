@@ -540,6 +540,8 @@ This section documents the LR2oraja-compatible rules used by osu!BMS's **LR2 (R2
 practice.
 All layouts use the same key and scratch windows, and long notes are converted to classic LN.
 
+Enable **Use original LR2 rules** in the R2 customisation panel to switch to **LR2 beta3 100201**. This preset judges in whole milliseconds, uses the chart's `#RANK` (0–3, with other values treated as Normal), and provides Normal, Easy, Hard, and Hazard gauges. It uses classic LN and removes mines. Auto Gauge switches among those four gauges. The tables below describe the default LR2oraja-compatible rules.
+
 <a id="lr2-timing-windows"></a>
 
 ### Judgement Tiers and Timing Windows

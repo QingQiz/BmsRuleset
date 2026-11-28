@@ -12,11 +12,6 @@ namespace RhythmEngine.Tests;
 [TestFixture]
 public class ProfileConformanceTest
 {
-    [Test]
-    public void Lr2RejectsUnsupportedRankBeforeCompilingMineOnlyCharts()
-        => Assert.Throws<NotSupportedException>(() => BmsProfiles.CreateLr2(
-            new KeyChart(1, [new KeyNote(0, 0, 1000000, 1000000, KeyNoteKind.Mine)]), new BmsOptions(Rank: BmsRank.VeryEasy)));
-
     [TestCase(false)]
     [TestCase(true)]
     public void BeatorajaSearchExcludesTheExactEarly500MsBoundary(bool scratch)
@@ -129,16 +124,6 @@ public class ProfileConformanceTest
         var session = BmsProfiles.CreateBeatoraja(new KeyChart(1, [note(0, 1000) with { Kind = KeyNoteKind.Mine }])).CreateRecordingSession();
         session.AdvanceTo(ms(1000), pressed ? [press(1000)] : [press(999), release(1000)]);
         Assert.That(session.GetEventsSince(0).Single().Result.Value, Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void Lr2BadLongNoteHeadResolvesImmediately()
-    {
-        var session = BmsProfiles.CreateLr2(new KeyChart(1, [hold(KeyNoteKind.Hold)])).CreateRecordingSession();
-        session.AdvanceTo(ms(1150), [press(1150)]);
-        Assert.That(session.Score.AccuracyMaximum, Is.EqualTo(2));
-        Assert.That(session.Completed, Is.True);
-        Assert.That(session.GetEventsSince(0).Last().Result.Value, Is.EqualTo("bad"));
     }
 
     [Test]

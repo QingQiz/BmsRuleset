@@ -14,6 +14,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
@@ -317,6 +318,36 @@ public partial class TestSceneBmsSongSelectLampHack
         AddStep("delete score", () => scoreManager.Delete([score]));
         AddUntilStep("deleted score disappears", () => !leaderboard.ChildrenOfType<BmsLeaderboardScore>().Any());
         AddStep("remove test leaderboard", () => Remove(leaderboard, true));
+    }
+
+    [Test]
+    public void TestLocalScoresFollowAnInPlaceProfileChange()
+    {
+        var profile = new BmsModLr2();
+        BmsBeatmapLeaderboardWedge leaderboard = null!;
+        importLampBeatmapSet();
+        loadSongSelect();
+        AddStep("import scores for both presets and show filtered ranking", () =>
+        {
+            var beatmap = songSelect.Beatmap.Value.BeatmapInfo;
+            var results = stats((HitResult.Perfect, 1), (HitResult.Ok, 1));
+            Assert.That(scoreManager.Import(createScore(beatmap, ScoreRank.A, results, new BmsModLr2())), Is.Not.Null);
+            Assert.That(scoreManager.Import(createScore(beatmap, ScoreRank.S, results, new BmsModLr2 { UseOriginal = { Value = true } })), Is.Not.Null);
+
+            songSelect.Mods.Value = [profile];
+            var header = songSelect.ChildrenOfType<BmsBeatmapDetailsArea.Header>().Single();
+            header.Scope.BindTarget = new Bindable<BeatmapLeaderboardScope>(BeatmapLeaderboardScope.Local);
+            header.FilterBySelectedMods.BindTarget = new BindableBool(true);
+            header.Type.BindTarget = new Bindable<BmsBeatmapDetailsArea.Header.Selection>(BmsBeatmapDetailsArea.Header.Selection.Ranking);
+        });
+        AddUntilStep("ranking created", () => songSelect.ChildrenOfType<BmsBeatmapLeaderboardWedge>().Any());
+        AddStep("capture ranking", () => leaderboard = songSelect.ChildrenOfType<BmsBeatmapLeaderboardWedge>().Single());
+        AddUntilStep("compatibility score displayed", () => showsRank(ScoreRank.A));
+        AddStep("switch preset without changing selected mods", () => ((BmsModLr2)songSelect.Mods.Value.Single()).UseOriginal.Value = true);
+        AddUntilStep("original score displayed", () => showsRank(ScoreRank.S));
+
+        bool showsRank(ScoreRank rank) => rankDisplayFor(songSelect.Beatmap.Value.BeatmapInfo)?.ChildrenOfType<UpdateableRank>().Single().Rank == rank
+                                         && leaderboard.ChildrenOfType<BmsLeaderboardScore>().Select(row => row.Score.Rank).SequenceEqual([rank]);
     }
 
     [Test]

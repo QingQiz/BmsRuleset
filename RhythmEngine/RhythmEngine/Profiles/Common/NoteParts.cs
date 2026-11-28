@@ -11,5 +11,4 @@ public static class NoteParts
     public static readonly PartId BODY = new("body");
     public static readonly PartId TAIL = new("tail");
     public static readonly PartId MINE = new("mine");
-    public static readonly PartId NOTE = new("note");
 }

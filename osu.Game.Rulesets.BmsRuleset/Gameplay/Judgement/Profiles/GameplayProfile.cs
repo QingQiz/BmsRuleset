@@ -37,7 +37,27 @@ internal abstract partial class GameplayProfile
         => mods.OfType<IApplicableToGameplayProfile>().Aggregate((GameplayProfile)BmsGameplayProfile.INSTANCE,
             (profile, mod) => mod.ApplyToGameplayProfile(profile, mods));
 
-    internal abstract (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, IBeatmapInfo beatmapInfo,
+    internal static Func<IEnumerable<Mod>, bool> CreateModMatcher(IEnumerable<Mod> selectedMods)
+    {
+        var profiles = selectedMods.Where(mod => mod is IApplicableToGameplayProfile).ToHashSet();
+        return scoreMods => profiles.SetEquals(scoreMods.Where(mod => mod is IApplicableToGameplayProfile));
+    }
+
+    internal static IReadOnlyList<Mod> ResolveModConflicts(IReadOnlyList<Mod> mods)
+    {
+        // A profile setting can change in place without the mod selector rechecking compatibility.
+        var profiles = mods.Where(mod => mod is IApplicableToGameplayProfile)
+                           .Select(mod => (Mod: mod, Incompatible: mod.IncompatibleMods)).ToArray();
+        return mods.Any(isIncompatible) ? mods.Where(mod => !isIncompatible(mod)).ToArray() : mods;
+
+        bool isIncompatible(Mod mod) => profiles.Any(profile => profile.Mod != mod && profile.Incompatible.Any(type => type.IsInstanceOfType(mod)));
+    }
+
+    internal virtual double? ReplayFrameInterval => null;
+
+    internal virtual (long Start, long End) EngineNoteTimes(KeyNoteKind kind, long start, long end) => (start, end);
+
+    internal abstract (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                 Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers);
 
     internal virtual SessionConfiguration ConfigureSession(BmsEngineChart compiled, BmsJudgementAlgorithm? algorithm, HealthConfiguration health)

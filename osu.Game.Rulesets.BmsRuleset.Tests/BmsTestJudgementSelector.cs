@@ -46,7 +46,9 @@ internal static class BmsTestJudgementSelector
         var output = new BmsRecordingJudgementOutput();
         var engine = BmsEngineTestAccess.CreateEngine(beatmap,
             Enumerable.Range(0, BmsLayout.GetTotalColumns(layout)).Select(index => new BmsJudgementColumnDefinition(index, output)).ToArray(),
-            profile: new BmsGameplayProfile(modifiers));
+            profile: modifiers.HasFlag(BmsJudgementModifiers.Lr2oraja)
+                ? new Lr2OrajaGameplayProfile(modifiers & ~BmsJudgementModifiers.Lr2oraja)
+                : new BmsGameplayProfile(modifiers));
 
         foreach (var candidate in ordered.Where(c => c.Column == column && (c.IsJudged || c.HasMistake)))
         {

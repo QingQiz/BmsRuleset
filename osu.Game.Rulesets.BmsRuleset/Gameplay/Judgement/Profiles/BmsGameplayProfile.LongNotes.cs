@@ -6,7 +6,7 @@ using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 
-internal sealed partial class BmsGameplayProfile
+internal partial class BmsGameplayProfile
 {
     private static readonly HoldFeedbackPolicy hold_feedback = new(HoldFeedback.All, HoldFeedback.None, HoldFeedback.AnimateBody | HoldFeedback.HoldLight);
     private static readonly HoldFeedbackPolicy sustain_feedback = hold_feedback with { Recovered = HoldFeedback.All };

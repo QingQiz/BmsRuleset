@@ -3,7 +3,6 @@ using System.Linq;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.Mods;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
@@ -18,7 +17,7 @@ public abstract class BmsModLongNoteModeBase : Mod, IApplicableAfterBeatmapConve
             typeof(BmsModLongNote),
             typeof(BmsModChargeNote),
             typeof(BmsModHellChargeNote),
-        }.Where(t => t != GetType()).Concat(TargetMode == BmsLongNoteMode.LongNote ? [] : [typeof(BmsModLr2)]).ToArray();
+        }.Where(t => t != GetType()).Concat(TargetMode == BmsLongNoteMode.LongNote ? [] : [typeof(IRequiresStandardLongNotes)]).ToArray();
 
     protected abstract BmsLongNoteMode TargetMode { get; }
 

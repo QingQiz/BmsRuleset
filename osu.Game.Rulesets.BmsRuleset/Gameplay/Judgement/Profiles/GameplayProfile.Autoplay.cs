@@ -36,7 +36,7 @@ internal abstract partial class GameplayProfile
             var next = nextObject(i);
             var hold = rule as HoldRule;
             var releaseTime = hold == null
-                ? tapReleaseTime(current.StartTime, next?.StartTime)
+                ? TapReleaseTime(current.StartTime, next?.StartTime)
                 : ((BmsLongNote)current).EndTime + (hold.Configuration.EndMode == HoldEndMode.Automatic
                     ? hold.Configuration.AutomaticEndOffset / 1000.0
                     : 0);
@@ -56,7 +56,7 @@ internal abstract partial class GameplayProfile
                 var nextReversalTime = next is BmsLongNote nextHold && nextHold.StartTime <= releaseTime
                     ? nextHold.EndTime
                     : next?.StartTime;
-                yield return new BmsAutoGenerator.ActionPoint(tapReleaseTime(releaseTime, nextReversalTime), reverseAction, false);
+                yield return new BmsAutoGenerator.ActionPoint(TapReleaseTime(releaseTime, nextReversalTime), reverseAction, false);
             }
         }
 
@@ -72,7 +72,7 @@ internal abstract partial class GameplayProfile
         }
     }
 
-    private static double tapReleaseTime(double pressTime, double? nextPressTime)
+    protected static double TapReleaseTime(double pressTime, double? nextPressTime)
         => nextPressTime == null || nextPressTime <= pressTime
             ? pressTime + 10
             : Math.Min(pressTime + 10, pressTime + (nextPressTime.Value - pressTime) * 0.9);

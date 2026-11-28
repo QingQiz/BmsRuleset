@@ -52,8 +52,8 @@ public partial class BmsHealthProcessor : HealthProcessor
             field = value;
             configuration = null;
             var selected = GameplayProfile.FromMods(value);
-            // Mod options reconfigure the current model; only a different profile family changes its lifecycle.
-            if (profile.GetType() != selected.GetType())
+            // BMS profiles share a gauge controller so changing the rules does not discard its seed or in-progress gauges.
+            if (profile.GetType() != selected.GetType() && !(profile is BmsGameplayProfile && selected is BmsGameplayProfile))
                 replaceModel(selected);
             profile = selected;
             Model.ApplyProfile(selected);

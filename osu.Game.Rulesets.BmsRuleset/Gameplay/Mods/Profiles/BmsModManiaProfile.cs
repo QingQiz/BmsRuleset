@@ -31,7 +31,7 @@ using osu.Game.Rulesets.BmsRuleset.UI.Icons;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 
-public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IApplicableAfterBeatmapConversion, IApplicableToScoreSelection
+public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IApplicableAfterBeatmapConversion, IApplicableToScoreSelection, IRequiresStandardLongNotes
 {
     private const float default_difficulty = 8;
 
@@ -71,8 +71,8 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
     public override Type[] IncompatibleMods =>
     [
         typeof(BmsModAssistEasyGauge), typeof(BmsModEasyGauge), typeof(BmsModHardGauge),
-        typeof(BmsModExHardGauge), typeof(BmsModHazardGauge), typeof(BmsModAutoGauge), typeof(BmsModLr2), typeof(BmsModNoBad),
-        typeof(BmsModNoGood), typeof(BmsModNoGreat), typeof(BmsModLongNoteModeBase),
+        typeof(BmsModExHardGauge), typeof(BmsModHazardGauge), typeof(BmsModAutoGauge),
+        typeof(IApplicableToGameplayProfile), typeof(BmsModLongNoteModeBase),
     ];
 
     public IScoreSelectionRule ScoreSelectionRule => BmsModTypeScoreSelectionRule<BmsModManiaProfile>.REDUCTION;
@@ -82,6 +82,14 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
         // Mania compensates fixed rate mods in chart time so the real-time window stays consistent.
         var clockRate = mods.OfType<ModRateAdjust>().FirstOrDefault()?.SpeedChange.Value ?? 1;
         return new ManiaGameplayProfile(OverallDifficulty.Value, DrainRate.Value, UseLazer.Value, clockRate, ClassicHitWindows.Value);
+    }
+
+    void IApplicableToGameplayProfile.ConfigureScoreMultipliers(BmsScoreMultiplierCalculator calculator)
+    {
+        calculator.RegisterCombination<BmsModManiaProfile, BmsModDoubleTime>((profile, _) => profile.UseLazer.Value ? 1 : 2);
+        calculator.RegisterCombination<BmsModManiaProfile, BmsModHalfTime>((profile, halfTime) => profile.UseLazer.Value
+            ? 0.6 + ((int)(halfTime.SpeedChange.Value * 10) / 10.0 - 1)
+            : 0.5);
     }
 
     public void ApplyToBeatmap(IBeatmap beatmap)
@@ -142,6 +150,8 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
 
     private sealed class ManiaGameplayProfile(float? overallDifficulty, float? drainRate, bool useLazer, double clockRate, bool classicHitWindows) : GameplayProfile
     {
+        internal override double? ReplayFrameInterval => useLazer ? 16 : null;
+
         private static float originalOd(IBeatmapInfo beatmapInfo)
             => beatmapInfo is { Ruleset.OnlineID: 3 } ? beatmapInfo.Difficulty.OverallDifficulty : default_difficulty;
 
@@ -201,10 +211,10 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
             => ManiaProfiles.CreateHitWindows(new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), ClassicHitWindows: classicHitWindows), !useLazer)
                 .Entries.Single(window => window.Result == ManiaResults.GREAT).Late / 1000.0;
 
-        internal override (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, IBeatmapInfo beatmapInfo,
+        internal override (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                     Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
         {
-            var options = new ManiaOptions(overallDifficulty ?? originalOd(beatmapInfo), drainRate ?? originalHp(beatmapInfo), ClockRate: clockRate, ClassicHitWindows: classicHitWindows, FrameJudgements: useLazer);
+            var options = new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), drainRate ?? originalHp(beatmap.BeatmapInfo), ClockRate: clockRate, ClassicHitWindows: classicHitWindows, FrameJudgements: useLazer);
             var profile = useLazer ? ManiaProfiles.CreateLazer(source, options) : ManiaProfiles.CreateStable(source, options);
             return (profile.Chart, profile.Configuration);
         }

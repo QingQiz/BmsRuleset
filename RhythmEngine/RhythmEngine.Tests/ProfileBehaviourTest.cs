@@ -112,18 +112,6 @@ public class ProfileBehaviourTest
         Assert.That(session.GetEventsSince(0).Single().Result.Value, Is.EqualTo(expected));
     }
 
-    [TestCase(BmsRank.VeryHard, 27000)]
-    [TestCase(BmsRank.Hard, 32000)]
-    [TestCase(BmsRank.Normal, 40000)]
-    [TestCase(BmsRank.Easy, 60000)]
-    public void Lr2GreatWindowFromLunaticVibes(BmsRank rank, long boundary)
-    {
-        var profile = BmsProfiles.CreateLr2(new KeyChart(1, [tap(0, 1000)]), new BmsOptions(Rank: rank));
-        var rule = (TapRule)profile.Chart.Notes[0].Rule;
-        Assert.That(rule.Configuration.Windows.ResultFor(boundary - 1)?.Value, Is.EqualTo("great"));
-        Assert.That(rule.Configuration.Windows.ResultFor(boundary)?.Value, Is.EqualTo("good"));
-    }
-
     [Test]
     public void EmptyPoorDoesNotConsumeNoteOrAccuracyPotential()
     {
@@ -164,15 +152,6 @@ public class ProfileBehaviourTest
         session.AdvanceTo(ms(1030), [press(1000), release(1001), press(1030)]);
         var judgement = session.GetEventsSince(1).Single();
         Assert.That((judgement.NoteId, judgement.Result.Value), Is.EqualTo((1, "good")));
-    }
-
-    [Test]
-    public void Lr2LateBadChainSharesThePressWithTheFollowingNote()
-    {
-        var session = BmsProfiles.CreateLr2(new KeyChart(1, [tap(0, 1000), tap(1, 1200)])).CreateRecordingSession();
-        session.AdvanceTo(ms(1190), [press(1190)]);
-        Assert.That(session.GetEventsSince(0).Select(e => (e.NoteId, e.Result.Value)), Is.EqualTo([(0, "bad"), (1, "pgreat")]));
-        Assert.That(session.Score.Score, Is.EqualTo(2));
     }
 
     [Test]
@@ -440,7 +419,7 @@ public class ProfileBehaviourTest
 
     private static CompiledProfile compile(string profile, KeyChart chart) => profile switch
     {
-        "beatoraja" => BmsProfiles.CreateBeatoraja(chart), "lr2" => BmsProfiles.CreateLr2(chart),
+        "beatoraja" => BmsProfiles.CreateBeatoraja(chart), "lr2" => Lr2Beta3Profile.Create(chart),
         "lazer" => ManiaProfiles.CreateLazer(chart), "stable" => ManiaProfiles.CreateStable(chart),
         "o2jam" => O2JamProfile.Create(chart), "etterna" => EtternaProfile.Create(chart),
         "malody-pc" => MalodyProfile.Create(chart),

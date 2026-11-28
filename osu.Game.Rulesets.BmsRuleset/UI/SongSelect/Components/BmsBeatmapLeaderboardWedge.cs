@@ -73,6 +73,9 @@ public partial class BmsBeatmapLeaderboardWedge : VisibilityContainer
     [Resolved]
     private ISongSelect? songSelect { get; set; }
 
+    [Resolved(CanBeNull = true)]
+    private BmsSongSelect? bmsSongSelect { get; set; }
+
     [Resolved]
     private IAPIProvider api { get; set; } = null!;
 
@@ -222,6 +225,8 @@ public partial class BmsBeatmapLeaderboardWedge : VisibilityContainer
         beatmap.BindValueChanged(_ => RefetchScores());
         ruleset.BindValueChanged(_ => RefetchScores());
         mods.BindValueChanged(_ => refetchScoresFromMods());
+        if (bmsSongSelect != null)
+            bmsSongSelect.ProfileSettingsChanged += refetchScoresFromMods;
 
         RefetchScores();
     }
@@ -384,6 +389,8 @@ public partial class BmsBeatmapLeaderboardWedge : VisibilityContainer
 
     protected override void Dispose(bool isDisposing)
     {
+        if (bmsSongSelect != null)
+            bmsSongSelect.ProfileSettingsChanged -= refetchScoresFromMods;
         refetchOperation?.Cancel();
         cancelLocalFetch();
         localSubscription?.Dispose();

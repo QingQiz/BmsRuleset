@@ -48,6 +48,7 @@ using osu.Game.Overlays.Mods;
 using osu.Game.Overlays.Volume;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.UI.Result;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Components;
@@ -69,6 +70,7 @@ using BeatmapSetLookupResult = osu.Game.Screens.Select.SongSelect.BeatmapSetLook
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
 
+[Cached(typeof(BmsSongSelect))]
 public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyBindingHandler<GlobalAction>, ISongSelect, IHandlePresentBeatmap, IProvideCursor
 {
     /// <summary>
@@ -121,6 +123,9 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
 
     internal ModSelectOverlay ModSelectOverlay = null!;
     private ModSpeedHotkeyHandler modSpeedHotkeyHandler = null!;
+    private ModSettingChangeTracker? profileSettings;
+
+    internal event Action? ProfileSettingsChanged;
 
     // Blue is the most neutral choice, so I'm using that for now.
     // Purple makes the most sense to match the "gameplay" flow, but it's a bit too strong for the current design.
@@ -416,6 +421,7 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
         inputManager = GetContainingInputManager()!;
 
         FilterControl.CriteriaChanged += criteriaChanged;
+        Mods.BindValueChanged(change => trackProfileSettings(change.NewValue), true);
 
         ModSelectOverlay.State.BindValueChanged(v =>
         {
@@ -599,8 +605,17 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
         SelectAndRun(selected, OnStart);
     }
 
+    private void trackProfileSettings(IReadOnlyList<Mod> mods)
+    {
+        // osu! creates settings controls for tracking; share them across all carousel rows and the leaderboard.
+        profileSettings?.Dispose();
+        profileSettings = new ModSettingChangeTracker(mods.Where(mod => mod is IApplicableToGameplayProfile));
+        profileSettings.SettingChanged = _ => ProfileSettingsChanged?.Invoke();
+    }
+
     protected override void Dispose(bool isDisposing)
     {
+        profileSettings?.Dispose();
         CancelBeatmapSelection();
         base.Dispose(isDisposing);
     }

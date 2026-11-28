@@ -3,6 +3,7 @@ using System.Linq;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Online.Leaderboards;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
@@ -26,7 +27,12 @@ internal static class BmsLocalLeaderboardService
         if (exactMods != null)
         {
             var types = exactMods.Where(isFilterableMod).Select(mod => mod.GetType()).ToHashSet();
-            filteredScores = filteredScores.Where(score => types.SetEquals(score.Mods.Where(isFilterableMod).Select(mod => mod.GetType())));
+            var matchesProfile = GameplayProfile.CreateModMatcher(exactMods);
+            filteredScores = filteredScores.Where(score =>
+            {
+                var mods = score.Mods;
+                return types.SetEquals(mods.Where(isFilterableMod).Select(mod => mod.GetType())) && matchesProfile(mods);
+            });
         }
 
         var selectedScores = filteredScores.Detach().OrderByCriteria(sorting).ToArray();

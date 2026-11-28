@@ -15,11 +15,8 @@ public static class Lr2Beta3Profile
         if (source.Notes.Any(n => n.StartTime < 0 || n.StartTime % 1000 != 0 || n.EndTime % 1000 != 0))
             throw new ArgumentException("This LR2 preset requires nonnegative integer-millisecond chart times.", nameof(source));
 
-        int[] bounds = options.Rank switch
-        {
-            BmsRank.VeryHard => [8, 24, 40], BmsRank.Hard => [15, 30, 60],
-            BmsRank.Normal => [18, 40, 100], _ => [21, 60, 120],
-        };
+        var tap = new Lr2Beta3NoteRule(GetTiming(options.Rank, false));
+        var hold = new Lr2Beta3NoteRule(GetTiming(options.Rank, true));
         var chart = source.Compile(note =>
         {
             if (note.Kind is not (KeyNoteKind.Tap or KeyNoteKind.Hold))
@@ -27,15 +24,13 @@ public static class Lr2Beta3Profile
             if (note.Kind == KeyNoteKind.Hold && note.EndTime <= note.StartTime)
                 throw new ArgumentException("LR2 LN endpoints must have positive duration.", nameof(source));
 
-            return new Lr2Beta3NoteRule([.. bounds], note.Kind == KeyNoteKind.Hold);
-        }, note => [new ScoringOpportunity(note.Id, NoteParts.NOTE, 2)]);
-        var values = ProfileSupport.Values((BmsResults.PGREAT, 2, 2, ComboChange.Increment), (BmsResults.GREAT, 1, 1, ComboChange.Increment),
-            (BmsResults.GOOD, 0, 0, ComboChange.Increment), (BmsResults.BAD, 0, 0, ComboChange.Reset), (BmsResults.POOR, 0, 0, ComboChange.Reset));
-        var score = new ScoreConfiguration(new ScoreState(), (state, context) => ProfileSupport.Accumulate(state, context, values), p => p.MaximumAccuracy);
+            return note.Kind == KeyNoteKind.Hold ? hold : tap;
+        }, note => BmsProfiles.CreateScoringOpportunities(note.Id, note.Kind));
+        var score = BmsProfiles.CreateScore();
         var descriptor = new ProfileDescriptor("lr2-beta3-100201", "LR2body-a46ef15343e4", EvidenceLevel.StaticBinary,
             ["https://www.mediafire.com/file/96m0wbp0aw343pu/LR2_100201.zip/file", "https://archive.org/details/lr2beta3"],
             [
-                "Pins the unmodified beta3 100201 executable. Normal integer-millisecond key play, LN and four standard gauges; the LunaticVibes compatibility preset remains separate.",
+                "Pins the unmodified beta3 100201 executable. Normal integer-millisecond key play, LN and four standard gauges.",
                 "Importer supplies integer-millisecond chart times and normalized positive TOTAL. PMS, dynamic RANK events, judge mods, course gauges and client frame/audio scheduling are outside this preset.",
             ]);
         return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, score, createHealth(source.Notes.Length, options), context =>
@@ -53,42 +48,43 @@ public static class Lr2Beta3Profile
         }) { KeySounds = KeySoundPolicies.Lr2 }, descriptor);
     }
 
+    public static NoteTiming GetTiming(BmsRank rank, bool hold)
+    {
+        var (perfect, great, good) = rank switch
+        {
+            BmsRank.VeryHard => (8_000L, 24_000L, 40_000L), BmsRank.Hard => (15_000L, 30_000L, 60_000L),
+            BmsRank.Normal => (18_000L, 40_000L, 100_000L), BmsRank.Easy => (21_000L, 60_000L, 120_000L),
+            _ => throw new ArgumentOutOfRangeException(nameof(rank)),
+        };
+        var head = new TimingWindows([
+            new(BmsResults.PGREAT, -perfect, perfect), new(BmsResults.GREAT, -great, great), new(BmsResults.GOOD, -good, good),
+            new(BmsResults.BAD, -200_000, 200_000), new(BmsResults.EMPTY_POOR, -1_000_000, -200_000, IncludeEarly: false, IncludeLate: false),
+        ]);
+        var tail = hold ? new TimingWindows([new(BmsResults.PGREAT, -good, 0)]) : null;
+        return new NoteTiming(head, hold ? good + 999 : 200_999, [BmsResults.EMPTY_POOR], hold ? 1000 : 0, TailWindows: tail);
+    }
+
+    public static BmsGaugeProfile CreateGaugeProfile(Lr2Beta3Gauge gauge) => gauge switch
+    {
+        Lr2Beta3Gauge.Normal => new(BmsGaugeAlgorithm.Total, 0.2, 1, 0.8, 1, 1, 0.5, -0.04, -0.06, -0.02, []),
+        Lr2Beta3Gauge.Easy => new(BmsGaugeAlgorithm.Total, 0.2, 1, 0.8, 1.2, 1.2, 0.6, -0.032, -0.048, -0.016, []),
+        // The native guts comparison uses the displayed health, rounded down in steps of 2%.
+        Lr2Beta3Gauge.Hard => new(BmsGaugeAlgorithm.ModifyDamage, 1, 1, 0, 0.001, 0.001, 0.0005, -0.06, -0.10, -0.02, [new(0.32, 0.6)])
+        {
+            FailureThreshold = 0.02,
+            DamageScale = (total, count) => Math.Max(noteDamage(count), 10.0 / Math.Max(1, (int)((total - 80) * 0.125) / 2)),
+        },
+        Lr2Beta3Gauge.Hazard => new(BmsGaugeAlgorithm.Fixed, 1, 1, 0, 0, 0, 0, -1, -1, 0, []) { FailureThreshold = 0.02 },
+        _ => throw new ArgumentOutOfRangeException(nameof(gauge)),
+    };
+
     private static HealthConfiguration createHealth(int count, Lr2Beta3Options options)
     {
-        var recovery = count == 0 ? 0 : (double)options.Total / count;
-        var normal = options.Gauge is Lr2Beta3Gauge.Normal or Lr2Beta3Gauge.Easy;
-        var damage = Math.Max(noteDamage(count), 10.0 / Math.Max(1, (int)((options.Total - 80.0) * 0.125) / 2));
-        double[] coefficients = options.Gauge switch
-        {
-            Lr2Beta3Gauge.Normal => [-2, -6, -4, recovery / 2, recovery, recovery],
-            Lr2Beta3Gauge.Easy => [-1.6, -4.8, -3.2, recovery / 2 * 1.2, recovery * 1.2, recovery * 1.2],
-            Lr2Beta3Gauge.Hard => [-2 * damage, -10 * damage, -6 * damage, 0.05, 0.1, 0.1],
-            _ => [0, -100, -100, 0, 0, 0],
-        };
-        return HealthRules.LatchedGauge(normal ? 2 : 0, 100, normal ? 20 : 100, context =>
-        {
-            var index = context.Event.Result switch
-            {
-                var id when id == BmsResults.EMPTY_POOR => 0,
-                var id when id == BmsResults.POOR => 1,
-                var id when id == BmsResults.BAD => 2,
-                var id when id == BmsResults.GOOD => 3,
-                var id when id == BmsResults.GREAT => 4,
-                var id when id == BmsResults.PGREAT => 5,
-                _ => -1,
-            };
-            if (index < 0)
-                throw new InvalidOperationException($"Undefined LR2 result {context.Event.Result}.");
-
-            var quantized = 2 * ((int)context.Health.Value / 2);
-            var increment = coefficients[index];
-            if (!normal && quantized <= 30 && index <= 2)
-                increment *= 0.6;
-            var next = Math.Clamp(context.Health.Value + increment, normal ? 2 : 0, 100);
-            if (!normal && quantized == 0)
-                next = 0;
-            return next - context.Health.Value;
-        }, value => !normal && value < 2, value => normal ? value >= 80 : value >= 2);
+        var profile = CreateGaugeProfile(options.Gauge);
+        var calculator = new BmsGaugeCalculator(profile, options.Total, count);
+        return HealthRules.LatchedGauge(profile.MinHealth * 100, 100, profile.InitialHealth * 100, context =>
+            context.Health.HasFailed ? -context.Health.Value : calculator.GetDeltaFor(context.Event.Result, context.Health.Value / 100) * 100,
+            value => profile.IsFailed(value / 100), value => value >= profile.ClearThreshold * 100);
     }
 
     private static double noteDamage(int count) => count switch
@@ -100,32 +96,35 @@ public static class Lr2Beta3Profile
     };
 }
 
-internal sealed record Lr2Beta3NoteState(NoteTimer? Timer, ResultId? Head, long? Offset, bool Done) : NoteState
+internal sealed record Lr2Beta3NoteState(NoteTimer? Timer, ResultId? Head = null, long? HeadOffset = null,
+                                       ResultId? Result = null, long? TailOffset = null, ReasonId? Reason = null, bool Ended = false) : NoteState
 {
     public override NoteTimer? NextTimer => Timer;
 
-    public override bool Completed => Done;
-
-    public bool Dropped { get; init; }
+    public override bool Completed => Result != null;
 }
 
-internal sealed class Lr2Beta3NoteRule(ImmutableArray<int> bounds, bool hold) : INoteRule
+internal sealed class Lr2Beta3NoteRule(NoteTiming timing) : INoteRule, INoteTiming
 {
-    private const long early_search_limit = -1_000_000;
+    public NoteTiming Timing { get; } = timing;
+
+    private bool hold => Timing.TailWindows != null;
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context)
     {
-        var current = (Lr2Beta3NoteState)context.State;
+        var state = (Lr2Beta3NoteState)context.State;
         return hold
-            ? [new NotePartState(NoteParts.HEAD, current.Head != null || current.Done), new(NoteParts.BODY, current.Done, current.Head != null && !current.Done, Reason: current.Dropped ? HoldReasons.DROP : null), new(NoteParts.NOTE, current.Done)]
-            : [new NotePartState(NoteParts.NOTE, current.Done)];
+            ? [new(NoteParts.HEAD, state.Head != null || state.Completed, Offset: state.HeadOffset, Result: state.Head ?? state.Result),
+                new(NoteParts.BODY, state.Completed, state.Head != null && !state.Completed,
+                    Reason: state.Ended ? HoldReasons.HOST_END : state.Reason == HoldReasons.DROP ? HoldReasons.DROP : null),
+                new(NoteParts.TAIL, state.Completed, Offset: state.TailOffset, Result: state.Result, Reason: state.Reason)]
+            : [new(NoteParts.TAP, state.Completed, Offset: state.HeadOffset, Result: state.Result)];
     }
 
-    public NoteState CreateState(ChartNote note) => new Lr2Beta3NoteState(
-        new NoteTimer(note.StartTime + (hold ? bounds[2] : 200) * 1000L + 1000, TimerOrder.BeforeInput), null, null, false);
+    public NoteState CreateState(ChartNote note) => new Lr2Beta3NoteState(new NoteTimer(note.StartTime + Timing.HeadDeadline + 1, TimerOrder.BeforeInput));
 
     // Millisecond truncation can move a negative session timestamp forward.
-    long? INoteRule.EarliestCandidateOffset => early_search_limit - 999;
+    long? INoteRule.EarliestCandidateOffset => Timing.EarliestInputOffset - 999;
 
     public InputCandidate? GetCandidate(NoteContext context, InputEvent input, int noteIndex)
     {
@@ -136,52 +135,60 @@ internal sealed class Lr2Beta3NoteRule(ImmutableArray<int> bounds, bool hold) : 
             return null;
 
         var offset = clockTime(input.Time) - context.Note.StartTime;
-        if (offset <= early_search_limit)
+        if (Timing.HeadWindows.ResultFor(offset) is not { } grade)
             return null;
 
         // A late BAD can recurse into the next cell on the same press.
-        var bad = offset > bounds[2] * 1000L && offset <= 200_000;
-        return new InputCandidate(noteIndex, context.Note.StartTime, offset, offset < -200_000 ? 2 : 1, !hold && bad);
+        return new InputCandidate(noteIndex, context.Note.StartTime, offset, grade == BmsResults.EMPTY_POOR ? 2 : 1,
+            !hold && grade == BmsResults.BAD && offset > 0);
     }
 
     public NoteUpdate ApplyInput(NoteContext context, InputEvent input)
     {
         var state = (Lr2Beta3NoteState)context.State;
+        if (state.Head != null && !input.Pressed)
+            return release(context, state);
 
-        if (state.Head is { } head && !input.Pressed)
-        {
-            var dropped = clockTime(context.Time) < context.Note.EndTime - bounds[2] * 1000L;
-            return resolve(context, state with { Dropped = dropped }, dropped ? BmsResults.BAD : head, state.Offset);
-        }
+        var now = clockTime(context.Time);
+        var offset = now - context.Note.StartTime;
+        var result = Timing.HeadWindows.ResultFor(offset) ?? BmsResults.EMPTY_POOR;
+        if (result == BmsResults.EMPTY_POOR)
+            return new NoteUpdate(state, [new NoteEmission(NoteParts.EMPTY, result, context.Note.StartTime, offset)]);
 
-        var offset = clockTime(context.Time) - context.Note.StartTime;
-        var resultId = grade(offset);
-        if (resultId == BmsResults.EMPTY_POOR)
-            return new NoteUpdate(state, [new NoteEmission(NoteParts.EMPTY, resultId, context.Note.StartTime, offset)]);
         if (!hold)
-            return resolve(context, state, resultId, offset);
+            return resolve(context, state, result, null, headOffset: offset);
 
-        var completion = Math.Max(context.Note.EndTime + 1000, clockTime(context.Time) + 1000);
-        return NoteUpdate.Silent(state with { Head = resultId, Offset = offset, Timer = new NoteTimer(completion, TimerOrder.BeforeInput) });
+        var completion = Math.Max(context.Note.EndTime, now) + Timing.TailDeadline;
+        return NoteUpdate.Silent(state with { Head = result, HeadOffset = offset, Timer = new NoteTimer(completion, TimerOrder.BeforeInput) });
     }
 
     public NoteUpdate ApplyTimer(NoteContext context)
     {
         var state = (Lr2Beta3NoteState)context.State;
-        return resolve(context, state, state.Head ?? BmsResults.POOR, state.Offset);
+        return resolve(context, state, state.Head ?? BmsResults.POOR, state.Head != null ? HoldReasons.AUTOMATIC : hold ? HoldReasons.MISSED_HEAD : null);
     }
 
-    private ResultId grade(long offset)
+    public NoteUpdate ApplyEnd(NoteContext context)
     {
-        var error = Math.Abs(offset);
-        return error <= bounds[0] * 1000L ? BmsResults.PGREAT
-            : error <= bounds[1] * 1000L ? BmsResults.GREAT
-            : error <= bounds[2] * 1000L ? BmsResults.GOOD
-            : error <= 200_000 ? BmsResults.BAD : BmsResults.EMPTY_POOR;
+        var state = (Lr2Beta3NoteState)context.State;
+        return !state.Completed && state.Head != null ? release(context, state, ended: true) : NoteUpdate.Silent(state);
+    }
+
+    private NoteUpdate release(NoteContext context, Lr2Beta3NoteState state, bool ended = false)
+    {
+        var offset = clockTime(context.Time) - context.Note.EndTime;
+        var dropped = offset < Timing.TailWindows!.EarliestOffset;
+        return resolve(context, state, dropped ? BmsResults.BAD : state.Head!, dropped ? HoldReasons.DROP : HoldReasons.RELEASE,
+            tailOffset: offset, ended: ended);
     }
 
     private static long clockTime(long time) => time / 1000 * 1000;
 
-    private static NoteUpdate resolve(NoteContext context, Lr2Beta3NoteState state, ResultId result, long? offset)
-        => new(state with { Timer = null, Done = true }, [new NoteEmission(NoteParts.NOTE, result, context.Note.StartTime, offset)]);
+    private NoteUpdate resolve(NoteContext context, Lr2Beta3NoteState state, ResultId result, ReasonId? reason,
+                               long? headOffset = null, long? tailOffset = null, bool ended = false)
+    {
+        var offset = headOffset ?? state.HeadOffset;
+        return new NoteUpdate(state with { Timer = null, HeadOffset = offset, TailOffset = tailOffset, Result = result, Reason = reason, Ended = ended },
+            [new NoteEmission(hold ? NoteParts.TAIL : NoteParts.TAP, result, context.Note.StartTime, offset)]);
+    }
 }

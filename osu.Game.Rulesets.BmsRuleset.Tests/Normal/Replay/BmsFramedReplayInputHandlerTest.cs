@@ -200,7 +200,7 @@ public class BmsFramedReplayInputHandlerTest
             HasReceivedAllFrames = true,
             Frames = [new BmsReplayFrame(0), new BmsReplayFrame(1000, BmsAction.Key1), new BmsReplayFrame(1000), new BmsReplayFrame(2000)],
         };
-        using var handler = new BmsFramedReplayInputHandler(replay) { ManiaCadence = new BmsManiaReplayCadence(0) };
+        using var handler = new BmsFramedReplayInputHandler(replay) { Cadence = new BmsReplayCadence(0, 16) };
         var inputs = new List<IInput>();
         var state = new RulesetInputManagerInputState<BmsAction>(new InputState());
         var receiver = new InputReceiver();

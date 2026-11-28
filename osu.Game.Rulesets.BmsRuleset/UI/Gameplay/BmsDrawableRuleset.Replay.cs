@@ -8,7 +8,6 @@ using osu.Game.Input.Handlers;
 using osu.Game.Replays;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 using osu.Game.Rulesets.UI;
@@ -35,10 +34,10 @@ public partial class BmsDrawableRuleset
     protected override ReplayInputHandler CreateReplayInputHandler(Replay replay)
     {
         var playfield = (BmsPlayfield)Playfield;
-        var cadence = Mods.Any(mod => mod is BmsModManiaProfile { UseLazer.Value: true })
-            ? new BmsManiaReplayCadence(Math.Min(GameplayStartTime, replay.Frames.Count > 0 ? replay.Frames.Min(frame => frame.Time) : 0))
-            : (BmsManiaReplayCadence?)null;
-        var handler = new BmsFramedReplayInputHandler(replay, playfield.CompleteAtEnd) { ManiaCadence = cadence };
+        var cadence = playfield.EngineChart.Profile.ReplayFrameInterval is { } interval
+            ? new BmsReplayCadence(Math.Min(GameplayStartTime, replay.Frames.Count > 0 ? replay.Frames.Min(frame => frame.Time) : 0), interval)
+            : (BmsReplayCadence?)null;
+        var handler = new BmsFramedReplayInputHandler(replay, playfield.CompleteAtEnd) { Cadence = cadence };
         handler.ConfigureSeeking(() => gameplayClockContainer?.CurrentTime,
             (time, position) => seekReplay(replay, time, position),
             playfield.FinishReplaySeekInput);

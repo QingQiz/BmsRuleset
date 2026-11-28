@@ -70,6 +70,19 @@ public class BmsLocalLeaderboardServiceTest
         Assert.That(noMineSelected, Is.EqualTo([noMineScore]));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ExactR2ScoresMatchTheSelectedPreset(bool useOriginal)
+    {
+        var compat = score("target-hash", Constant.SHORT_NAME, 900_000, mods: new BmsModLr2());
+        var original = score("target-hash", Constant.SHORT_NAME, 1_000_000, mods: new BmsModLr2 { UseOriginal = { Value = true } });
+        Mod[] selectedMods = [new BmsModLr2 { UseOriginal = { Value = useOriginal } }];
+        var expected = useOriginal ? original : compat;
+        Assert.That(BmsLocalLeaderboardService.SelectScores([compat, original], "target-hash", Constant.SHORT_NAME, selectedMods,
+            LeaderboardSortMode.Score), Is.EqualTo(new[] { expected }));
+        Assert.That(BmsLampScoreSelector.SelectBest([compat, original], selectedMods), Is.SameAs(expected));
+    }
+
     [Test]
     public void TestExcludesOtherHashesRulesetsAndDeletedScores()
     {

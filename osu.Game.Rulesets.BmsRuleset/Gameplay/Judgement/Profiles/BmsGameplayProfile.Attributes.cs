@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using RhythmEngine.Profiles.Bms;
@@ -20,7 +19,7 @@ using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 
-internal sealed partial class BmsGameplayProfile
+internal partial class BmsGameplayProfile
 {
     private const float exrank_display_max = 200;
 
@@ -32,26 +31,9 @@ internal sealed partial class BmsGameplayProfile
         var adjusted = BmsDifficultyInfo.FromOsuDifficulty(adjustedDifficulty);
         var colours = new OsuColour();
         var layout = adjusted.LayoutVariant;
-        var rules = BmsEngineRules.ForLayout(layout, modifiers);
 
-        if (adjusted.ExRank is { } exRank)
-        {
-            var rate = rules.ResolveRate(adjusted.Rank, exRank);
-            yield return new RulesetBeatmapAttribute(BmsStrings.DifficultyAttributeLabel("exrank"), BmsStrings.DifficultyAttributeAcronym("exrank").ToString(), (float)original.ExRank.GetValueOrDefault(exRank), (float)exRank, exrank_display_max)
-            {
-                Description = BmsStrings.ExRankDescription(exRank),
-                AdditionalMetrics = createRankMetrics(rate, layout, modifiers),
-            };
-        }
-        else
-        {
-            var rate = rules.ResolveRate(adjusted.Rank, null);
-            yield return new RulesetBeatmapAttribute(BmsStrings.DifficultyAttributeLabel("rank"), BmsStrings.DifficultyAttributeAcronym("rank").ToString(), original.Rank, adjusted.Rank, 4)
-            {
-                Description = BmsStrings.RankDescription(adjusted.Rank),
-                AdditionalMetrics = createRankMetrics(rate, layout, modifiers),
-            };
-        }
+        foreach (var attribute in TimingAttributes(original, adjusted))
+            yield return attribute;
 
         if (original.LockedLongNoteMode != BmsLongNoteMode.Undefined)
         {
@@ -73,13 +55,38 @@ internal sealed partial class BmsGameplayProfile
         };
     }
 
+    protected virtual IEnumerable<RulesetBeatmapAttribute> TimingAttributes(BmsDifficultyInfo original, BmsDifficultyInfo adjusted)
+    {
+        var layout = adjusted.LayoutVariant;
+        var rules = BmsEngineRules.ForLayout(layout, TimingModifiers);
+
+        if (adjusted.ExRank is { } exRank)
+        {
+            var rate = rules.ResolveRate(adjusted.Rank, exRank);
+            yield return new RulesetBeatmapAttribute(BmsStrings.DifficultyAttributeLabel("exrank"), BmsStrings.DifficultyAttributeAcronym("exrank").ToString(), (float)original.ExRank.GetValueOrDefault(exRank), (float)exRank, exrank_display_max)
+            {
+                Description = BmsStrings.ExRankDescription(exRank),
+                AdditionalMetrics = createRankMetrics(rate, layout, TimingModifiers),
+            };
+        }
+        else
+        {
+            var rate = rules.ResolveRate(adjusted.Rank, null);
+            yield return new RulesetBeatmapAttribute(BmsStrings.DifficultyAttributeLabel("rank"), BmsStrings.DifficultyAttributeAcronym("rank").ToString(), original.Rank, adjusted.Rank, 4)
+            {
+                Description = BmsStrings.RankDescription(adjusted.Rank),
+                AdditionalMetrics = createRankMetrics(rate, layout, TimingModifiers),
+            };
+        }
+    }
+
     private (BmsGaugeType Type, BmsGaugeCalculator Calculator) createDisplayGaugeCalculator(
         IBeatmapInfo beatmapInfo, BmsDifficultyInfo difficulty, IReadOnlyCollection<Mod> mods, BmsLayoutVariant layout)
     {
-        var gaugeType = mods.OfType<BmsModGauge>().FirstOrDefault()?.GaugeType ?? BmsGaugeType.Normal;
+        var gaugeType = mods.OfType<BmsModGauge>().FirstOrDefault(mod => SupportsGauge(mod.GaugeType))?.GaugeType ?? BmsGaugeType.Normal;
         var family = BmsGaugeProfileFamilyProvider.FromLayout(layout);
         var profile = CreateGaugeProfile(gaugeType, family);
-        return (gaugeType, new BmsGaugeCalculator(profile, difficulty.Total, Math.Max(1, beatmapInfo.TotalObjectCount), family));
+        return (gaugeType, CreateGaugeCalculator(profile, difficulty.Total, beatmapInfo.TotalObjectCount, family));
     }
 
     private static LocalisableString createTotalDescription(BmsDifficultyInfo difficulty, BmsGaugeType gaugeType, BmsGaugeCalculator calculator)

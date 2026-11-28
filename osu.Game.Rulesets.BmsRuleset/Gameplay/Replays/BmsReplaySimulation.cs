@@ -12,7 +12,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
@@ -114,15 +113,15 @@ internal static class BmsReplaySimulation
     {
         var algorithm = BmsReplayFrame.GetAlgorithm(replay);
         var rates = mods.OfType<IApplicableToRate>().ToArray();
-        var useManiaCadence = mods.Any(mod => mod is BmsModManiaProfile { UseLazer.Value: true });
+        var frameInterval = engine.Profile.ReplayFrameInterval;
         var pressed = new HashSet<BmsAction>();
         var nextInput = 0;
         var firstFrameTime = frames.Length > 0 ? frames[0].Time : 0;
-        var start = useManiaCadence
+        var start = frameInterval.HasValue
             ? Math.Min(firstFrameTime, beatmap.HitObjects.FirstOrDefault()?.StartTime - 2000 ?? 0)
             : Math.Min(0, Math.Min(firstFrameTime, engine.EarliestInputTime));
         var time = resume?.Time ?? Math.Min(targetTime, start);
-        var cadence = useManiaCadence ? new BmsManiaReplayCadence(start) : (BmsManiaReplayCadence?)null;
+        var cadence = frameInterval is { } interval ? new BmsReplayCadence(start, interval) : (BmsReplayCadence?)null;
         var idleTime = cadence?.NextIdleTimeAfter(resume?.Time ?? double.NegativeInfinity) ?? double.PositiveInfinity;
 
         if (resume?.LastFrame is { } lastFrame)
@@ -141,7 +140,7 @@ internal static class BmsReplaySimulation
             var firstInput = nextInput;
             while (nextInput < frames.Length && frames[nextInput].Time == time)
             {
-                if (useManiaCadence && nextInput != firstInput)
+                if (cadence.HasValue && nextInput != firstInput)
                     break;
 
                 var input = frames[nextInput++];
@@ -165,7 +164,7 @@ internal static class BmsReplaySimulation
                 pressed = actions;
             }
 
-            if (!useManiaCadence || time == idleTime || nextInput > firstInput)
+            if (!cadence.HasValue || time == idleTime || nextInput > firstInput)
                 engine.ProcessFrame(frame, time - previousTime, algorithm, frameAt);
 
             if (time == idleTime)

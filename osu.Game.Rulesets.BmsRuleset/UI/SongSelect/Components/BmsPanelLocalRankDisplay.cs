@@ -100,6 +100,9 @@ internal partial class BmsPanelLocalRankDisplay : CompositeDrawable
     [Resolved(CanBeNull = true)]
     private IBindable<IReadOnlyList<Mod>>? selectedMods { get; set; }
 
+    [Resolved(CanBeNull = true)]
+    private BmsSongSelect? bmsSongSelect { get; set; }
+
     public BmsPanelLocalRankDisplay(BeatmapInfo? beatmap = null)
     {
         this.beatmap = beatmap;
@@ -133,7 +136,9 @@ internal partial class BmsPanelLocalRankDisplay : CompositeDrawable
 
         ruleset.BindValueChanged(_ => updateSubscription());
         localUser.BindValueChanged(_ => updateSubscription(), true);
-        selectedMods?.BindValueChanged(_ => updateScores());
+        selectedMods?.BindValueChanged(_ => updateScores(), true);
+        if (bmsSongSelect != null)
+            bmsSongSelect.ProfileSettingsChanged += updateScores;
     }
 
     private void updateSubscription()
@@ -164,9 +169,10 @@ internal partial class BmsPanelLocalRankDisplay : CompositeDrawable
 
     private void updateScores()
     {
-        cancelScoreQuery();
-        if (IsDisposed)
+        if (IsDisposed || Beatmap == null)
             return;
+
+        cancelScoreQuery();
 
         // Returning from play may restore several mod bindings in the same update.
         scoreQueryOperation = Schedule(queryScores);
@@ -253,6 +259,8 @@ internal partial class BmsPanelLocalRankDisplay : CompositeDrawable
 
     protected override void Dispose(bool isDisposing)
     {
+        if (bmsSongSelect != null)
+            bmsSongSelect.ProfileSettingsChanged -= updateScores;
         base.Dispose(isDisposing);
         scoreSubscription?.Dispose();
         cancelScoreQuery();

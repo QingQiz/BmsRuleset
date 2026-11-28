@@ -2,9 +2,11 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
-using osu.Game.Scoring;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Skinning;
 using osuTK;
 
@@ -78,18 +80,19 @@ public class BmsScoreGraphTest
     [Test]
     public void TestSelectionRequiresMatchingGameplayProfile()
     {
-        var withoutMania = new ScoreInfo { Mods = [] };
-        var withMania = new ScoreInfo { Mods = [new BmsModManiaProfile()] };
-        var withNoGreat = new ScoreInfo { Mods = [new BmsModNoGreat()] };
+        Mod[] mania = [new BmsModManiaProfile()];
+        Mod[] lr2 = [new BmsModLr2(), new BmsModNoGreat()];
 
         Assert.Multiple(() =>
         {
-            Assert.That(BmsScoreGraph.MatchesSelectedScoreProfile(withoutMania, [new BmsModManiaProfile()]), Is.False);
-            Assert.That(BmsScoreGraph.MatchesSelectedScoreProfile(withMania, [new BmsModManiaProfile()]), Is.True);
-            Assert.That(BmsScoreGraph.MatchesSelectedScoreProfile(withoutMania, []), Is.True);
-            Assert.That(BmsScoreGraph.MatchesSelectedScoreProfile(withMania, []), Is.False);
-            Assert.That(BmsScoreGraph.MatchesSelectedScoreProfile(withNoGreat, [new BmsModNoGreat()]), Is.True);
-            Assert.That(BmsScoreGraph.MatchesSelectedScoreProfile(withNoGreat, [new BmsModManiaProfile()]), Is.False);
+            Assert.That(GameplayProfile.CreateModMatcher(mania)([]), Is.False);
+            Assert.That(GameplayProfile.CreateModMatcher([])(mania), Is.False);
+            Assert.That(GameplayProfile.CreateModMatcher([])([]), Is.True);
+            Assert.That(GameplayProfile.CreateModMatcher([new BmsModManiaProfile(), new BmsModMirror()])(mania), Is.True);
+            Assert.That(GameplayProfile.CreateModMatcher([new BmsModManiaProfile { UseLazer = { Value = false } }])(mania), Is.False);
+            Assert.That(GameplayProfile.CreateModMatcher([new BmsModNoGreat(), new BmsModLr2()])(lr2), Is.True);
+            Assert.That(GameplayProfile.CreateModMatcher([new BmsModLr2()])(lr2), Is.False);
+            Assert.That(GameplayProfile.CreateModMatcher([new BmsModLr2 { UseOriginal = { Value = true } }])([new BmsModLr2()]), Is.False);
         });
     }
 

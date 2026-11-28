@@ -81,7 +81,7 @@ public class Lr2NativeConformanceTest
                 var result = grade(expected);
                 var opportunity = result == "empty-poor" ? null : profile.Chart.ScorePlan.Opportunities[index];
                 var time = ms((index + 1) * 2000);
-                var judgement = new JudgementEvent(index, index, 0, new PartId(opportunity == null ? "empty" : "note"), new ResultId(result), time, time, 0);
+                var judgement = new JudgementEvent(index, index, 0, opportunity == null ? NoteParts.EMPTY : opportunity.Part, new ResultId(result), time, time, 0);
                 score = configuration.Score.Reduce(score, new ScoreContext(judgement, opportunity, profile.Chart.ScorePlan));
                 health = configuration.Health.Reduce(new HealthContext(judgement, health, score, profile.Chart.ScorePlan));
                 using var scope = Assert.EnterMultipleScope();

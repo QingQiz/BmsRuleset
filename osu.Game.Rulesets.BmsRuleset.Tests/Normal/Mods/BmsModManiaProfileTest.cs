@@ -232,6 +232,20 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
 
         private class TestDifficultyAdjust : ModDifficultyAdjust;
 
+        [TestCase(true, 1, 0.3)]
+        [TestCase(false, 2, 0.5)]
+        public void SelectedProfileSuppliesRateScoreMultipliers(bool lazer, double faster, double slower)
+        {
+            var profile = new BmsModManiaProfile { UseLazer = { Value = lazer } };
+            var calculator = new BmsRuleset().CreateScoreMultiplierCalculator(new ScoreMultiplierContext(new BeatmapDifficulty()));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(calculator.CalculateFor([profile, new BmsModDoubleTime()]), Is.EqualTo(faster));
+                Assert.That(calculator.CalculateFor([profile, new BmsModHalfTime { SpeedChange = { Value = 0.75 } }]), Is.EqualTo(slower).Within(1e-12));
+            });
+        }
+
         [TestCase(true, 305, 2, 2)]
         [TestCase(false, 300, 1, 10)]
         public void ModeSwitchSelectsCompleteHoldRules(bool lazer, int accuracyValue, int opportunities, int combo)
