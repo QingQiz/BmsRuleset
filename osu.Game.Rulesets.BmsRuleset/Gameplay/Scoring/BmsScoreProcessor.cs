@@ -175,7 +175,9 @@ public partial class BmsScoreProcessor : ScoreProcessor
     }
 
     protected override double ComputeTotalScore(double comboProgress, double accuracyProgress, double bonusPortion)
-        => EngineChart is { MaximumScore: > 0 } ? 1_000_000 * EngineScore.Score / EngineChart.MaximumScore : 0;
+        => StandardisedScore(EngineScore.Score, EngineChart?.MaximumScore ?? 0);
+
+    internal static double StandardisedScore(double score, double maximum) => maximum > 0 ? 1_000_000 * score / maximum : 0;
 
     // The engine already applies the scoring policy's combo contribution.
     protected override double GetComboScoreChange(JudgementResult result) => 0;

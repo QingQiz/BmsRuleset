@@ -20,6 +20,7 @@
 ## Implementation Design
 
 - Prefer the smallest change that completes the feature through existing models and lifecycles. Minimise the number of mechanisms, states, and contracts that must be maintained; fewer changed files or lines alone is not evidence of a simpler design.
+- Keep gameplay profile Mods self-contained. Follow the Mania pattern: keep the concrete profile private to its Mod, which owns its settings, compatibility, and score eligibility. Shared gameplay, HUD, leaderboards, and replay code must use generic profile contracts rather than reference concrete profile Mods.
 - Before adding a mechanism, trace the real production flow from entry and parsing through conversion, configuration, consumers, cloning, seek/reset, invalidation, and disposal as applicable. Implement one coherent lifecycle change rather than independent patches at each consumer.
 - Give each value one authoritative owner and compute derived data once at the appropriate layer. Reuse existing metadata and completed parse results instead of adding mirrored fields, parallel representations, or repeated reconstruction across layers.
 - Keep source-format and version dispatch at import/parse boundaries when downstream systems only need normalised data. Represent required runtime behaviour directly; do not propagate format flags or infer one capability from an unrelated field.

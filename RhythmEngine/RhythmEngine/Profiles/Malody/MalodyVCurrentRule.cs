@@ -63,9 +63,9 @@ internal sealed record MalodyVTiming(TimingWindows Windows, long GoodWindow, lon
     }
 }
 
-internal sealed class MalodyVCurrentRule(MalodyVTiming timing, bool hold, bool judgeAtEnd) : INoteRule
+internal sealed class MalodyVCurrentRule(MalodyVTiming timing, bool hold, bool judgeAtEnd) : INoteRule, INoteTiming
 {
-    private const long tick_interval = 100_000;
+    public NoteTiming Timing { get; } = new(timing.Windows, timing.GoodWindow, HeadRetriggerDeadline: hold ? 0 : null);
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context) => ((MalodyHoldState)context.State).GetParts(hold);
 
@@ -99,7 +99,7 @@ internal sealed class MalodyVCurrentRule(MalodyVTiming timing, bool hold, bool j
             var offset = context.Time - context.Note.StartTime;
             var result = timing.Windows.ResultFor(offset)!;
             emitGrade(emissions, NoteParts.HEAD, result, context.Note.StartTime, offset);
-            state = state with { HeadResolved = true, TickTime = result == MalodyResults.MISS || !hold ? null : context.Note.StartTime + tick_interval };
+            state = state with { HeadResolved = true, TickTime = result == MalodyResults.MISS || !hold ? null : context.Note.StartTime + MalodyProfile.HOLD_TICK_INTERVAL };
 
             if (result == MalodyResults.MISS && hold && judgeAtEnd)
             {
@@ -111,7 +111,7 @@ internal sealed class MalodyVCurrentRule(MalodyVTiming timing, bool hold, bool j
                 return new NoteUpdate(finish(state), emissions.ToImmutable());
         }
         else if (input.Pressed)
-            state = state with { TickTime = context.Time + tick_interval };
+            state = state with { TickTime = context.Time + MalodyProfile.HOLD_TICK_INTERVAL };
         else if (!context.Input.Held && state.TickTime != null)
         {
             state = emitTicks(context.Note, state, Math.Min(context.Time, context.Note.EndTime), emissions);
@@ -183,7 +183,7 @@ internal sealed class MalodyVCurrentRule(MalodyVTiming timing, bool hold, bool j
         while (state.TickTime is { } tick && tick <= until && tick <= note.EndTime)
         {
             emissions.Add(new NoteEmission(NoteParts.BODY, MalodyResults.HOLD_TICK, tick));
-            state = state with { TickTime = tick + tick_interval };
+            state = state with { TickTime = tick + MalodyProfile.HOLD_TICK_INTERVAL };
         }
 
         return state;

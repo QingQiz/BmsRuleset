@@ -114,6 +114,50 @@ public static class BmsStrings
 
     public static LocalisableString ModManiaProfile => get("mod_mania_profile");
 
+    public static LocalisableString ModMalodyProfileName => get("mod_malody_profile_name");
+
+    public static LocalisableString ModMalodyProfileAcronym => get("mod_malody_profile_acronym");
+
+    public static LocalisableString ModMalodyProfile => get("mod_malody_profile");
+
+    public static LocalisableString MalodyClient => get("malody_client");
+
+    public static LocalisableString MalodyClientDescription => get("malody_client_description");
+
+    public static LocalisableString MalodyClassicPc => get("malody_classic_pc");
+
+    public static LocalisableString MalodyClassicMobile => get("malody_classic_mobile");
+
+    public static LocalisableString MalodyVStandard => get("malody_v_standard");
+
+    public static LocalisableString MalodyVPro => get("malody_v_pro");
+
+    public static LocalisableString MalodyJudge => get("malody_judge");
+
+    public static LocalisableString MalodyJudgeAcronym => get("malody_judge_acronym");
+
+    public static LocalisableString MalodyJudgeDescription => get("malody_judge_description");
+
+    public static LocalisableString MalodyAmateur => get("malody_amateur");
+
+    public static LocalisableString MalodyBeginner => get("malody_beginner");
+
+    public static LocalisableString MalodyClimber => get("malody_climber");
+
+    public static LocalisableString MalodyDancer => get("malody_dancer");
+
+    public static LocalisableString MalodyExpert => get("malody_expert");
+
+    public static LocalisableString MalodyBest => get("malody_best");
+
+    public static LocalisableString MalodyCool => get("malody_cool");
+
+    public static LocalisableString MalodyGood => get("malody_good");
+
+    public static LocalisableString MalodyMiss => get("malody_miss");
+
+    public static LocalisableString MalodyUnscored => get("malody_unscored");
+
     public static LocalisableString ManiaOverallDifficulty => get("mania_overall_difficulty");
 
     public static LocalisableString ManiaDrainRate => get("mania_drain_rate");

@@ -122,6 +122,8 @@ internal abstract partial class GameplayProfile
 
     internal abstract LocalisableString ScoreLabel { get; }
 
+    internal virtual double DisplayScore(double score, double engineMaximum) => score;
+
     internal abstract double? StoredScore(ScoreInfo score, double? knownMaximum = null);
 
     internal abstract double? StoredMaximumScore(ScoreInfo score);
@@ -134,6 +136,8 @@ internal abstract partial class GameplayProfile
     internal abstract LocalisableString JudgementLabel(HitResult result);
 
     internal virtual Color4 JudgementColour(HitResult result) => result_colours.ForHitResult(result);
+
+    internal virtual HitResult CustomJudgementImageSlot(HitResult result) => result;
 
     internal LegacyManiaSkinConfigurationLookups JudgementImage(HitResult result) => result switch
     {

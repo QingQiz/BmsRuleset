@@ -24,7 +24,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 
 internal static class BmsReplaySimulation
 {
-    internal static (IReadOnlyList<BmsJudgementEvent> Judgements, IReadOnlyList<GameplayHealthHistoryEvent> Gauges) Run(
+    internal static (IReadOnlyList<BmsJudgementEvent> Judgements, IReadOnlyList<GameplayHealthHistoryEvent> Gauges, double MaximumScore) Run(
         BmsBeatmap beatmap, Replay replay, ScoreInfo source, CancellationToken cancellationToken = default,
         IReadOnlyList<BmsGaugeStateSnapshot>? courseGaugeStates = null, BmsGaugeProfileFamily? courseGaugeProfileFamily = null,
         Action<ScoreState>? onScore = null, bool captureHealthHistory = true)
@@ -91,7 +91,7 @@ internal static class BmsReplaySimulation
             clock.ProcessFrame();
         }, cancellationToken, null);
 
-        return (score.JudgementEvents, gauges);
+        return (score.JudgementEvents, gauges, score.EngineChart.MaximumScore);
 
         void publishResult(double time)
         {

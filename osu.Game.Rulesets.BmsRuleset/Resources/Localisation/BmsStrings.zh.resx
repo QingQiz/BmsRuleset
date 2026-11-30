@@ -315,15 +315,15 @@
   <data name="score_graph_target" xml:space="preserve"><value>目标 {0}</value></data>
 <data name="score_graph_difference" xml:space="preserve"><value>{0:+0000;-0000;+0000}</value></data>
   <data name="score_graph_current_colour" xml:space="preserve"><value>当前成绩颜色</value></data>
-  <data name="score_graph_current_colour_description" xml:space="preserve"><value>当前 EX Score 柱体的颜色。</value></data>
+  <data name="score_graph_current_colour_description" xml:space="preserve"><value>当前成绩柱的颜色。</value></data>
   <data name="score_graph_personal_best_colour" xml:space="preserve"><value>个人最好颜色</value></data>
-  <data name="score_graph_personal_best_colour_description" xml:space="preserve"><value>个人最好 EX Score 柱体及最终成绩虚影的颜色。</value></data>
+  <data name="score_graph_personal_best_colour_description" xml:space="preserve"><value>个人最好成绩柱及最终成绩虚影的颜色。</value></data>
   <data name="score_graph_target_colour" xml:space="preserve"><value>目标颜色</value></data>
-  <data name="score_graph_target_colour_description" xml:space="preserve"><value>目标 EX Score 柱体及最终成绩虚影的颜色。</value></data>
+  <data name="score_graph_target_colour_description" xml:space="preserve"><value>目标成绩柱及最终成绩虚影的颜色。</value></data>
   <data name="score_graph_show_bars" xml:space="preserve"><value>显示成绩柱</value></data>
-  <data name="score_graph_show_bars_description" xml:space="preserve"><value>显示当前、个人最好和目标 EX Score 柱体。</value></data>
+  <data name="score_graph_show_bars_description" xml:space="preserve"><value>显示当前成绩和个人最好成绩的柱体，有目标分数时也显示目标柱体。</value></data>
   <data name="score_graph_show_score_difference" xml:space="preserve"><value>显示成绩差</value></data>
-  <data name="score_graph_show_score_difference_description" xml:space="preserve"><value>显示当前、个人最好和目标 EX Score 及其差值。</value></data>
+  <data name="score_graph_show_score_difference_description" xml:space="preserve"><value>显示当前成绩、个人最好成绩和差值，有目标分数时一并显示。</value></data>
   <data name="score_graph_show_judgement_comparison" xml:space="preserve"><value>显示判定对比</value></data>
   <data name="score_graph_show_judgement_comparison_description" xml:space="preserve"><value>显示当前成绩与个人最好成绩的判定数量。</value></data>
   <data name="courses" xml:space="preserve"><value>段位</value></data>
@@ -621,6 +621,28 @@
   <data name="difficulty_refresh_failed" xml:space="preserve">
     <value>BMS 难度更新结束，{0} 张谱面计算失败。</value>
   </data>
+  <data name="mod_malody_profile_name" xml:space="preserve"><value>Malody</value></data>
+  <data name="mod_malody_profile_acronym" xml:space="preserve"><value>ML</value></data>
+  <data name="mod_malody_profile" xml:space="preserve"><value>使用 Malody Key 的判定、血量、长条连击和计分规则。</value></data>
+  <data name="malody_client" xml:space="preserve"><value>客户端</value></data>
+  <data name="malody_client_description" xml:space="preserve"><value>选择 Malody Key 客户端预设。</value></data>
+  <data name="malody_classic_pc" xml:space="preserve"><value>经典版 PC（4.3.7）</value></data>
+  <data name="malody_classic_mobile" xml:space="preserve"><value>经典版 Android（4.3.7）</value></data>
+  <data name="malody_v_standard" xml:space="preserve"><value>V 标准（6.7.22）</value></data>
+  <data name="malody_v_pro" xml:space="preserve"><value>V 专业（6.7.22）</value></data>
+  <data name="malody_judge" xml:space="preserve"><value>判定难度</value></data>
+  <data name="malody_judge_acronym" xml:space="preserve"><value>JD</value></data>
+  <data name="malody_judge_description" xml:space="preserve"><value>调整判定窗口和扣血量。</value></data>
+  <data name="malody_amateur" xml:space="preserve"><value>Amateur（业余）</value></data>
+  <data name="malody_beginner" xml:space="preserve"><value>Beginner（初学）</value></data>
+  <data name="malody_climber" xml:space="preserve"><value>Climber（进阶）</value></data>
+  <data name="malody_dancer" xml:space="preserve"><value>Dancer（高手）</value></data>
+  <data name="malody_expert" xml:space="preserve"><value>Expert（专家）</value></data>
+  <data name="malody_best" xml:space="preserve"><value>BEST</value></data>
+  <data name="malody_cool" xml:space="preserve"><value>COOL</value></data>
+  <data name="malody_good" xml:space="preserve"><value>GOOD</value></data>
+  <data name="malody_miss" xml:space="preserve"><value>MISS</value></data>
+  <data name="malody_unscored" xml:space="preserve"><value>—</value></data>
   <data name="mod_mania_profile_name" xml:space="preserve">
     <value>osu!mania</value>
   </data>

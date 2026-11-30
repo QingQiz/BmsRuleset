@@ -16,9 +16,9 @@ internal sealed record MalodyHoldState(NoteTimer? Timer, bool Done, bool HeadRes
             : [new NotePartState(NoteParts.HEAD, HeadResolved)];
 }
 
-internal sealed class MalodyClassicHoldRule(TimingWindows windows, long headDeadline, long releaseLenience) : INoteRule
+internal sealed class MalodyClassicHoldRule(TimingWindows windows, long headDeadline, long releaseLenience) : INoteRule, INoteTiming
 {
-    private const long tick_interval = 100_000;
+    public NoteTiming Timing { get; } = new(windows, headDeadline, HeadRetriggerDeadline: 0);
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context) => ((MalodyHoldState)context.State).GetParts(true);
 
@@ -48,13 +48,13 @@ internal sealed class MalodyClassicHoldRule(TimingWindows windows, long headDead
             if (result == MalodyResults.MISS)
                 return new NoteUpdate(schedule(context, state with { HeadResolved = true }), [new NoteEmission(NoteParts.HEAD, result, context.Note.StartTime, offset)]);
 
-            var tickTime = Math.Max(context.Time, context.Note.StartTime) + tick_interval;
+            var tickTime = Math.Max(context.Time, context.Note.StartTime) + MalodyProfile.HOLD_TICK_INTERVAL;
             state = state with { HeadResolved = true, TickTime = tickTime };
             return new NoteUpdate(schedule(context, state), [new NoteEmission(NoteParts.HEAD, result, context.Note.StartTime, offset)]);
         }
 
         if (input.Pressed)
-            return NoteUpdate.Silent(schedule(context, state with { TickTime = context.Time + tick_interval }));
+            return NoteUpdate.Silent(schedule(context, state with { TickTime = context.Time + MalodyProfile.HOLD_TICK_INTERVAL }));
         if (context.Input.Held)
             return NoteUpdate.Silent(state);
         if (context.Time >= context.Note.EndTime - releaseLenience)
@@ -71,7 +71,7 @@ internal sealed class MalodyClassicHoldRule(TimingWindows windows, long headDead
             return new NoteUpdate(schedule(context, state with { HeadResolved = true }), [new NoteEmission(NoteParts.HEAD, MalodyResults.MISS, context.Note.StartTime)]);
 
         var emitsTick = state.TickTime == context.Time;
-        state = state with { TickTime = emitsTick ? context.Time + tick_interval : state.TickTime };
+        state = state with { TickTime = emitsTick ? context.Time + MalodyProfile.HOLD_TICK_INTERVAL : state.TickTime };
         return new NoteUpdate(schedule(context, state), emitsTick ? [new NoteEmission(NoteParts.BODY, MalodyResults.HOLD_TICK, context.Time)] : []);
     }
 

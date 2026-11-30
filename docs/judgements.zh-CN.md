@@ -720,7 +720,7 @@ $$
 | B | $\ge \frac{5}{9}$ | ≥ 55.555…% | 1112 |
 | C | $< \frac{5}{9}$ | < 55.555…% | 0–1111 |
 
-评级比例为 $q$ 时，所需的整数 EX 分为 $\left\lceil \mathrm{EX}_{\max}q \right\rceil$。成绩按 LR2（R2）的 Mod 条件匹配。
+评级比例为 $q$ 时，所需的整数 EX 分为 $\left\lceil \mathrm{EX}_{\max}q \right\rceil$。成绩比较按所选的 R2 预设匹配。
 
 基础窗口基准：[LR2oraja `c1c8e4e0`](https://github.com/wcko87/lr2oraja/blob/c1c8e4e0148abd318a9375de1631227cc383d0e4/src/bms/player/beatoraja/play/JudgeProperty.java)；EXRANK 连续插值、自动判定时限与计分按 osu!BMS 的 R2 游玩规则列出。
 
@@ -963,3 +963,13 @@ $$
 lazer 参考：[osu! `9a10d935`](https://github.com/ppy/osu/tree/9a10d935b05a3b896f4bd811d620f2023331db93/osu.Game.Rulesets.Mania)。
 stable 参考：[判定](https://github.com/ppy/osu-wiki/blob/master/wiki/Gameplay/Judgement/osu!mania/en.md)、[ScoreV1](https://github.com/ppy/osu-wiki/blob/master/wiki/Gameplay/Score/ScoreV1/osu!mania/en.md)，
 并以本项目固定的原版 CIL 对照数据核验；本节数值按 osu!BMS 的 OM 游玩规则列出。
+
+<a id="malody"></a>
+
+## Malody（ML）
+
+单曲游玩或练习时选择 **Malody**。在 Mod 自定义面板的**客户端**选项中，可选**经典版 PC**、**经典版 Android**（4.3.7），或 **V 标准**、**V 专业**（6.7.22）。默认是**经典版 PC / Climber**。**判定难度**从 Amateur 到 Expert；难度越高，命中窗口越窄，扣血越多。
+
+判定为 BEST、COOL、GOOD 和 MISS。长条采用标准 LN：按住会增加连击，过早松手会断连。谱面地雷会被移除。Malody 血条从满血开始；正常游玩时归零即失败。
+
+分数采用 osu!BMS 的百万分制，评级采用 osu! 的准确率档位。选歌的灯和评级、成绩图的个人最好，以及开启 Mod 筛选后的本地榜，都会同时匹配客户端预设和判定难度。全连通关可获得 FULL COMBO；仅有 BEST 和 COOL 为 PERFECT；全 BEST 为 MAX。

@@ -315,15 +315,15 @@
   <data name="score_graph_target" xml:space="preserve"><value>Target {0}</value></data>
 <data name="score_graph_difference" xml:space="preserve"><value>{0:+0000;-0000;+0000}</value></data>
   <data name="score_graph_current_colour" xml:space="preserve"><value>Current score colour</value></data>
-  <data name="score_graph_current_colour_description" xml:space="preserve"><value>Colour of the current EX score column.</value></data>
+  <data name="score_graph_current_colour_description" xml:space="preserve"><value>Colour of the current score bar.</value></data>
   <data name="score_graph_personal_best_colour" xml:space="preserve"><value>Personal best colour</value></data>
-  <data name="score_graph_personal_best_colour_description" xml:space="preserve"><value>Colour of the personal-best EX score column and final-score ghost.</value></data>
+  <data name="score_graph_personal_best_colour_description" xml:space="preserve"><value>Colour of the personal-best score bar and final-score ghost.</value></data>
   <data name="score_graph_target_colour" xml:space="preserve"><value>Target colour</value></data>
-  <data name="score_graph_target_colour_description" xml:space="preserve"><value>Colour of the target EX score column and final-score ghost.</value></data>
+  <data name="score_graph_target_colour_description" xml:space="preserve"><value>Colour of the target score bar and final-score ghost.</value></data>
   <data name="score_graph_show_bars" xml:space="preserve"><value>Show score bars</value></data>
-  <data name="score_graph_show_bars_description" xml:space="preserve"><value>Shows the live, personal-best and target EX score bars.</value></data>
+  <data name="score_graph_show_bars_description" xml:space="preserve"><value>Shows score bars for the current run, personal best, and target when available.</value></data>
   <data name="score_graph_show_score_difference" xml:space="preserve"><value>Show score differences</value></data>
-  <data name="score_graph_show_score_difference_description" xml:space="preserve"><value>Shows current, personal-best and target EX scores and their differences.</value></data>
+  <data name="score_graph_show_score_difference_description" xml:space="preserve"><value>Shows the current score, personal best, and target when available, along with their differences.</value></data>
   <data name="score_graph_show_judgement_comparison" xml:space="preserve"><value>Show judgement comparison</value></data>
   <data name="score_graph_show_judgement_comparison_description" xml:space="preserve"><value>Shows current and personal-best judgement counts.</value></data>
   <data name="courses" xml:space="preserve"><value>Courses</value></data>
@@ -621,6 +621,28 @@ Click to open the BMS log for the complete list and error details.</value>
   <data name="difficulty_refresh_failed" xml:space="preserve">
     <value>BMS difficulty update finished with {0} failed charts.</value>
   </data>
+  <data name="mod_malody_profile_name" xml:space="preserve"><value>Malody</value></data>
+  <data name="mod_malody_profile_acronym" xml:space="preserve"><value>ML</value></data>
+  <data name="mod_malody_profile" xml:space="preserve"><value>Use Malody Key judgements, health, hold combo ticks, and scoring.</value></data>
+  <data name="malody_client" xml:space="preserve"><value>Client</value></data>
+  <data name="malody_client_description" xml:space="preserve"><value>Choose a Malody Key client preset.</value></data>
+  <data name="malody_classic_pc" xml:space="preserve"><value>Classic PC (4.3.7)</value></data>
+  <data name="malody_classic_mobile" xml:space="preserve"><value>Classic Android (4.3.7)</value></data>
+  <data name="malody_v_standard" xml:space="preserve"><value>V Standard (6.7.22)</value></data>
+  <data name="malody_v_pro" xml:space="preserve"><value>V Pro (6.7.22)</value></data>
+  <data name="malody_judge" xml:space="preserve"><value>Judge difficulty</value></data>
+  <data name="malody_judge_acronym" xml:space="preserve"><value>JD</value></data>
+  <data name="malody_judge_description" xml:space="preserve"><value>Adjust judgement windows and health penalties.</value></data>
+  <data name="malody_amateur" xml:space="preserve"><value>Amateur</value></data>
+  <data name="malody_beginner" xml:space="preserve"><value>Beginner</value></data>
+  <data name="malody_climber" xml:space="preserve"><value>Climber</value></data>
+  <data name="malody_dancer" xml:space="preserve"><value>Dancer</value></data>
+  <data name="malody_expert" xml:space="preserve"><value>Expert</value></data>
+  <data name="malody_best" xml:space="preserve"><value>BEST</value></data>
+  <data name="malody_cool" xml:space="preserve"><value>COOL</value></data>
+  <data name="malody_good" xml:space="preserve"><value>GOOD</value></data>
+  <data name="malody_miss" xml:space="preserve"><value>MISS</value></data>
+  <data name="malody_unscored" xml:space="preserve"><value>—</value></data>
   <data name="mod_mania_profile_name" xml:space="preserve">
     <value>osu!mania</value>
   </data>

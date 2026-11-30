@@ -764,7 +764,7 @@ judgements.
 | B    | $\ge \frac{5}{9}$ | ≥ 55.555…% | 1112                                      |
 | C    | $< \frac{5}{9}$ | < 55.555…% | 0–1111                                    |
 
-For threshold ratio $q$, the integer EX threshold is $\left\lceil \mathrm{EX}_{\max}q \right\rceil$. Scores match the LR2 (R2) mod condition.
+For threshold ratio $q$, the integer EX threshold is $\left\lceil \mathrm{EX}_{\max}q \right\rceil$. Score comparisons match the selected R2 preset.
 
 Base window reference: [LR2oraja
 `c1c8e4e0`](https://github.com/wcko87/lr2oraja/blob/c1c8e4e0148abd318a9375de1631227cc383d0e4/src/bms/player/beatoraja/play/JudgeProperty.java).
@@ -1022,3 +1022,13 @@ lazer reference: [osu!
 stable references: [judgements](https://github.com/ppy/osu-wiki/blob/master/wiki/Gameplay/Judgement/osu!mania/en.md)
 and [ScoreV1](https://github.com/ppy/osu-wiki/blob/master/wiki/Gameplay/Score/ScoreV1/osu!mania/en.md), checked against
 this project's pinned original-CIL fixtures. Values here describe osu!BMS's OM gameplay rules.
+
+<a id="malody"></a>
+
+## Malody (ML)
+
+Select **Malody** for single-chart play or practice. In the Mod customisation panel, set **Client** to **Classic PC** or **Classic Android** (4.3.7), or **V Standard** or **V Pro** (6.7.22). The default is **Classic PC / Climber**. **Judge difficulty** runs from Amateur to Expert: stricter settings narrow the hit windows and increase health penalties.
+
+Malody uses BEST, COOL, GOOD, and MISS. Holds use standard LN: holding adds combo ticks, and releasing too early breaks combo. Mines are removed. The Malody health bar starts full. In regular play, reaching zero fails the attempt.
+
+Scores use osu!BMS's 1,000,000-point scale and osu! accuracy ranks. Song-select lamps and ranks, the Score Graph's personal best, and the local leaderboard with Mod filtering enabled match both the client preset and judge difficulty. A clear with an unbroken combo earns FULL COMBO, PERFECT with only BEST and COOL, or MAX with all BEST.

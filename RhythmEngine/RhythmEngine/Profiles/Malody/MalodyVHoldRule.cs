@@ -4,9 +4,9 @@ using RhythmEngine.Profiles.Common;
 
 namespace RhythmEngine.Profiles.Malody;
 
-internal sealed class MalodyVHoldRule(TimingWindows windows) : INoteRule
+internal sealed class MalodyVHoldRule(TimingWindows windows) : INoteRule, INoteTiming
 {
-    private const long tick_interval = 100_000;
+    public NoteTiming Timing { get; } = new(windows, windows.Entries[^1].Late, HeadRetriggerDeadline: 0);
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context) => ((MalodyHoldState)context.State).GetParts(true);
 
@@ -34,11 +34,11 @@ internal sealed class MalodyVHoldRule(TimingWindows windows) : INoteRule
             var offset = context.Time - context.Note.StartTime;
             var result = windows.ResultFor(offset)!;
             emissions.Add(new NoteEmission(NoteParts.HEAD, result, context.Note.StartTime, offset));
-            state = state with { HeadResolved = true, TickTime = result == MalodyResults.MISS ? null : context.Note.StartTime + tick_interval };
+            state = state with { HeadResolved = true, TickTime = result == MalodyResults.MISS ? null : context.Note.StartTime + MalodyProfile.HOLD_TICK_INTERVAL };
             state = emitTicks(context.Note, state, context.Time, emissions);
         }
         else if (input.Pressed)
-            state = state with { TickTime = context.Time + tick_interval };
+            state = state with { TickTime = context.Time + MalodyProfile.HOLD_TICK_INTERVAL };
         else if (!context.Input.Held)
         {
             // RC 2.0 drains the remaining body combo ticks before deciding the release result.
@@ -74,7 +74,7 @@ internal sealed class MalodyVHoldRule(TimingWindows windows) : INoteRule
         while (state.TickTime is { } tick && tick <= until && tick <= note.EndTime)
         {
             emissions.Add(new NoteEmission(NoteParts.BODY, MalodyResults.HOLD_TICK, tick));
-            state = state with { TickTime = tick + tick_interval };
+            state = state with { TickTime = tick + MalodyProfile.HOLD_TICK_INTERVAL };
         }
 
         return state;

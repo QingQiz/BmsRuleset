@@ -174,8 +174,9 @@ osu!mania 7K 谱面可使用 BMS 游玩，7 条轨道映射到 BME 键盘列，�
 
 - **[beatoraja](./docs/judgements.zh-CN.md#beatoraja)**：默认规则，提供[四种判定选择算法](./docs/judgements.zh-CN.md#beatoraja-note-selection)、
   BMS 血条，同时显示传统 EX Score 与 osu! 标准化分数。
-- **[LR2（R2）](./docs/judgements.zh-CN.md#lr2)**：LR2 兼容判定与血量，使用经典 LN 长条。
+- **[LR2（R2）](./docs/judgements.zh-CN.md#lr2)**：可选择 LR2oraja 兼容规则或 LR2 beta3 原版规则，均使用经典 LN 长条。
 - **[osu!mania（OM）](./docs/judgements.zh-CN.md#osu-mania)**：可选择 lazer 或 stable 规则，并调整 OD 和 HP。
+- **[Malody（ML）](./docs/judgements.zh-CN.md#malody)**：可选择经典版或 V 客户端预设，并调整判定难度。
 
 ## 详细文档
 

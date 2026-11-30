@@ -182,8 +182,9 @@ Choose from several judgement, gauge, and scoring rules:
 
 - **[beatoraja](./docs/judgements.md#beatoraja)** — default, with [four selectable algorithms](./docs/judgements.md#beatoraja-note-selection),
   BMS gauges, and traditional EX score alongside osu!'s normalized score.
-- **[LR2 (R2)](./docs/judgements.md#lr2)** — LR2-compatible judgements and gauges, with classic LN holds.
+- **[LR2 (R2)](./docs/judgements.md#lr2)** — choose LR2oraja-compatible or original LR2 beta3 rules, both with classic LN holds.
 - **[osu!mania (OM)](./docs/judgements.md#osu-mania)** — choose lazer or stable rules, with adjustable OD and HP.
+- **[Malody (ML)](./docs/judgements.md#malody)** — choose a Classic or V client preset and adjust judge difficulty.
 
 ## Documentation
 

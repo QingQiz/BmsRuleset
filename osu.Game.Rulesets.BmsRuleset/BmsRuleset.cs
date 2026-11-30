@@ -169,6 +169,7 @@ public partial class BmsRuleset : Ruleset
         [
             new BmsModManiaProfile(),
             new BmsModLr2(),
+            new BmsModMalodyProfile(),
             new BmsModLongNote(),
             new BmsModChargeNote(),
             new BmsModHellChargeNote(),

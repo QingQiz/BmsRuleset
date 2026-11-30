@@ -134,7 +134,7 @@ public sealed partial class BmsJudgementDisplay : BmsHudComponent
 
         foreach (var result in BmsRuleset.STATIC_VALID_HIT_RESULTS)
         {
-            var image = result switch
+            var image = profile.CustomJudgementImageSlot(result) switch
             {
                 HitResult.Perfect => PerfectImage,
                 HitResult.Great => GreatImage,

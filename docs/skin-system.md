@@ -225,8 +225,11 @@ with `ColourBreak` on a combo break. Missing digit textures hide the counter.
 
 ### Judgement
 
-Displays the latest PGREAT, GREAT, GOOD, BAD, or POOR/E-POOR, replacing the previous result and restarting its
-animation. Uses `[BMS]` images `HitPGreat` through `HitPoor`, or their osu!mania equivalents listed above.
+Displays the latest judgement, replacing the previous result and restarting its animation. Text labels follow the
+selected rules. The component uses `[BMS]` images `HitPGreat` through `HitPoor`, or their osu!mania equivalents
+listed above. For [Malody](./judgements.md#malody), set custom images for BEST, COOL, GOOD, and MISS in the
+PGREAT, GREAT, GOOD, and POOR slots, respectively. The default MISS image comes from `[BMS] HitPoor` or
+`[Mania] Hit0` (osu!mania MISS).
 
 - **Show E-POOR** toggles whether empty POOR judgements appear in the popup. It is enabled by default.
 
@@ -289,16 +292,15 @@ E-POOR and an unjudged press, and a held PGREAT long note. White outlines show n
 
 ### Score Graph
 
-Compares the current EX score with two references during play:
+Compares your current score with your personal best during play. The rules you select determine the score and
+judgement labels: BMS rules use EX score, while [Malody](./judgements.md#malody) uses the 1,000,000-point scale.
 
-- **Personal best**: the highest saved EX score with the selected mods or harder mods. Replay judgement data, when
-  available, reconstructs its score progression.
-- **Target**: the minimum EX score for the rank above the personal best (C, B, A, AA, AAA, then S). At S, the target stays S.
+- **Personal best**: the highest saved score with the same gameplay profile settings and compatible Mods. With a
+  replay, the graph reconstructs the personal-best score progression and judgement counts.
+- **Target**: for rules with score-based ranks, the graph also shows rank thresholds and the score needed for the
+  next rank. The top rank remains the final target.
 
-The graph shows rank thresholds, three live score bars, differences from personal best and target, and judgement
-counts from PGREAT to E-POOR. Personal-best judgement counts show as unavailable without replay judgement data.
-
-- **Current score colour** changes the live EX-score bar and current-score accents.
+- **Current score colour** changes the live score bar and current-score accents.
 - **Personal best colour** changes the personal-best bar, its final-score ghost, and personal-best accents.
 - **Target colour** changes the target bar, its final-score ghost, and target accents.
 - **Overall background colour** and **Overall background opacity** control the full component background.

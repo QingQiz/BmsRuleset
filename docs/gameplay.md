@@ -47,6 +47,7 @@ tail to complete a long scratch.
 - [beatoraja (default rules)](./judgements.md#beatoraja) · [Gauges](./judgements.md#beatoraja-gauges) · [Courses](./judgements.md#beatoraja-course-rules)
 - [LR2 (R2)](./judgements.md#lr2) · [Gauges](./judgements.md#lr2-gauges)
 - [osu!mania (OM)](./judgements.md#osu-mania) · [Gauges](./judgements.md#osu-mania-gauges)
+- [Malody (ML)](./judgements.md#malody)
 
 ## Pausing and Resuming
 
@@ -117,8 +118,9 @@ matching the selected mods.
 | No Good (NG)             | Removes the GOOD judgement window                               |         |
 | No Great (NE)            | Removes the GREAT and GOOD judgement windows                    |         |
 | No Bad (NB)              | Removes the BAD judgement window                           |         |
-| LR2 (R2)                 | Uses LR2 judgement and gauge rules, with classic LN holds       |         |
+| LR2 (R2)                 | Uses LR2 judgement and gauge rules, with classic LN holds       | Use original LR2 rules |
 | osu!mania (OM)           | Uses osu!mania judgements, health, and scoring                  | OD; HP; use lazer rules |
+| Malody (ML)              | Uses Malody Key judgements, health, and scoring with hold combo ticks | Client; judge difficulty |
 | Long Note (L1)           | LN: hold from head to tail for one combined judgement           |         |
 | Charge Note (L2)         | CN: judges head and tail separately                            |         |
 | Hell Charge Note (L3)    | HCN: separate head/tail judgements, plus body recovery and damage |         |

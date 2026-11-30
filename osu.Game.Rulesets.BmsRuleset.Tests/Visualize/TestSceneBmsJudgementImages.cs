@@ -11,6 +11,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
@@ -81,6 +82,7 @@ public partial class TestSceneBmsJudgementImages : BmsPlayerTestScene
         var customJudgementWasVisible = false;
         AddStep("show an E-POOR judgement", () =>
         {
+            Player.GameplayClockContainer.Stop();
             var customJudgement = customJudgements().Single();
             customJudgement.OnUpdate += observeJudgement;
             ((BmsDrawableRuleset)Player.DrawableRuleset).GameplayEvents.RaiseJudgementDisplayed(HitResult.Miss);
@@ -114,11 +116,6 @@ public partial class TestSceneBmsJudgementImages : BmsPlayerTestScene
 
         SkinManager skins() => Dependencies.Get<SkinManager>();
 
-        SkinnableContainer playfieldHud() => Player.HUDOverlay.ChildrenOfType<SkinnableContainer>()
-            .Single(container => container.Lookup.Lookup == GlobalSkinnableContainers.Playfield);
-
-        BmsJudgementDisplay display() => playfieldHud().Components.OfType<BmsJudgementDisplay>().Single();
-
         bool selectedBuiltInImageIsReady() => display().PerfectImage.Value == builtInImage && display().ChildrenOfType<BmsJudgementDrawable>()
             .Select(d => d.Drawable).OfType<BmsJudgementPiece>().Any(piece => piece.ChildrenOfType<Sprite>()
                 .Any(sprite => sprite.Texture is { } texture && texture.Width == builtInWidth && texture.Height == builtInHeight && texture.ScaleAdjust == builtInScale));
@@ -126,6 +123,29 @@ public partial class TestSceneBmsJudgementImages : BmsPlayerTestScene
         IEnumerable<BmsJudgementDrawable> customJudgements() => display().ChildrenOfType<BmsJudgementDrawable>()
             .Where(d => d.Drawable.ChildrenOfType<Sprite>().Any(sprite => sprite.Texture is { Width: image_width, Height: image_height }));
     }
+
+    [Test]
+    public void TestMalodyMissUsesPoorImage()
+    {
+        AddStep("load Malody player", () => LoadPlayer([new BmsModMalodyProfile()]));
+        AddUntilStep("playfield HUD loaded", () => Player.IsLoaded && playfieldHud().ComponentsLoaded);
+        AddStep("set different POOR and E-POOR images", () =>
+        {
+            Player.GameplayClockContainer.Stop();
+            display().MehImage.Value = "mania-hit300g-0@2x.png";
+            display().MissImage.Value = "j-good.png";
+            display().ShowEmptyPoor.Value = false;
+            ((BmsDrawableRuleset)Player.DrawableRuleset).GameplayEvents.RaiseJudgementDisplayed(HitResult.Miss);
+        });
+        AddUntilStep("Malody MISS displays the POOR image", () => display().ChildrenOfType<BmsJudgementDrawable>()
+            .Any(drawable => drawable.Parent?.Alpha > 0 && drawable.Drawable.Alpha > 0 && drawable.Drawable.ChildrenOfType<Sprite>()
+                .Any(sprite => sprite.Texture is { Width: 376, Height: 182, ScaleAdjust: 2 })));
+    }
+
+    private SkinnableContainer playfieldHud() => Player.HUDOverlay.ChildrenOfType<SkinnableContainer>()
+        .Single(container => container.Lookup.Lookup == GlobalSkinnableContainers.Playfield);
+
+    private BmsJudgementDisplay display() => playfieldHud().Components.OfType<BmsJudgementDisplay>().Single();
 
     [TearDownSteps]
     public void RestoreDefaultSkin() => AddStep("restore default skin", () => Dependencies.Get<SkinManager>().CurrentSkinInfo.SetDefault());

@@ -132,6 +132,7 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
     private double targetFinalScore = 1334;
     private ScoreRank targetRank = ScoreRank.B;
     private readonly List<ScoreState> personalBestProgression = [];
+    private double personalBestEngineMaximum;
     private readonly JudgementProgressCursor personalBestJudgementProgress = new();
     private readonly int[] displayedCurrentJudgementCounts = new int[displayed_judgements.Length];
     private IReadOnlyList<int>? displayedPersonalBestJudgementCounts;
@@ -341,7 +342,8 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
             return;
 
         profile = scoreProcessor.EngineChart.Profile;
-        maximumScore = scoreProcessor.EngineChart.MaximumScore;
+        var engineMaximum = scoreProcessor.EngineChart.MaximumScore;
+        maximumScore = profile.DisplayScore(engineMaximum, engineMaximum);
         totalScoringEvents = scoreProcessor.EngineChart.Chart.ScorePlan.Opportunities.Length;
         foreach (var (result, texts) in judgementCountTexts)
         {
@@ -350,6 +352,7 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
         }
         personalBestFinalScore = 0;
         personalBestProgression.Clear();
+        personalBestEngineMaximum = 0;
         personalBestJudgementProgress.SetProgression([]);
 
         updateRankLines();
@@ -404,7 +407,7 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
 
     private void loadPersonalBest()
     {
-        if (gameplayState == null || realm == null || scoreManager == null || maximumScore <= 0)
+        if (gameplayState == null || scoreProcessor == null || realm == null || scoreManager == null || maximumScore <= 0)
             return;
 
         try
@@ -413,6 +416,7 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
             var rulesetShortName = gameplayState.Ruleset.RulesetInfo.ShortName;
             var localUserId = gameplayState.Score.ScoreInfo.UserID;
             var matchesProfile = GameplayProfile.CreateModMatcher(gameplayState.Mods);
+            var engineMaximum = scoreProcessor.EngineChart.MaximumScore;
 
             var personalBest = realm.Run(r =>
             {
@@ -423,10 +427,10 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
                     .ForRuleset(rulesetShortName, gameplayState.Beatmap.BeatmapInfo)
                     .Where(score => matchesProfile(score.Mods));
 
-                return BmsLampScoreSelector.SelectBest(scores, gameplayState.Mods, maximumScore)?.Detach();
+                return BmsLampScoreSelector.SelectBest(scores, gameplayState.Mods, engineMaximum)?.Detach();
             });
 
-            if (personalBest == null || profile.StoredScore(personalBest, maximumScore) is not { } storedScore)
+            if (personalBest == null || profile.StoredScore(personalBest, engineMaximum) is not { } storedScore)
                 return;
 
             personalBestFinalScore = storedScore;
@@ -447,11 +451,15 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
 
                 var beatmap = beatmapManager.GetWorkingBeatmap(scoreWithReplay.ScoreInfo.BeatmapInfo).GetPlayableBeatmap(scoreWithReplay.ScoreInfo.Ruleset, mods);
                 if (beatmap is BmsBeatmap bmsBeatmap)
-                    judgementEvents = BmsReplaySimulation.Run(bmsBeatmap, replay, scoreWithReplay.ScoreInfo, onScore: state =>
+                {
+                    var simulation = BmsReplaySimulation.Run(bmsBeatmap, replay, scoreWithReplay.ScoreInfo, onScore: state =>
                     {
                         if (personalBestProgression.Count == 0 || !ReferenceEquals(personalBestProgression[^1], state))
                             personalBestProgression.Add(state);
-                    }, captureHealthHistory: false).Judgements;
+                    }, captureHealthHistory: false);
+                    judgementEvents = simulation.Judgements;
+                    personalBestEngineMaximum = simulation.MaximumScore;
+                }
             }
 
             personalBestJudgementProgress.SetProgression(CreateJudgementProgression(judgementEvents));
@@ -574,11 +582,11 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
     private void updateScoreDisplay(double currentScore, int judgedEvents)
     {
         var clampedJudgedEvents = Math.Clamp(judgedEvents, 0, totalScoringEvents);
-        var personalBestScore = ScoreAtProgress(
-            personalBestFinalScore,
-            personalBestProgression,
-            clampedJudgedEvents,
-            totalScoringEvents);
+        var personalBestScore = ScoreAtProgress(personalBestFinalScore, personalBestProgression, clampedJudgedEvents, totalScoringEvents);
+        if (scoreProcessor != null)
+            currentScore = profile.DisplayScore(currentScore, scoreProcessor.EngineChart.MaximumScore);
+        if (personalBestProgression.Count > 0)
+            personalBestScore = profile.DisplayScore(personalBestScore, personalBestEngineMaximum);
         var targetScore = scaleScore(targetFinalScore, clampedJudgedEvents, totalScoringEvents);
 
         currentScoreText.Text = BmsStrings.ScoreGraphScore(profile.ScoreLabel, currentScore);

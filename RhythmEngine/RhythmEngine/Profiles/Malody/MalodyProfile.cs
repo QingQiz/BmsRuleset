@@ -71,6 +71,16 @@ public sealed record MalodyOptions(
 
 public static class MalodyProfile
 {
+    internal const long HOLD_TICK_INTERVAL = 100_000;
+
+    private static readonly ImmutableDictionary<ResultId, ResultValue> result_values = ProfileSupport.Values(
+        (MalodyResults.BEST, 1000, 1000, ComboChange.Increment), (MalodyResults.COOL, 750, 750, ComboChange.Increment),
+        (MalodyResults.GOOD, 400, 400, ComboChange.Increment), (MalodyResults.MISS, 0, 0, ComboChange.Reset));
+
+    public static ResultValue GetResultValue(ResultId result) => result_values[result];
+
+    public static int GetHoldTicks(ChartNote hold) => (int)((hold.EndTime - hold.StartTime) / HOLD_TICK_INTERVAL);
+
     public static TimingWindows PcWindows(MalodyJudge judge)
         => classicWindows(judge, false);
 
@@ -133,11 +143,6 @@ public static class MalodyProfile
         };
         if (timing != null)
             timing = timing with { Windows = windows };
-        var multiplier = options.Judge switch
-        {
-            MalodyJudge.Amateur => 78, MalodyJudge.Beginner => 85, MalodyJudge.Climber => 100,
-            MalodyJudge.Dancer => 110, _ => 120,
-        };
         var chart = compileChart(source, windows, options, timing);
         var descriptor = new ProfileDescriptor($"malody-key-{options.Client}-{options.Judge}-{(classic ? "4.3.7" : options.VVersion)}",
             classic ? "malody-4.3.7-pc-d0cf9ecb493f-android-7b6f5650481f" : timing != null ? "malody-v-6.7.22-2f1a4f10a95c" : "malody-v-rc2.0-21c73a27b7e1",
@@ -155,7 +160,7 @@ public static class MalodyProfile
                 "V's F toggle is read by Slide's load path and replay recording; P is read by the pause panel. Neither adds a Key judgement policy. Pause and physical control mapping remain host responsibilities.",
             ]);
         var health = calibration.Health ?? createHealth(options);
-        return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, createScore(multiplier, !classic), health, ProfileSupport.Oldest), descriptor);
+        return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, createScore(options.Judge, !classic), health, ProfileSupport.Oldest), descriptor);
     }
 
     private static Chart compileChart(KeyChart source, TimingWindows windows, MalodyOptions options, MalodyVTiming? timing)
@@ -205,18 +210,31 @@ public static class MalodyProfile
             _ => [],
         };
 
-    private static ScoreConfiguration createScore(int multiplier, bool vScore)
+    private static ScoreConfiguration createScore(MalodyJudge judge, bool vScore)
     {
-        var values = ProfileSupport.Values((MalodyResults.BEST, 1000, 1000, ComboChange.Increment), (MalodyResults.COOL, 750, 750, ComboChange.Increment),
-            (MalodyResults.GOOD, 400, 400, ComboChange.Increment), (MalodyResults.MISS, 0, 0, ComboChange.Reset));
+        var multiplier = judge switch
+        {
+            MalodyJudge.Amateur => 78, MalodyJudge.Beginner => 85, MalodyJudge.Climber => 100,
+            MalodyJudge.Dancer => 110, _ => 120,
+        };
         return new ScoreConfiguration(new ScoreState { Bonus = 1 }, (state, context) =>
         {
             if (context.Event.Result == MalodyResults.CRITICAL)
                 return state with { Counters = state.Counters.SetItem(MalodyCounters.CRITICAL, state.Counters.GetValueOrDefault(MalodyCounters.CRITICAL) + 1) };
             if (context.Event.Result == MalodyResults.HOLD_TICK)
-                return state with { Combo = state.Combo + 1, MaximumCombo = Math.Max(state.MaximumCombo, state.Combo + 1) };
+                return state with
+                {
+                    Combo = state.Combo + 1,
+                    MaximumCombo = Math.Max(state.MaximumCombo, state.Combo + 1),
+                    ResultCounts = state.ResultCounts.SetItem(MalodyResults.HOLD_TICK, state.ResultCounts.GetValueOrDefault(MalodyResults.HOLD_TICK) + 1),
+                };
             if (context.Event.Result == MalodyResults.HOLD_DROP)
-                return state with { Bonus = Math.Max(0, (int)Math.Round(state.Bonus * 100) - 32) / 100.0, Combo = 0 };
+                return state with
+                {
+                    Bonus = Math.Max(0, (int)Math.Round(state.Bonus * 100) - 32) / 100.0,
+                    Combo = 0,
+                    ResultCounts = state.ResultCounts.SetItem(MalodyResults.HOLD_DROP, state.ResultCounts.GetValueOrDefault(MalodyResults.HOLD_DROP) + 1),
+                };
             if (context.Opportunity == null)
                 return state;
 
@@ -229,19 +247,19 @@ public static class MalodyProfile
             };
             // The native client's bonus is an integer percentage, independent of its float HP field.
             var bonus = Math.Clamp((int)Math.Round(state.Bonus * 100) + change, 0, 100) / 100.0;
-            var next = ProfileSupport.Accumulate(state, context, values);
+            var next = ProfileSupport.Accumulate(state, context, result_values);
 
             if (vScore)
             {
                 // V multiplies by a single-precision bonus factor before accumulating a double score.
                 var raw = state.Counters.GetValueOrDefault(MalodyCounters.MALODY_RAW_SCORE)
-                          + values[context.Event.Result].Score * (multiplier / 100.0) * ((float)(bonus * 100) / 100 + 1);
+                          + result_values[context.Event.Result].Score * (multiplier / 100.0) * ((float)(bonus * 100) / 100 + 1);
                 return next with { Score = Math.Floor(raw), Bonus = bonus, Counters = state.Counters.SetItem(MalodyCounters.MALODY_RAW_SCORE, raw) };
             }
 
             // All built-in multipliers have two decimal places; fixed units preserve fractional credit across hits.
             var units = state.Counters.GetValueOrDefault(MalodyCounters.MALODY_SCORE_UNITS)
-                        + values[context.Event.Result].Score * (100 + (int)Math.Round(bonus * 100)) * multiplier;
+                        + result_values[context.Event.Result].Score * (100 + (int)Math.Round(bonus * 100)) * multiplier;
             return next with
             {
                 Score = Math.Floor(units / 10000),

@@ -42,6 +42,7 @@
 - [beatoraja（默认规则）](./judgements.zh-CN.md#beatoraja) · [血量](./judgements.zh-CN.md#beatoraja-gauges) · [段位](./judgements.zh-CN.md#beatoraja-course-rules)
 - [LR2（R2）](./judgements.zh-CN.md#lr2) · [血量](./judgements.zh-CN.md#lr2-gauges)
 - [osu!mania（OM）](./judgements.zh-CN.md#osu-mania) · [血量](./judgements.zh-CN.md#osu-mania-gauges)
+- [Malody（ML）](./judgements.zh-CN.md#malody)
 
 ## 暂停与继续
 
@@ -110,8 +111,9 @@ beatoraja 将谱面辅助（**ASSIST**，深紫）与 Assist Easy 血条（**L-A
 | No Good (NG)             | 移除 GOOD 判定窗口                             |     |
 | No Great (NE)            | 移除 GREAT 和 GOOD 判定窗口                     |     |
 | No Bad (NB)              | 移除 BAD 判定窗口                            |     |
-| LR2 (R2)                 | 使用 LR2 判定和血量规则，并强制经典 LN 长条模式 |     |
+| LR2 (R2)                 | 使用 LR2 判定和血量规则，并强制经典 LN 长条模式 | 使用原版 LR2 规则 |
 | osu!mania (OM)           | 使用 osu!mania 判定、血量和计分 | OD；HP；使用 lazer 规则 |
+| Malody (ML)              | 使用 Malody Key 判定、血量和计分，按住长条会增加连击 | 客户端；判定难度 |
 | Long Note (L1)           | LN：从头部保持至尾部，综合结算一次判定 |     |
 | Charge Note (L2)         | CN：头尾分别判定                     |     |
 | Hell Charge Note (L3)    | HCN：头尾分别判定，主体期间积累回复与扣血 |     |
