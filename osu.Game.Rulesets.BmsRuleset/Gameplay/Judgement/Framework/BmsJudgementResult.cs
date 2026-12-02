@@ -15,6 +15,8 @@ public class BmsJudgementResult(HitObject hitObject, Rulesets.Judgements.Judgeme
 
     internal double EventTime => getRawTime(this) ?? HitObject.GetEndTime();
 
+    internal void RestoreEventTime(double time) => setRawTime(this, time);
+
     internal void SetTiming(double time, double rate)
     {
         setRawTime(this, time);

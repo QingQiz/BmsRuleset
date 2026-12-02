@@ -103,7 +103,7 @@ public partial class TestSceneBmsCourseSelect
         AddAssert("tail still keeps attempt active", () => Stack.CurrentScreen == player && practice.LastResult == null);
         AddStep("finish complete tail and judgement window", () => player.ChildrenOfType<GameplayClockContainer>().Single().Seek(4500));
         AddUntilStep("practice result returns", () => Stack.CurrentScreen == practice && practice.LastResult != null);
-        AddAssert("long note endpoint count complete", () => practice.LastResult!.Score.Statistics.Values.Sum(),
+        AddAssert("long note endpoint count complete", () => ((BmsScoreProcessor)player.GameplayState.ScoreProcessor).ScoringJudgementEventCount,
             () => Is.EqualTo(mode == BmsLongNoteMode.LongNote && useLazer != true ? 1 : 2));
         AddStep("final health history matches engine", () =>
         {

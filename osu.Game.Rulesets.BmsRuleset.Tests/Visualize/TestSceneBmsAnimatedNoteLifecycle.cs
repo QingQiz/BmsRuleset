@@ -141,7 +141,7 @@ public partial class TestSceneBmsAnimatedNoteLifecycle : BmsPlayerTestScene
                     // The parent scales using the prior frame; check after both sides of
                     // that existing update ordering have consumed the new frame.
                     for (var update = 0; update < 3; update++)
-                        foreach (var note in notes) note.UpdateSubTree();
+                        child.Parent!.UpdateSubTree();
                     var sprite = (Sprite)child;
                     Assert.That(sprite.Texture, Is.Not.Null);
                     frames.Add(sprite.Texture);

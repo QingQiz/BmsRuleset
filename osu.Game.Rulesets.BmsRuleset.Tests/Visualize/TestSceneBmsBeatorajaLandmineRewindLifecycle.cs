@@ -171,7 +171,7 @@ public partial class TestSceneBmsBeatorajaLandmineRewindLifecycle : BmsPlayerTes
                 Assert.That(frameHealth, Is.EqualTo(expectedFrameHealth).Within(1e-8), "ordered NORMAL gauge history " + label);
                 if (time == 3210)
                     Assert.That(interval.Select(e => e.Time), Is.EqualTo(expectedMine
-                        ? new[] { Math.BitIncrement(3200), 3201 } : [Math.BitIncrement(3200)]));
+                        ? new[] { 3200.001, 3201 } : [3200.001]));
                 Assert.That(events.Select(e => e.Result), Is.EqualTo(expectedResults), "results, without extra endpoints " + label);
                 Assert.That(events.Select(e => e.Source.Kind), Is.EqualTo(expectedKinds), "source kinds " + label);
                 Assert.That(events.Select(e => e.Source.Column), Is.EqualTo(expectedColumns), "source columns " + label);

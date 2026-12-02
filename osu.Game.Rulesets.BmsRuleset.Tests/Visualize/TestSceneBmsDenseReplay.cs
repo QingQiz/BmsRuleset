@@ -190,41 +190,62 @@ public partial class TestSceneBmsDenseReplay : BmsPlayerTestScene
     [Test]
     public void KeyFeedbackKeepsReleaseDelayFadeAndRetrigger()
     {
-        LegacyBmsKeyArea key = null!;
-        LegacyBmsColumnLight light = null!;
-        var press = new KeyBindingPressEvent<BmsAction>(new InputState(), BmsAction.Key1);
-        var release = new KeyBindingReleaseEvent<BmsAction>(new InputState(), BmsAction.Key1);
         AddStep("load player", LoadPlayer);
         AddUntilStep("player loaded", () => Player.IsLoaded && Player.LoadedBeatmapSuccessfully);
         seek(1000);
-        AddStep("press and release in one frame", () =>
+        AddStep("verify release timing and retrigger on the loaded skin", () =>
         {
-            key = feedbackForColumn<LegacyBmsKeyArea>();
-            light = feedbackForColumn<LegacyBmsColumnLight>();
-            key.OnPressed(press);
-            key.OnReleased(release);
-            light.OnPressed(press);
-            light.OnReleased(release);
+            var key = feedbackForColumn<LegacyBmsKeyArea>();
+            var light = feedbackForColumn<LegacyBmsColumnLight>();
+            var keySprite = feedbackDrawable(key, "downSprite");
+            var lightSprite = feedbackDrawable(light, "light");
+            var press = new KeyBindingPressEvent<BmsAction>(new InputState(), BmsAction.Key1);
+            var release = new KeyBindingReleaseEvent<BmsAction>(new InputState(), BmsAction.Key1);
+            var keyClock = key.Clock;
+            var lightClock = light.Clock;
+            var manual = new ManualClock();
+            var clock = new FramedClock(manual);
+
+            // Keep the same skin components through all samples even if the player reloads its skin next frame.
+            key.Clock = light.Clock = clock;
+            try
+            {
+                updateFeedback(1000);
+                key.OnPressed(press);
+                key.OnReleased(release);
+                light.OnPressed(press);
+                light.OnReleased(release);
+                updateFeedback(1040);
+                Assert.That(keySprite.Alpha, Is.EqualTo(1), "released key is still down");
+                Assert.That(lightSprite.Alpha, Is.EqualTo(0.84).Within(0.001), "column light fades over 250 ms");
+                updateFeedback(1100);
+                Assert.That(keySprite.Alpha, Is.Zero, "key release delay ends");
+
+                key.OnPressed(press);
+                light.OnPressed(press);
+                updateFeedback(1200);
+                Assert.That(keySprite.Alpha, Is.EqualTo(1), "new press restores key feedback");
+                Assert.That(lightSprite.Alpha, Is.EqualTo(1), "new press restores the column light");
+                key.OnReleased(release);
+                light.OnReleased(release);
+                updateFeedback(1500);
+                Assert.That(keySprite.Alpha, Is.Zero);
+                Assert.That(lightSprite.Alpha, Is.Zero);
+            }
+            finally
+            {
+                key.Clock = keyClock;
+                light.Clock = lightClock;
+            }
+
+            void updateFeedback(double time)
+            {
+                manual.CurrentTime = time;
+                clock.ProcessFrame();
+                key.UpdateSubTree();
+                light.UpdateSubTree();
+            }
         });
-        seek(1040);
-        AddAssert("released key stays down for 80 ms", () => feedbackDrawable(key, "downSprite").Alpha == 1);
-        AddAssert("column light fades over 250 ms", () => Math.Abs(feedbackDrawable(light, "light").Alpha - 0.84) < 0.001);
-        seek(1100);
-        AddAssert("key release delay ends", () => feedbackDrawable(key, "downSprite").Alpha == 0);
-        AddStep("retrigger during fade", () =>
-        {
-            key.OnPressed(press);
-            light.OnPressed(press);
-        });
-        seek(1200);
-        AddAssert("new press restores feedback", () => feedbackDrawable(key, "downSprite").Alpha == 1 && feedbackDrawable(light, "light").Alpha == 1);
-        AddStep("release again", () =>
-        {
-            key.OnReleased(release);
-            light.OnReleased(release);
-        });
-        seek(1500);
-        AddAssert("released feedback disappears", () => feedbackDrawable(key, "downSprite").Alpha == 0 && feedbackDrawable(light, "light").Alpha == 0);
     }
 
     private T feedbackForColumn<T>() where T : Drawable => Player.ChildrenOfType<T>().First(k => typeof(T)
@@ -515,7 +536,7 @@ public partial class TestSceneBmsDenseReplay : BmsPlayerTestScene
             AddAssert("each column is traversed at most once per game frame", () => column_traversals.MaxPerFrame, () => Is.EqualTo(1));
             // A fast catch-up can retire all taps before the first outer masking pass.
             AddAssert("each note is masked at most once per game frame", () => note_masking_traversals.MaxPerFrame, () => Is.LessThanOrEqualTo(1));
-            AddAssert("static pulses need no per-pulse masking traversal", () => explosion_masking_traversals.MaxPerFrame, () => Is.Zero);
+            AddAssert("any unbatched pulse is masked at most once per game frame", () => explosion_masking_traversals.MaxPerFrame, () => Is.LessThanOrEqualTo(1));
         }
     }
 

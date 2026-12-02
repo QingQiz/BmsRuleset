@@ -32,7 +32,7 @@ public sealed partial class BmsPlayfield
 
     internal void RewindLiveInputs(Replay replay, IReadOnlyList<Mod> mods, double time)
     {
-        if (time >= judgementEngine.CurrentTime || !double.IsFinite(judgementEngine.CurrentTime)) return;
+        if (!judgementEngine.IsBeforeCurrentTime(time)) return;
 
         SeekReplay(replay, mods, time);
         // Live controls resume immediately; only a replay handler has a seek-completion callback.

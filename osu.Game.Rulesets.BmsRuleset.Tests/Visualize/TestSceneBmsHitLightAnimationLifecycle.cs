@@ -98,7 +98,7 @@ public partial class TestSceneBmsHitLightAnimationLifecycle : BmsPlayerTestScene
             for (var index = 0; index < framed.FrameCount; index++)
             {
                 framed.GotoAndStop(index);
-                pulse.UpdateSubTree();
+                drawable.UpdateSubTree();
                 Assert.That(framed.CurrentFrameIndex, Is.EqualTo(index));
                 Assert.That((drawable as Sprite ?? drawable.ChildrenOfType<Sprite>().Single()).Texture, Is.Not.Null);
             }

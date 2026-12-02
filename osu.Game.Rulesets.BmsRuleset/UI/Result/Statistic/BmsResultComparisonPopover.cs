@@ -95,29 +95,42 @@ internal partial class BmsResultComparisonPopover : OsuPopover
         _ = loadComparisonAsync(cancellation.Token);
     }
 
-    protected virtual Task<ScoreInfo?> LoadBestScoreAsync() => realm.RunAsync(r =>
+    protected virtual Task<ScoreInfo?> LoadBestScoreAsync()
     {
-        if (string.IsNullOrEmpty(score.BeatmapHash))
-            return null;
+        var beatmapHash = score.BeatmapHash;
+        if (string.IsNullOrEmpty(beatmapHash))
+            return Task.FromResult<ScoreInfo?>(null);
 
-        // Re-imported copies may have a different local ID, but still represent the result being viewed.
-        var candidates = r.All<ScoreInfo>()
-            .Where(candidate => candidate.BeatmapHash == score.BeatmapHash && !candidate.DeletePending)
-            .AsEnumerable()
-            .Where(candidate =>
-                (candidate.UserID == score.UserID || candidate.UserID <= 1)
-                && candidate.ID != score.ID
-                && (score.OnlineID <= 0 || candidate.OnlineID != score.OnlineID)
-                && (score.LegacyOnlineID <= 0 || candidate.LegacyOnlineID != score.LegacyOnlineID))
-            .ForRuleset(score.Ruleset.ShortName, score.BeatmapInfo)
-            .Where(candidate => candidate.Mods.All(mod => mod.UserPlayable))
-            .ToArray();
+        var beatmap = score.BeatmapInfo?.Detach();
+        var ruleset = score.Ruleset.ShortName;
+        var userId = score.UserID;
+        var id = score.ID;
+        var onlineId = score.OnlineID;
+        var legacyOnlineId = score.LegacyOnlineID;
+        var mods = score.Mods;
+        var profile = GameplayProfile.FromMods(mods);
+        var currentMaximum = profile.StoredMaximumScore(score);
 
-        var profile = GameplayProfile.FromMods(score.Mods);
-        var maximum = candidates.Where(candidate => BmsLampScoreSelector.MatchesSelectedMods(candidate, score.Mods))
-            .Select(profile.StoredMaximumScore).Append(profile.StoredMaximumScore(score)).Max();
-        return BmsLampScoreSelector.SelectBest(candidates, score.Mods, maximum)?.Detach();
-    });
+        return realm.RunAsync(r =>
+        {
+            // Re-imported copies may have a different local ID, but still represent the result being viewed.
+            var candidates = r.All<ScoreInfo>()
+                .Where(candidate => candidate.BeatmapHash == beatmapHash && !candidate.DeletePending)
+                .AsEnumerable()
+                .Where(candidate =>
+                    (candidate.UserID == userId || candidate.UserID <= 1)
+                    && candidate.ID != id
+                    && (onlineId <= 0 || candidate.OnlineID != onlineId)
+                    && (legacyOnlineId <= 0 || candidate.LegacyOnlineID != legacyOnlineId))
+                .ForRuleset(ruleset, beatmap)
+                .Where(candidate => candidate.Mods.All(mod => mod.UserPlayable))
+                .ToArray();
+
+            var maximum = candidates.Where(candidate => BmsLampScoreSelector.MatchesSelectedMods(candidate, mods))
+                .Select(profile.StoredMaximumScore).Append(currentMaximum).Max();
+            return BmsLampScoreSelector.SelectBest(candidates, mods, maximum)?.Detach();
+        });
+    }
 
     private async Task loadComparisonAsync(CancellationToken token)
     {

@@ -1,5 +1,6 @@
 #nullable enable
 using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using osu.Framework.Graphics.Containers;
@@ -148,6 +149,8 @@ public partial class TestSceneBmsPauseCountdown : BmsPlayerTestScene
         AddUntilStep("player loaded", () => Player.IsLoaded && Player.LoadedBeatmapSuccessfully && Player.Alpha == 1);
         AddStep("prepare actual input and recorder", () =>
         {
+            typeof(GameplayClockContainer).GetMethod("StopGameplayClock", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(Player.GameplayClockContainer, null);
             InputManager.MoveMouseTo(Player.DrawableRuleset.Playfield);
             input = (BmsInputManager)((BmsDrawableRuleset)Player.DrawableRuleset).KeyBindingInputManager;
             if (input.Recorder == null) Player.DrawableRuleset.SetRecordTarget(Player.Score);

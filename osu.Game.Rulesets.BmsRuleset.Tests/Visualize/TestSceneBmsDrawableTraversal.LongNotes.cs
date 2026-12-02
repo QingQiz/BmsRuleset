@@ -7,7 +7,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Tests.Performance;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
@@ -86,7 +85,6 @@ public partial class TestSceneBmsDrawableTraversal
                 container.UpdateSubTree();
                 verifyStableTraversal("held");
 
-                var body = (Drawable)drawable.GetType().GetField("longNoteBody", flags)!.GetValue(drawable)!;
                 var heldState = column.Judgements.GetLongNoteState(note);
                 for (var i = 0; i < 4; i++)
                 {
@@ -134,6 +132,7 @@ public partial class TestSceneBmsDrawableTraversal
             finally
             {
                 observedLongNote = null;
+                Playfield.ResetReplayState();
                 Playfield.Clock = oldClock;
                 Playfield.ProcessCustomClock = oldProcessClock;
             }

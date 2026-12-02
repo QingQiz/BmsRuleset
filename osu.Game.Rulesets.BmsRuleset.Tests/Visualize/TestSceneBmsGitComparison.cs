@@ -176,7 +176,8 @@ public partial class TestSceneBmsGitComparison : BmsPlayerTestScene
 
         foreach (var time in new[] { 3000d, 3002, 3202, 3401, 3991, 4202, 6000, 2998, 3202, 4202 })
         {
-            SeekReplayInFrames(time);
+            // The source clock is already stopped. Pausing the player here would mute every sample.
+            SeekReplayInFrames(time, pauseGameplay: false);
             Assert.That(Player.DrawableRuleset.FrameStableClock.CurrentTime, Is.EqualTo(time).Within(.001));
 
             if (time == 2998)

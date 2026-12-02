@@ -107,7 +107,7 @@ public partial class TestSceneBmsHealthBar : OsuTestScene
     [Test]
     public void TestEmptyPoorDrain()
     {
-        AddStep("set health to 80%", () => healthProcessor.Health.Value = 0.80);
+        AddStep("set health to 80%", () => healthProcessor.Gauge().SetGaugeTypes([BmsGaugeType.Normal], initialStates: [new(BmsGaugeType.Normal, 0.8, false)]));
         AddStep("register empty poor", () => healthProcessor.ApplyTestEmptyPoor());
         AddUntilStep("health display drained", () => healthProcessor.Health.Value, () => Is.EqualTo(0.78).Within(0.001));
     }
@@ -181,7 +181,7 @@ public partial class TestSceneBmsHealthBar : OsuTestScene
     [Test]
     public void TestLandmineDrain()
     {
-        AddStep("set health to 80%", () => healthProcessor.Health.Value = 0.80);
+        AddStep("set health to 80%", () => healthProcessor.Gauge().SetGaugeTypes([BmsGaugeType.Normal], initialStates: [new(BmsGaugeType.Normal, 0.8, false)]));
         AddStep("detonate landmine", () => healthProcessor.ApplyTestResult(new BmsJudgementResult(beatmap.HitObjects[1], beatmap.HitObjects[1].CreateJudgement())
         {
             Type = HitResult.Meh,

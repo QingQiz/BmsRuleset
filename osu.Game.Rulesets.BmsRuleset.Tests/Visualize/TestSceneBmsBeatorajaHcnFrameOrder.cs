@@ -126,7 +126,7 @@ public partial class TestSceneBmsBeatorajaHcnFrameOrder : BmsPlayerTestScene
                 Assert.That(events.Select(e => e.Source.Column), Is.EqualTo(columns), "columns at " + time);
                 Assert.That(events.Select(e => e.TimingObservations.Single().ActualTime), Is.EqualTo(expectedTimes), "input times at " + time);
                 Assert.That(events.Select(e => e.TimingObservations.Single().TimeOffset), Is.EqualTo(expectedOffsets), "offsets at " + time);
-                Assert.That(interval.Select(e => e.Time), Is.EqualTo(time == boundary ? Array.Empty<double>() : new[] { Math.BitIncrement(boundary), time }),
+                Assert.That(interval.Select(e => e.Time), Is.EqualTo(time == boundary ? Array.Empty<double>() : new[] { (boundary + 0.001), time }),
                     "body changes at the strict threshold, before the input result");
                 if (expectedFrameHealth != null)
                     Assert.That(frameHealth, Is.EqualTo(expectedFrameHealth).Within(1e-8), "ordered NORMAL gauge values at " + time);

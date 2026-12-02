@@ -133,6 +133,7 @@ public partial class TestSceneBmsOperationSequence : BmsPlayerTestScene
         }
         finally
         {
+            Playfield.ResetReplayState();
             Playfield.Clock = previousClock;
             Playfield.ProcessCustomClock = processClock;
             Player.ScoreProcessor.Clock = scoreClock;

@@ -235,6 +235,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
             var note = (BmsLongNote)drawable.HitObject;
             var state = context.GetLongNoteState(note);
             var result = drawable.Result;
+            var time = result.TimeAbsolute;
             var events = JsonSerializer.Serialize(score.JudgementEvents);
             var order = context.GetNoteCandidates().ToArray();
             var generation = drawable.BindingGeneration;
@@ -245,7 +246,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
             Assert.That(context.GetNoteCandidates(), Is.EqualTo(order));
             Assert.That(context.GetPendingLongNoteTails().Count(n => ReferenceEquals(n, note)), Is.EqualTo(1));
             Assert.That(drawable.Result, Is.SameAs(result));
-            Assert.That(result.TimeOffset, Is.Zero, "Preserve the framework's existing ApplyDefaults timestamp semantics.");
+            Assert.That(result.TimeAbsolute, Is.EqualTo(time), "Reapplying defaults must preserve the scored head time.");
             ((BmsColumn)Playfield.Stage.Columns[1]).JudgementBridge.UnbindNoteRepresentation(drawable, generation);
             Assert.That(Playfield.GetAliveObjectAtTime(note.StartTime), Is.SameAs(drawable));
             Assert.That(context.GetLongNoteState(note).TailJudged, Is.False);

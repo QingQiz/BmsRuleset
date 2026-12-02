@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
@@ -21,6 +22,7 @@ using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Screens.Play;
 using osu.Game.Tests.Visual;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
@@ -67,14 +69,27 @@ public partial class TestSceneBmsMods : BmsPlayerTestScene
         this.AddSetupUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
         this.AddSetupAssert("beatmap loaded", () => Player.LoadedBeatmapSuccessfully);
 
-        AddUntilStep("scratch LN is automatically held", () =>
-            Player.GameplayClockContainer.CurrentTime >= BmsTestBeatmaps.LN_SCENARIO_START_TIME + BmsTestBeatmaps.LN_SCENARIO_DURATION / 2
-            && Playfield.GetAliveObjectAtTime(BmsTestBeatmaps.LN_SCENARIO_START_TIME)?.HitObject is BmsLongNote note
-            && ((BmsColumn)Playfield.Stage.Columns[note.Column]).Judgements.PressedDirections != 0
-            && ((BmsColumn)Playfield.Stage.Columns[note.Column]).Judgements.GetLongNoteState(note).HeadJudged);
+        var head = BmsTestBeatmaps.LN_SCENARIO_START_TIME;
+        var middle = head + BmsTestBeatmaps.LN_SCENARIO_DURATION / 2;
+        var end = head + BmsTestBeatmaps.LN_SCENARIO_DURATION + 100;
+        AddStep("freeze the source clock before the scratch note", () =>
+        {
+            typeof(GameplayClockContainer).GetMethod("StopGameplayClock", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(Player.GameplayClockContainer, null);
+            Player.GameplayClockContainer.Seek(head - 100);
+        });
+        AddUntilStep("clock is before the scratch head", () => Math.Abs(Player.DrawableRuleset.FrameStableClock.CurrentTime - (head - 100)) < .001);
+        AddStep("advance across the scratch head", () => Player.GameplayClockContainer.Seek(middle));
+        AddUntilStep("clock is in the scratch hold", () => Math.Abs(Player.DrawableRuleset.FrameStableClock.CurrentTime - middle) < .001);
+        AddAssert("scratch LN is automatically held", () =>
+        {
+            var note = Playfield.Beatmap.HitObjects.OfType<BmsLongNote>().Single(hold => hold.StartTime == head && hold.Column == 0);
+            var judgement = ((BmsColumn)Playfield.Stage.Columns[note.Column]).Judgements;
+            return judgement.PressedDirections != 0 && judgement.GetLongNoteState(note).HeadJudged;
+        });
 
-        AddUntilStep("scratch LN tail is judged", () =>
-            Player.GameplayClockContainer.CurrentTime >= BmsTestBeatmaps.LN_SCENARIO_START_TIME + BmsTestBeatmaps.LN_SCENARIO_DURATION + 100);
+        AddStep("advance across the scratch tail", () => Player.GameplayClockContainer.Seek(end));
+        AddUntilStep("clock is past the scratch tail", () => Math.Abs(Player.DrawableRuleset.FrameStableClock.CurrentTime - end) < .001);
 
         AddAssert("scratch LN has successful head and tail judgements", () =>
         {

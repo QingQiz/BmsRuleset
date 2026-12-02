@@ -134,7 +134,7 @@ public partial class TestSceneBmsBeatorajaHcnLandmineFrameOrder : BmsPlayerTestS
                 Assert.That(health, Is.EqualTo(expectedHealth).Within(1e-8), "final health " + label);
                 Assert.That(frameHealth, Is.EqualTo(expectedFrameHealth).Within(1e-8), "ordered NORMAL gauge history " + label);
                 if (time == 3201)
-                    Assert.That(interval.Select(e => e.Time), Is.EqualTo(expectedMine ? new[] { Math.BitIncrement(3200), time } : new[] { Math.BitIncrement(3200) }));
+                    Assert.That(interval.Select(e => e.Time), Is.EqualTo(expectedMine ? new[] { 3200.001, time } : new[] { 3200.001 }));
                 Assert.That(events.Select(e => e.Result), Is.EqualTo(expectedResults), "results, without extra endpoints " + label);
                 Assert.That(events.Select(e => e.Source.Kind), Is.EqualTo(expectedKinds), "source kinds " + label);
                 Assert.That(events.Select(e => e.Source.Column), Is.EqualTo(expectedColumns), "source columns " + label);

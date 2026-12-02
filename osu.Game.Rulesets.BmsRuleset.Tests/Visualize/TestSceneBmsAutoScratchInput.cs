@@ -127,7 +127,8 @@ public partial class TestSceneBmsAutoScratchInput : BmsPlayerTestScene
     public void RewindRearmsInputAndReplaysTheHold()
     {
         load(BmsLongNoteMode.ChargeNote);
-        seek(3300);
+        // A fractional host timestamp rounded up by the engine must not trigger a live rewind.
+        seek(3300.0006);
         AddAssert("holding before rewind", () => scratch.PressedDirections, () => Is.EqualTo(1));
         seek(2999);
         AddAssert("ordinary rewind releases input", () => scratch.PressedDirections, () => Is.Zero);

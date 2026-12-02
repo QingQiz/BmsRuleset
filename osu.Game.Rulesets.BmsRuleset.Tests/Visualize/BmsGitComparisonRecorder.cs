@@ -11,9 +11,11 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
+using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
 using osu.Game.Rulesets.BmsRuleset.Tests.Performance;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
+using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Judgement;
 using osu.Game.Rulesets.Judgements;
@@ -51,8 +53,8 @@ internal sealed class BmsGitComparisonRecorder : IDisposable
 
         try
         {
-            foreach (var name in new[] { "PlaySample", "PlayKeySound" })
-                probe(typeof(BmsColumnKeySound).GetMethod(name, instance)!);
+            probe(typeof(BmsSamplePlayback).GetMethod(nameof(BmsSamplePlayback.QueueLivePlay), instance)!);
+            probe(typeof(BmsColumnKeySound).GetMethod(nameof(BmsColumnKeySound.PlayKeySound), instance)!);
             probe(typeof(BmsColumn).GetMethod("TriggerHitExplosion", instance)!);
             foreach (var name in new[] { "ApplySyntheticLongNoteEndpoint", "RegisterNonConsumingJudgement", "requestJudgementDisplay" })
                 probe(typeof(BmsPlayfield).GetMethod(name, instance | BindingFlags.IgnoreCase)!);
@@ -82,8 +84,8 @@ internal sealed class BmsGitComparisonRecorder : IDisposable
     {
         if (source is BmsColumn column && !ReferenceEquals(playfield.Stage.Columns[column.Index], column)) return;
         if (source is BmsPlayfield field && !ReferenceEquals(field, playfield)) return;
-        if (source is BmsHealthProcessor processor && !ReferenceEquals(processor, health)) return;
         if (source is BmsJudgementBridge bridge && !playfield.Stage.Columns.Cast<BmsColumn>().Any(c => ReferenceEquals(c.JudgementBridge, bridge))) return;
+        if (source is BmsSamplePlayback playback && !ReferenceEquals(playfield.FindClosestParent<BmsDrawableRuleset>()?.SamplePlayback, playback)) return;
 
         var columnIndex = (source as BmsColumn)?.Index;
 
@@ -93,12 +95,18 @@ internal sealed class BmsGitComparisonRecorder : IDisposable
             if (columnIndex < 0) return;
         }
 
-        if (!after && name == "PlaySample") samples++;
+        if (!after && name == nameof(BmsSamplePlayback.QueueLivePlay)) samples++;
         if (!after && name == "ApplyBodyTick") ticks++;
         if (!after && name == "TriggerHitExplosion") hitLights++;
-        var args = arguments.Where(a => name != "ApplySyntheticLongNoteEndpoint" || a is BmsLongNoteEndpointResult)
-                            .Select(a => a is BmsLongNoteEndpointResult e ? endpoint(e)
-                                : name == "TriggerHitExplosion" ? a is bool hold ? hold ? "Hold" : "Note" : a.ToString() : a).ToArray();
+        var args = arguments.Select(a => a switch
+        {
+            BmsLongNoteEndpointResult e => endpoint(e),
+            BmsHitObject note => new { Object = identities.GetValueOrDefault(note, -1), note.Column, note.StartTime },
+            BmsFrameContext frame => new { frame.SimulationTime, frame.GameplayRate },
+            BmsHitLightStyle style => style.ToString(),
+            RhythmEngine.Core.JudgementResult result => result.Event,
+            _ => a,
+        }).ToArray();
         record(name + (after ? ".after" : ".before"), new { Column = columnIndex, Arguments = args });
     }
 

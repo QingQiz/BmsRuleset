@@ -61,6 +61,8 @@ internal sealed class BmsJudgementEngine
 
     internal double CurrentTime => session?.CurrentTime / 1000.0 ?? double.NaN;
 
+    internal bool IsBeforeCurrentTime(double time) => Time.FromMilliseconds(time) < session?.CurrentTime;
+
     internal BmsJudgementView GetColumn(int index) => columns[index];
 
     internal NoteSnapshot GetNote(BmsHitObject note) => snapshots[compiled.Ids[note]];
@@ -88,7 +90,7 @@ internal sealed class BmsJudgementEngine
         if (processing) throw new InvalidOperationException("Result observers cannot recursively process a frame.");
 
         // A live seek rebuilds at the master clock's target before the frame-stable clock catches up.
-        if (frame.IsRewinding || elapsed < 0 || Time.FromMilliseconds(frame.SimulationTime) < session?.CurrentTime)
+        if (frame.IsRewinding || elapsed < 0 || IsBeforeCurrentTime(frame.SimulationTime))
         {
             pendingInputs.Clear();
             return;

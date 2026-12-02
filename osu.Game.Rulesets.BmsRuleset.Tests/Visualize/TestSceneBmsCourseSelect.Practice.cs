@@ -8,6 +8,7 @@ using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
@@ -19,6 +20,7 @@ using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Course;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
+using osu.Game.Screens.Select;
 using osu.Game.Tests.Beatmaps;
 using osuTK.Input;
 
@@ -35,7 +37,7 @@ public partial class TestSceneBmsCourseSelect
     public void TestPracticeEntryTracksChartCompatibility(string sourceRuleset, int onlineID, int keyCount, bool supported)
     {
         BeatmapInfo foreignChart = null!;
-        WorkingBeatmap nativeChart = null!;
+        BeatmapInfo nativeChart = null!;
         WorkingBeatmap foreignWorking = null!;
         BmsPracticeFooterButton practiceButton = null!;
 
@@ -70,13 +72,15 @@ public partial class TestSceneBmsCourseSelect
             AddStep("hidden practice button cannot open setup", () => practiceButton.TriggerClick());
             AddAssert("no practice setup created", () => songSelect.ChildrenOfType<BmsPracticeSetupOverlay>(), () => Is.Empty);
         }
-        AddStep("select native BMS chart", () =>
+        AddStep("import native BMS chart", () =>
         {
-            var nativeInfo = beatmaps.Import(createBeatmapSet(Ruleset.Value))!.Value.Beatmaps.Single().Detach();
-            Beatmap.Value = nativeChart = beatmaps.GetWorkingBeatmap(nativeInfo);
+            nativeChart = beatmaps.Import(createBeatmapSet(Ruleset.Value))!.Value.Beatmaps.Single().Detach();
         });
-        AddUntilStep("practice returns for native BMS", () => practiceButton.Enabled.Value && practiceButton.Width > 100 && practiceButton.Alpha > 0.99f);
-        AddAssert("native chart menu includes practice", () => songSelect.GetForwardActions(nativeChart.BeatmapInfo)
+        AddUntilStep("native chart is available in the carousel", () => !songSelect.IsFiltering && nativeCarouselItem() != null);
+        AddStep("select native BMS chart from the carousel", () => carousel.Activate(nativeCarouselItem()!));
+        AddUntilStep("practice returns for native BMS", () => songSelect.Beatmap.Value.BeatmapInfo.ID == nativeChart.ID
+            && practiceButton.Enabled.Value && practiceButton.Width > 100 && practiceButton.Alpha > 0.99f);
+        AddAssert("native chart menu includes practice", () => songSelect.GetForwardActions(nativeChart)
             .Any(item => item.Text.Value.ToString() == BmsStrings.Practice.ToString()));
         if (onlineID == 0 || supported)
         {
@@ -84,6 +88,9 @@ public partial class TestSceneBmsCourseSelect
             AddUntilStep("practice updates after switching back", () => practiceButton.Enabled.Value == supported
                 && (supported ? practiceButton.Width > 100 && practiceButton.Alpha > 0.99f : practiceButton.Width == 0 && practiceButton.Alpha == 0));
         }
+
+        CarouselItem nativeCarouselItem() => carousel.GetCarouselItems()?
+            .FirstOrDefault(item => item.Model is GroupedBeatmap grouped && grouped.Beatmap.ID == nativeChart.ID);
     }
 
     [Test]

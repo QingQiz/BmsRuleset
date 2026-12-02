@@ -53,9 +53,10 @@ public abstract partial class BmsPlayerTestScene : PlayerTestScene, IStorageReso
         .Cast<JudgementResult>().ToArray();
 
     // Presentation tests need ordinary replay frames rather than silent explicit jumps.
-    protected void SeekReplayInFrames(double time)
+    protected void SeekReplayInFrames(double time, bool pauseGameplay = true)
     {
-        Player.GameplayClockContainer.Stop();
+        if (pauseGameplay)
+            Player.GameplayClockContainer.Stop();
         Player.DrawableRuleset.UpdateSubTree();
         var updates = 0;
 

@@ -28,6 +28,7 @@ internal sealed partial class BmsResolvedTextureAnimation(Texture[] textures) : 
     {
         base.LoadComplete();
         consumeClockTime();
+        displayFrame(0);
     }
 
     protected override void Update()
@@ -35,7 +36,11 @@ internal sealed partial class BmsResolvedTextureAnimation(Texture[] textures) : 
         base.Update();
         position += consumeClockTime();
         var playback = Math.Max(0, position % duration);
-        var index = Math.Min((int)(playback / frame_length), textures.Length - 1);
+        displayFrame(Math.Min((int)(playback / frame_length), textures.Length - 1));
+    }
+
+    private void displayFrame(int index)
+    {
         if (index == currentFrameIndex)
             return;
 
