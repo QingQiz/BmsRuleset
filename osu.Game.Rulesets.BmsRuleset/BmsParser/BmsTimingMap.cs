@@ -184,9 +184,7 @@ public sealed class BmsTimingMap
         double position = 0;
         long prevTick = 0;
         var factor = 1.0;
-        var scrollIdx = 0;
-
-        foreach (var evt in ScrollEvents)
+        foreach (var evt in scrollEvents)
         {
             if (evt.Tick >= tick)
                 break;
@@ -198,10 +196,6 @@ public sealed class BmsTimingMap
             }
 
             factor = evt.Factor;
-            scrollIdx++;
-
-            if (scrollIdx >= scrollEvents.Length)
-                break;
         }
 
         if (tick > prevTick)
@@ -216,9 +210,6 @@ public sealed class BmsTimingMap
     /// </summary>
     public double GetScrollPositionAtTime(double time)
     {
-        if (points.Length == 0)
-            return time;
-
         var idx = findPoint(time);
         var pt = points[idx];
 
@@ -232,28 +223,14 @@ public sealed class BmsTimingMap
     }
 
     /// <summary>
-    ///     Returns the SCROLL factor active at the given time, or 1.0 if no points exist.
+    ///     Returns the SCROLL factor active at the given time.
     /// </summary>
-    public double GetScrollFactorAtTime(double time)
-    {
-        if (points.Length == 0)
-            return 1.0;
-
-        var idx = findPoint(time);
-        return points[idx].ScrollFactor;
-    }
+    public double GetScrollFactorAtTime(double time) => points[findPoint(time)].ScrollFactor;
 
     /// <summary>
-    ///     Returns the SPEED factor active at the given time, or 1.0 if no points exist.
+    ///     Returns the SPEED factor active at the given time.
     /// </summary>
-    public double GetSpeedFactorAtTime(double time)
-    {
-        if (points.Length == 0)
-            return 1.0;
-
-        var idx = findPoint(time);
-        return points[idx].SpeedFactor;
-    }
+    public double GetSpeedFactorAtTime(double time) => points[findPoint(time)].SpeedFactor;
 
     /// <summary>
     ///     Returns the BPM value active at the given tick position.
@@ -375,9 +352,6 @@ public sealed class BmsTimingMap
     /// </summary>
     private int findPoint(double time)
     {
-        if (points.Length == 0)
-            return -1;
-
         // Before the first point: extrapolate from segment 0.
         if (time < points[0].Time)
         {

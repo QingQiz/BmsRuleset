@@ -283,13 +283,8 @@ internal partial class BmsCourseSongSelectController : CompositeDrawable, IKeyBi
 
         foreach (var stage in missingStages)
         {
-            if (string.IsNullOrEmpty(stage.BeatmapHash))
-                return null;
-
-            var unavailable = UnavailableTableBeatmapFactory.Resolve(stage.BeatmapHash, store);
-            var url = unavailable is { } resolved
-                ? UnavailableTableBeatmapFactory.GetDownloadUrl(resolved.Entry)
-                : null;
+            var entry = UnavailableTableBeatmapFactory.Resolve(stage.BeatmapHash, store);
+            var url = UnavailableTableBeatmapFactory.GetDownloadUrl(entry);
 
             if (url == null)
                 return null;

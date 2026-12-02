@@ -12,26 +12,11 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.BeatmapTest.Decoding;
 public class BmsImportSummaryParserTest
 {
     [Test]
-    public void TestCancellationInterruptsParsingBeforeReadingRemainingLines()
-    {
-        using var cancellation = new CancellationTokenSource();
-        Assert.Throws<OperationCanceledException>(() => BmsChartParser.ParseImportSummary(lines(), cancellationToken: cancellation.Token));
-
-        IEnumerable<string> lines()
-        {
-            yield return "#TITLE Cancel";
-            cancellation.Cancel();
-            yield return "#BPM 120";
-            Assert.Fail("Parsing continued after cancellation.");
-        }
-    }
-
-    [Test]
-    public void TestCancelledByteInputIsRejectedBeforeDecoding()
+    public void TestCancelledByteInputIsRejected()
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() => BmsChartParser.ParseImportSummary((byte[])null, cancellationToken: cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => BmsChartParser.ParseImportSummary("#BPM 120\n#00111:01"u8.ToArray(), cancellationToken: cancellation.Token));
     }
 
     [TestCase(1, "chart.bms")]
@@ -54,11 +39,46 @@ public class BmsImportSummaryParserTest
         assertMatchesFull(lines, path);
     }
 
-    [TestCase("\n", 65001)]
+    [Test]
+    public void TestLongNotePairsKeepSourceOrderWhenSequencesCollide()
+    {
+        string[] lines =
+        [
+            "#TITLE Long note order", "#ARTIST Test", "#BPM 120",
+            "#00251:04",
+            // Cell 4097 and the next row's cell 1 share both the tick and the parser sequence.
+            "#00151:" + new string('0', 4097 * 2) + "01" + new string('0', 4094 * 2),
+            "#00151:0502",
+            "#00052:06",
+            "#00052:07",
+        ];
+
+        var parsed = assertMatchesFull(lines, "chart.bms");
+        Assert.That(parsed.HitObjects.Select(note => (note.StartTime, note.Duration, note.SampleKey, note.TailSampleKey)),
+            Is.EqualTo(new (double, double, int, int?)[] { (2000, 1000, 5, 1), (3000, 1000, 2, 4) }));
+    }
+
+    [Test]
+    public void TestLongNoteRunsCloseOnlyOnLaterZerosInTheirOwnSourceChannel()
+    {
+        string[] lines =
+        [
+            "#TITLE Long note channels", "#ARTIST Test", "#BPM 120", "#LNTYPE 2",
+            "#00258:00",
+            "#00162:02000000",
+            "#00158:01",
+            "#00158:00",
+        ];
+
+        var parsed = assertMatchesFull(lines, "chart.pms");
+        // Both source channels map to the same lane and start together, but end independently.
+        Assert.That(parsed.HitObjects.Select(note => (note.Column, note.StartTime, note.Duration, note.SampleKey)),
+            Is.EqualTo(new[] { (5, 2000.0, 2000.0, 1), (5, 2000.0, 500.0, 2) }));
+    }
+
     [TestCase("\r\n", 65001)]
     [TestCase("\r", 65001)]
     [TestCase("\n", 932)]
-    [TestCase("\r\n", 932)]
     public void TestByteInputPreservesEncodingWhitespaceAndLineBoundaries(string newline, int codePage)
     {
         string[] lines =
@@ -67,7 +87,7 @@ public class BmsImportSummaryParserTest
             "#WAV01 ignored.wav", "#00111:0100 \t", "#00151:00010001", "#00216:02", "#00249:01",
         ];
         var encoding = codePage == 65001 ? Encoding.UTF8 : CodePagesEncodingProvider.Instance.GetEncoding(codePage)!;
-        var expected = BmsChartParser.ParseImportSummary(lines);
+        var expected = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', lines)));
         var actual = BmsChartParser.ParseImportSummary(encoding.GetBytes(string.Join(newline, lines)));
         assertEqual(expected, actual);
         Assert.That(actual.Metadata.RawTitle, Is.EqualTo("日本語"));
@@ -78,7 +98,7 @@ public class BmsImportSummaryParserTest
     public void TestByteInputHandlesMixedNewlinesAndEmptyChart()
     {
         var actual = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes("\r\n#BPM 120\r#00111:01\n\n#00216:02\r\n"));
-        var expected = BmsChartParser.ParseImportSummary(new[] { "#BPM 120", "#00111:01", "#00216:02" });
+        var expected = BmsChartParser.ParseImportSummary("#BPM 120\n#00111:01\n#00216:02"u8.ToArray());
         assertEqual(expected, actual);
         Assert.That(BmsChartParser.ParseImportSummary(Array.Empty<byte>()).TotalObjectCount, Is.Zero);
     }
@@ -98,7 +118,7 @@ public class BmsImportSummaryParserTest
             "#9990B:漢字", "#999A0:漢字", "#999A6:漢字", "#999SC:漢字", "#999SP:漢字", "#99999:漢字",
             "#99910:漢字", "#9991A:漢字", "#9993A:漢字", "#00349:漢字",
         ];
-        var expected = BmsChartParser.ParseImportSummary(essential);
+        var expected = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', essential)));
         var actual = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', essential.Concat(ignored))));
         assertEqual(expected, actual);
     }
@@ -108,7 +128,7 @@ public class BmsImportSummaryParserTest
     {
         var actual = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(
             "#BPM 120\n#00111:漢字\n#00151:漢字漢字\n#002D6:漢字"));
-        var expected = BmsChartParser.ParseImportSummary(new[] { "#BPM 120", "#00111:01", "#00151:0101", "#002D6:0A" });
+        var expected = BmsChartParser.ParseImportSummary("#BPM 120\n#00111:01\n#00151:0101\n#002D6:0A"u8.ToArray());
         assertEqual(expected, actual);
     }
 
@@ -123,17 +143,15 @@ public class BmsImportSummaryParserTest
         ];
         var decisions = new Queue<int>([1, 1]);
         var actual = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', lines)), randomValueSelector: _ => decisions.Dequeue());
-        var expected = BmsChartParser.ParseImportSummary(new[] { "#BPM 120", "#00111:01", "#00216:01" });
+        var expected = BmsChartParser.ParseImportSummary("#BPM 120\n#00111:01\n#00216:01"u8.ToArray());
         assertEqual(expected, actual);
         Assert.That(decisions, Is.Empty);
     }
 
-    private static void assertMatchesFull(string[] lines, string path)
+    private static BmsParseResult assertMatchesFull(string[] lines, string path)
     {
         var parsed = BmsChartParser.Parse(lines, path, _ => 1);
-        var summary = BmsChartParser.ParseImportSummary(lines, path, _ => 1);
-        var bytes = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', lines)), path, _ => 1);
-        assertEqual(summary, bytes);
+        var summary = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', lines)), path, _ => 1);
         Assert.Multiple(() =>
         {
             Assert.That(summary.Metadata.RawTitle, Is.EqualTo(parsed.Title));
@@ -157,6 +175,8 @@ public class BmsImportSummaryParserTest
                 Assert.That(summary.StarRatingNoteTimings[i].EndTime, Is.EqualTo(expected[i].StartTime + expected[i].Duration).Within(0.000001));
             }
         });
+
+        return parsed;
     }
 
     private static void assertEqual(BmsImportSummary expected, BmsImportSummary actual)

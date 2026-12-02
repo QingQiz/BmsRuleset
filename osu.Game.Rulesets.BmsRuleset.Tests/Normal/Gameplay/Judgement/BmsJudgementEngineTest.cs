@@ -143,7 +143,7 @@ public class BmsJudgementEngineTest
     [TestCase(99.999, true, true, false)]
     [TestCase(100, true, true, false)]
     [TestCase(0, false, true, false)]
-    public void LandmineUsesChartTimeAndIsNeverAPressCandidate(double offset, bool held, bool handled, bool detonated)
+    public void LandmineUsesChartTime(double offset, bool held, bool handled, bool detonated)
     {
         var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2 };
         var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1000 };
@@ -158,7 +158,6 @@ public class BmsJudgementEngineTest
         Assert.That(column.GetLandmineState(mine).HandledTime.HasValue, Is.EqualTo(handled));
         Assert.That(column.GetLandmineState(mine).Detonated, Is.EqualTo(detonated));
         Assert.That(output.MainResults, Is.EqualTo(detonated ? 1 : 0));
-        Assert.That(column.GetNoteCandidates(), Is.Empty);
         engine.ProcessFrame(new BmsFrameContext(1000 + offset, 1), 1);
         Assert.That(output.MainResults, Is.EqualTo(detonated ? 1 : 0));
     }

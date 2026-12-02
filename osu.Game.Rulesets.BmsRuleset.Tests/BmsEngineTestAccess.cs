@@ -35,14 +35,6 @@ internal static class BmsEngineTestAccess
         => ((BmsEngineChart)typeof(BmsJudgementEngine).GetField("compiled", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(column.Engine())!).Objects.Where(n => n.Column == column.Index && n is BmsNote or BmsLongNote);
 
-    internal static IEnumerable<BmsHitObject> GetNoteCandidates(this BmsJudgementView column)
-        => column.Notes().Where(n => !column.GetNote(n).Parts.Single(part => part.Part == (n is BmsLongNote
-            ? column.Engine().ScoresHead(n) ? NoteParts.HEAD : NoteParts.TAIL
-            : NoteParts.TAP)).Resolved);
-
-    internal static BmsHitObject? FirstPendingNote(this BmsJudgementView column)
-        => column.Notes().FirstOrDefault(n => !column.GetNote(n).Parts[0].Resolved);
-
     internal static IEnumerable<BmsLongNote> GetPendingLongNoteTails(this BmsJudgementView column)
         => column.Notes().OfType<BmsLongNote>().Where(n => column.GetNote(n).Parts[0].Resolved && !column.GetNote(n).Parts[2].Resolved);
 

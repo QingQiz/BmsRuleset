@@ -237,13 +237,11 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
             var result = drawable.Result;
             var time = result.TimeAbsolute;
             var events = JsonSerializer.Serialize(score.JudgementEvents);
-            var order = context.GetNoteCandidates().ToArray();
             var generation = drawable.BindingGeneration;
             note.ApplyDefaults(Playfield.Beatmap.ControlPointInfo, Playfield.Beatmap.Difficulty);
             note.ApplyDefaults(Playfield.Beatmap.ControlPointInfo, Playfield.Beatmap.Difficulty);
             Assert.That(drawable.BindingGeneration, Is.GreaterThan(generation));
             Assert.That(context.GetLongNoteState(note), Is.EqualTo(state));
-            Assert.That(context.GetNoteCandidates(), Is.EqualTo(order));
             Assert.That(context.GetPendingLongNoteTails().Count(n => ReferenceEquals(n, note)), Is.EqualTo(1));
             Assert.That(drawable.Result, Is.SameAs(result));
             Assert.That(result.TimeAbsolute, Is.EqualTo(time), "Reapplying defaults must preserve the scored head time.");

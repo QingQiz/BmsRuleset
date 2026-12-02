@@ -18,6 +18,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Randomisation;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using RhythmEngine.Core;
@@ -225,7 +226,7 @@ public partial class BmsPracticeBeatmapTest
         var source = new TestWorkingBeatmap(decoded);
         var mods = BmsPracticeSession.PrepareMods([new BmsModLaneRandom()]);
         var first = BmsPracticeSession.GetFullBeatmap(source, mods);
-        mods = [.. mods, BmsPracticeSession.CreateBranchReplay(first)!];
+        mods = [.. mods, BmsBranchReplayState.CreateMod(first.BranchDecisions)!];
         Assert.That(mods.OfType<BmsModBranchReplay>().Single().Decisions.Value, Is.Not.Empty);
         var expected = first.HitObjects.Select(note => (note.StartTime, note.Column, note.SampleKey)).ToArray();
 
@@ -245,7 +246,7 @@ public partial class BmsPracticeBeatmapTest
         var source = new TestWorkingBeatmap(decoded);
         var previewMods = BmsPracticeSession.PrepareMods([new BmsModLaneRandom()]);
         var preview = BmsPracticeSession.GetFullBeatmap(source, previewMods);
-        var branchReplay = BmsPracticeSession.CreateBranchReplay(preview);
+        var branchReplay = BmsBranchReplayState.CreateMod(preview.BranchDecisions);
         Assert.That(branchReplay != null, Is.EqualTo(hasRandomBranches));
         if (withPreview && branchReplay != null)
             previewMods = [.. previewMods, branchReplay];

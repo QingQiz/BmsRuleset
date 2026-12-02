@@ -12,12 +12,6 @@ public class BmsModNoteRandomTest
 {
     private const int total_columns = 8;
 
-    private BmsBeatmap applyMod(BmsModNoteRandom mod, BmsBeatmap beatmap)
-    {
-        mod.ApplyToBeatmap(beatmap);
-        return beatmap;
-    }
-
     private BmsBeatmap createBeatmap(params (double time, int column)[] notes)
     {
         var beatmap = new BmsBeatmap
@@ -28,7 +22,7 @@ public class BmsModNoteRandomTest
 
         foreach (var (time, col) in notes)
         {
-            beatmap.HitObjects.Add(new BmsHitObject
+            beatmap.HitObjects.Add(new BmsNote
             {
                 StartTime = time,
                 Column = col,
@@ -52,21 +46,10 @@ public class BmsModNoteRandomTest
         );
     }
 
-    [Test]
-    public void TestChordsGetUniqueColumns()
-    {
-        // Three notes at the same time — each must get a different column.
-        var beatmap = createBeatmap((1000, 0), (1000, 1), (1000, 2));
-        var mod = new BmsModNoteRandom { Seed = { Value = 42 } };
-
-        applyMod(mod, beatmap);
-
-        var columns = beatmap.HitObjects.Where(h => h.StartTime == 1000).Select(h => h.Column).ToArray();
-        Assert.That(columns.Distinct().Count(), Is.EqualTo(3));
-    }
-
-    [Test]
-    public void TestChordsGetUniqueColumnsMultiSeed([Random(1, 100, 10)] int seed)
+    [TestCase(1)]
+    [TestCase(42)]
+    [TestCase(99)]
+    public void TestChordColumnsAreUniqueAndInRange(int seed)
     {
         var beatmap = createBeatmap(
             (1000, 0), (1000, 1), (1000, 2),
@@ -74,30 +57,13 @@ public class BmsModNoteRandomTest
         );
         var mod = new BmsModNoteRandom { Seed = { Value = seed } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
-        var group1 = beatmap.HitObjects.Where(h => h.StartTime == 1000).Select(h => h.Column).ToArray();
-        var group2 = beatmap.HitObjects.Where(h => h.StartTime == 2000).Select(h => h.Column).ToArray();
-
-        Assert.That(group1.Distinct().Count(), Is.EqualTo(3), "Group 1 columns not unique");
-        Assert.That(group2.Distinct().Count(), Is.EqualTo(3), "Group 2 columns not unique");
-    }
-
-    [Test]
-    public void TestColumnsAreAlwaysValid([Random(1, 100, 10)] int seed)
-    {
-        // Every note must always end up on a column within [0, totalColumns).
-        var beatmap = createBeatmap(
-            (1000, 0), (1000, 1), (1000, 5),
-            (2000, 7), (2000, 3),
-            (3000, 2), (3000, 4), (3000, 6)
-        );
-        var mod = new BmsModNoteRandom { Seed = { Value = seed } };
-
-        applyMod(mod, beatmap);
-
-        foreach (var note in beatmap.HitObjects)
-            Assert.That(note.Column, Is.InRange(0, 7), $"Column out of range at time {note.StartTime}");
+        foreach (var group in beatmap.HitObjects.GroupBy(note => note.StartTime))
+        {
+            var columns = group.Select(note => note.Column).ToArray();
+            Assert.That(columns, Is.Unique.And.All.InRange(0, total_columns - 1));
+        }
     }
 
     [Test]
@@ -109,30 +75,11 @@ public class BmsModNoteRandomTest
         var mod1 = new BmsModNoteRandom { Seed = { Value = 42 } };
         var mod2 = new BmsModNoteRandom { Seed = { Value = 99 } };
 
-        applyMod(mod1, beatmap1);
-        applyMod(mod2, beatmap2);
+        mod1.ApplyToBeatmap(beatmap1);
+        mod2.ApplyToBeatmap(beatmap2);
 
         Assert.That(beatmap1.HitObjects.Select(h => h.Column),
             Is.Not.EqualTo(beatmap2.HitObjects.Select(h => h.Column)));
-    }
-
-    [Test]
-    public void TestEachTimelineHasDistinctColumns()
-    {
-        // Two separate time groups, each with 3 notes → each group must have unique columns.
-        var beatmap = createBeatmap(
-            (1000, 0), (1000, 1), (1000, 2),
-            (2000, 3), (2000, 4), (2000, 5)
-        );
-        var mod = new BmsModNoteRandom { Seed = { Value = 42 } };
-
-        applyMod(mod, beatmap);
-
-        var group1 = beatmap.HitObjects.Where(h => h.StartTime == 1000).Select(h => h.Column).ToArray();
-        var group2 = beatmap.HitObjects.Where(h => h.StartTime == 2000).Select(h => h.Column).ToArray();
-
-        Assert.That(group1.Distinct().Count(), Is.EqualTo(3));
-        Assert.That(group2.Distinct().Count(), Is.EqualTo(3));
     }
 
     [Test]
@@ -141,7 +88,7 @@ public class BmsModNoteRandomTest
         var beatmap = createPatternBeatmap();
         var mod = new BmsModNoteRandom { Mode = { Value = BmsNoteRandomMode.H_Random }, Seed = { Value = 42 } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         // H_Random should also have shuffled columns.
         Assert.That(beatmap.HitObjects.Select(h => h.Column).Distinct().Count(), Is.GreaterThan(1));
@@ -158,10 +105,10 @@ public class BmsModNoteRandomTest
         };
 
         beatmap.HitObjects.Add(new BmsLongNote { StartTime = 1000, Column = 3, Duration = 500 });
-        beatmap.HitObjects.Add(new BmsHitObject { StartTime = 1100, Column = 1 });
+        beatmap.HitObjects.Add(new BmsNote { StartTime = 1100, Column = 1 });
 
         var mod = new BmsModNoteRandom { IncludeScratch = { Value = true }, Seed = { Value = 42 } };
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         var lnColumn = beatmap.HitObjects.Single(h => h is BmsLongNote).Column;
         var regularColumn = beatmap.HitObjects.Single(h => h is not BmsLongNote).Column;
@@ -183,11 +130,11 @@ public class BmsModNoteRandomTest
 
         beatmap.HitObjects.Add(new BmsLongNote { StartTime = 1000, Column = 0, Duration = 200 });
         // After the LN ends, add enough notes to force using every column.
-        for (var i = 0; i < 8; i++)
-            beatmap.HitObjects.Add(new BmsHitObject { StartTime = 1300, Column = 1 });
+        for (var column = 0; column < total_columns; column++)
+            beatmap.HitObjects.Add(new BmsNote { StartTime = 1300, Column = column });
 
         var mod = new BmsModNoteRandom { IncludeScratch = { Value = true }, Seed = { Value = 42 } };
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         var lnColumn = beatmap.HitObjects.Single(h => h is BmsLongNote).Column;
         var postLnColumns = beatmap.HitObjects.Where(h => h.StartTime == 1300).Select(h => h.Column).ToArray();
@@ -213,7 +160,7 @@ public class BmsModNoteRandomTest
         );
         var mod = new BmsModNoteRandom { Seed = { Value = seed } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         foreach (var note in beatmap.HitObjects)
             Assert.That(note.Column, Is.Not.EqualTo(0), $"Non-scratch note landed on scratch at time {note.StartTime}");
@@ -225,7 +172,7 @@ public class BmsModNoteRandomTest
         var beatmap = createPatternBeatmap();
         var mod = new BmsModNoteRandom { Mode = { Value = BmsNoteRandomMode.S_Random }, Seed = { Value = 42 } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         // S_Random should have shuffled columns (not all at column 1 anymore).
         Assert.That(beatmap.HitObjects.Select(h => h.Column).Distinct().Count(), Is.GreaterThan(1));
@@ -238,7 +185,7 @@ public class BmsModNoteRandomTest
         var beatmap = createBeatmap((1000, 0), (2000, 1));
         var mod = new BmsModNoteRandom { IncludeScratch = { Value = true }, Seed = { Value = 42 } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         // At time 1000, the note was at column 0 but can now be at any column.
         var noteAtTime1000 = beatmap.HitObjects.Single(h => h.StartTime == 1000);
@@ -256,7 +203,7 @@ public class BmsModNoteRandomTest
         );
         var mod = new BmsModNoteRandom { IncludeScratch = { Value = true }, Seed = { Value = seed } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         var columns = beatmap.HitObjects.Select(h => h.Column).ToArray();
         Assert.That(columns, Does.Contain(0), "Scratch column should be used when IncludeScratch=true");
@@ -268,7 +215,7 @@ public class BmsModNoteRandomTest
         var beatmap = createBeatmap((1000, 0), (1000, 1), (2000, 0), (2000, 3));
         var mod = new BmsModNoteRandom { IncludeScratch = { Value = false }, Seed = { Value = 42 } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         // Scratch notes (column 0) must stay at column 0.
         var scratchNotes = beatmap.HitObjects.Where(h => h.Column == 0).ToList();
@@ -282,7 +229,7 @@ public class BmsModNoteRandomTest
         var beatmap = createBeatmap((1000, 0));
 
         Assert.That(mod.Seed.Value, Is.Null);
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
         Assert.That(mod.Seed.Value, Is.Not.Null);
     }
 
@@ -295,8 +242,8 @@ public class BmsModNoteRandomTest
         var mod1 = new BmsModNoteRandom { Seed = { Value = 42 } };
         var mod2 = new BmsModNoteRandom { Seed = { Value = 42 } };
 
-        applyMod(mod1, beatmap1);
-        applyMod(mod2, beatmap2);
+        mod1.ApplyToBeatmap(beatmap1);
+        mod2.ApplyToBeatmap(beatmap2);
 
         Assert.That(beatmap1.HitObjects.Select(h => (h.StartTime, h.Column)),
             Is.EqualTo(beatmap2.HitObjects.Select(h => (h.StartTime, h.Column))));

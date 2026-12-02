@@ -190,9 +190,6 @@ public sealed partial class BmsColumnHitObjectContainer : HitObjectContainer
         return new BmsColumnVisualFrame(scrollController.CurrentScrollPosition, scale, hitTarget, height, scrollController.TimelineEndTime);
     }
 
-    private BmsFrameContext coreFrame()
-        => new(Time.Current, (Clock as IGameplayClock)?.GetTrueGameplayRate() ?? Clock.Rate, (Clock as IGameplayClock)?.IsRewinding == true);
-
     private void refreshCoreOrder()
     {
         if (!coreOrderDirty) return;

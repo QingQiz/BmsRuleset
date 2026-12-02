@@ -30,6 +30,8 @@ internal static partial class BmsChartParser
 
     private readonly record struct RawCell(long Tick, ushort Channel, ushort Value, int Sequence, int Column);
 
+    private readonly record struct LongNoteRow(int SourceIndex, int Column, long StartTick);
+
     private readonly record struct BmsExRankEvent(long Tick, double? ExRank, int Sequence);
 
     /// <summary>Extract the high 6-bit digit (the "tens" place).</summary>
@@ -74,7 +76,7 @@ internal static partial class BmsChartParser
         var measureStarts = measures.ToDictionary(m => m.Index, m => m.StartTick);
         var timingEvents = collectTimingEvents(state, measureStarts, tickResolution);
         var stopEvents = collectStopEvents(state, measureStarts, timingEvents);
-        timingEvents = applyStopOffsetsToTimingEvents(timingEvents, stopEvents);
+        applyStopOffsetsToTimingEvents(timingEvents, stopEvents);
 
         var scrollEvents = collectScrollEvents(state, measureStarts);
         var speedEvents = collectSpeedEvents(state, measureStarts);
@@ -879,10 +881,10 @@ internal static partial class BmsChartParser
         return events.OrderBy(e => e.Tick).ThenBy(e => e.Sequence).ToList();
     }
 
-    private static List<BmsBpmEvent> applyStopOffsetsToTimingEvents(List<BmsBpmEvent> timingEvents, IReadOnlyList<BmsStopEvent> stopEvents)
+    private static void applyStopOffsetsToTimingEvents(List<BmsBpmEvent> timingEvents, IReadOnlyList<BmsStopEvent> stopEvents)
     {
         if (stopEvents.Count == 0)
-            return timingEvents;
+            return;
 
         double cumulative = 0;
         var stopIndex = 0;
@@ -895,21 +897,17 @@ internal static partial class BmsChartParser
                 cumulative += stopEvents[stopIndex++].Duration;
             timingEvents[i] = e with { Time = e.Time + cumulative };
         }
-
-        return timingEvents;
     }
 
     private static void collectHitObjects(
         ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts, BmsTimingMap timingMap,
         List<BmsParsedHitObject> output)
     {
-        var (notes, lnCells, mines) = collectPlayableCells(state, totalColumns, measureStarts);
-        output.EnsureCapacity(notes.Count + lnCells.Count / 2 + mines.Count);
+        var (notes, longNoteRows, mines) = collectPlayableCells(state, totalColumns, measureStarts);
+        output.EnsureCapacity(notes.Count + mines.Count);
 
-        if (state.LnType == 2)
-            collectLnType2Objects(lnCells, timingMap, state.SampleDefinitions, state.WavVolume, output);
-        else
-            collectLnType1Objects(lnCells, timingMap, state.SampleDefinitions, state.WavVolume, output);
+        pairLongNoteCells(longNoteRows, state, totalColumns, measureStarts, decodeValues: true, (start, end) =>
+            output.Add(createHitObject(start, end.Tick, true, timingMap, state.SampleDefinitions, state.WavVolume, end.Value)));
 
         collectVisibleObjects(notes, state, timingMap, output);
 
@@ -977,16 +975,17 @@ internal static partial class BmsChartParser
         }
     }
 
-    private static (List<RawCell> Notes, List<RawCell> LnCells, List<RawCell> Mines) collectPlayableCells(
+    private static (List<RawCell> Notes, List<LongNoteRow> LongNoteRows, List<RawCell> Mines) collectPlayableCells(
         ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts, bool importOnly = false)
     {
         var notes = new List<RawCell>();
-        var lnCells = new List<RawCell>();
+        var longNoteRows = new List<LongNoteRow>();
         var mines = new List<RawCell>();
 
-        foreach (var line in state.ChannelLines)
+        for (var lineIndex = 0; lineIndex < state.ChannelLines.Count; lineIndex++)
         {
             state.CancellationToken.ThrowIfCancellationRequested();
+            var line = state.ChannelLines[lineIndex];
 
             if (BmsLayout.TryMapVisibleChannel(line.Channel, totalColumns, out var column))
             {
@@ -997,8 +996,7 @@ internal static partial class BmsChartParser
 
             if (tryMapLongNoteChannel(line.Channel, totalColumns, out column))
             {
-                foreach (var cell in expandCells(line, measureStarts, state.LnType == 2, state.UseBase62, decodeValues: !importOnly, cancellationToken: state.CancellationToken))
-                    lnCells.Add(cell with { Column = column });
+                longNoteRows.Add(new LongNoteRow(lineIndex, column, measureStarts[line.Measure]));
                 continue;
             }
 
@@ -1010,7 +1008,7 @@ internal static partial class BmsChartParser
             }
         }
 
-        return (notes, lnCells, mines);
+        return (notes, longNoteRows, mines);
     }
 
     private static void collectVisibleObjects(
@@ -1047,18 +1045,45 @@ internal static partial class BmsChartParser
             output.Add(createHitObject(pending, pending.Tick, false, timingMap, state.SampleDefinitions, state.WavVolume));
     }
 
-    private static void collectLnType1Objects(
-        List<RawCell> lnCells, BmsTimingMap timingMap, IReadOnlyDictionary<int, BmsSampleDefinition> sampleDefinitions, int wavVolume,
-        List<BmsParsedHitObject> output)
+    private static void pairLongNoteCells(
+        List<LongNoteRow> rows, ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts,
+        bool decodeValues, Action<RawCell, RawCell> add)
     {
-        var openByColumn = new Dictionary<int, RawCell>();
+        if (rows.Count == 0)
+            return;
 
-        foreach (var cell in sortCells(lnCells))
+        if (state.LnType == 2)
         {
-            if (openByColumn.Remove(cell.Column, out var start))
+            foreach (var channelRows in rows.GroupBy(row => state.ChannelLines[row.SourceIndex].Channel))
             {
+                RawCell? openRun = null;
+                foreach (var cell in mergeLongNoteRows(channelRows, state, measureStarts, decodeValues))
+                {
+                    if (cell.Value != 0)
+                    {
+                        openRun ??= cell;
+                        continue;
+                    }
+
+                    if (openRun is { } start && cell.Tick > start.Tick)
+                    {
+                        add(start, cell);
+                        openRun = null;
+                    }
+                }
+            }
+
+            return;
+        }
+
+        var openByColumn = new RawCell?[totalColumns];
+        foreach (var cell in mergeLongNoteRows(rows, state, measureStarts, decodeValues))
+        {
+            if (openByColumn[cell.Column] is { } start)
+            {
+                openByColumn[cell.Column] = null;
                 if (cell.Tick > start.Tick)
-                    output.Add(createHitObject(start, cell.Tick, true, timingMap, sampleDefinitions, wavVolume, cell.Value));
+                    add(start, cell);
             }
             else
             {
@@ -1067,29 +1092,54 @@ internal static partial class BmsChartParser
         }
     }
 
-    private static void collectLnType2Objects(
-        IEnumerable<RawCell> lnCells, BmsTimingMap timingMap, IReadOnlyDictionary<int, BmsSampleDefinition> sampleDefinitions, int wavVolume,
-        List<BmsParsedHitObject> output)
+    private static IEnumerable<RawCell> mergeLongNoteRows(
+        IEnumerable<LongNoteRow> rows, ParseState state, IReadOnlyDictionary<int, long> measureStarts, bool decodeValues)
     {
-        foreach (var channelGroup in lnCells.GroupBy(c => c.Channel))
-        {
-            RawCell? openRun = null;
+        var orderedRows = rows.OrderBy(row => row.StartTick).ToArray();
+        var activeRows = new PriorityQueue<(LongNoteRow Row, IEnumerator<RawCell> Cells), (long Tick, int Sequence, int SourceIndex)>();
+        var rowIndex = 0;
+        var mergedCount = 0;
 
-            foreach (var cell in channelGroup.OrderBy(c => c.Tick).ThenBy(c => c.Sequence))
+        try
+        {
+            while (rowIndex < orderedRows.Length || activeRows.Count > 0)
             {
-                if (cell.Value != 0) // 0 = "00"
+                var hasActiveRow = activeRows.TryPeek(out var active, out var priority);
+
+                // A row starting on the next tick can still win on source order.
+                if (rowIndex < orderedRows.Length && (!hasActiveRow || orderedRows[rowIndex].StartTick <= priority.Tick))
                 {
-                    openRun ??= cell;
+                    var row = orderedRows[rowIndex++];
+                    var cells = expandCells(state.ChannelLines[row.SourceIndex], measureStarts, state.LnType == 2, state.UseBase62,
+                        decodeValues, state.CancellationToken).GetEnumerator();
+
+                    if (cells.MoveNext())
+                        activeRows.Enqueue((row, cells), (cells.Current.Tick, cells.Current.Sequence, row.SourceIndex));
+                    else
+                        cells.Dispose();
                     continue;
                 }
 
-                if (openRun is { } start && cell.Tick > start.Tick)
-                {
-                    output.Add(createHitObject(start, cell.Tick, true, timingMap, sampleDefinitions, wavVolume, cell.Value));
+                if ((mergedCount++ & 255) == 0)
+                    state.CancellationToken.ThrowIfCancellationRequested();
 
-                    openRun = null;
+                yield return active.Cells.Current with { Column = active.Row.Column };
+
+                if (active.Cells.MoveNext())
+                {
+                    var next = active.Cells.Current;
+                    activeRows.DequeueEnqueue(active, (next.Tick, next.Sequence, active.Row.SourceIndex));
+                }
+                else
+                {
+                    activeRows.Dequeue().Cells.Dispose();
                 }
             }
+        }
+        finally
+        {
+            foreach (var (cursor, _) in activeRows.UnorderedItems)
+                cursor.Cells.Dispose();
         }
     }
 

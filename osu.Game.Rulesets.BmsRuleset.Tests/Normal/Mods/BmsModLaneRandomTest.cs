@@ -12,15 +12,6 @@ public class BmsModLaneRandomTest
 {
     private const int total_columns = 8;
 
-    /// <summary>
-    /// Applies the mod's beatmap conversion and returns the result.
-    /// </summary>
-    private BmsBeatmap applyMod(BmsModLaneRandom mod, BmsBeatmap beatmap)
-    {
-        mod.ApplyToBeatmap(beatmap);
-        return beatmap;
-    }
-
     private BmsBeatmap createBeatmap(params int[] columns)
     {
         var beatmap = new BmsBeatmap
@@ -31,7 +22,7 @@ public class BmsModLaneRandomTest
 
         for (var i = 0; i < columns.Length; i++)
         {
-            beatmap.HitObjects.Add(new BmsHitObject
+            beatmap.HitObjects.Add(new BmsNote
             {
                 StartTime = 1000 + i * 125,
                 Column = columns[i],
@@ -45,11 +36,11 @@ public class BmsModLaneRandomTest
     public void TestCustomLaneOrder()
     {
         var beatmap = createBeatmap(0, 1, 2, 3, 4, 5, 6, 7);
-        var mod = new BmsModLaneRandom { IncludeScratch = { Value = true }, LaneOrder = { Value = "0,2,4,6,1,3,5,7" } };
+        var mod = new BmsModLaneRandom { LaneOrder = { Value = "3,2,4,6,1,0,5,7" } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
-        Assert.That(beatmap.HitObjects.Select(h => h.Column), Is.EqualTo([0, 2, 4, 6, 1, 3, 5, 7]));
+        Assert.That(beatmap.HitObjects.Select(h => h.Column), Is.EqualTo([3, 2, 4, 6, 1, 0, 5, 7]));
     }
 
     [Test]
@@ -58,7 +49,7 @@ public class BmsModLaneRandomTest
         var beatmap = createBeatmap(0, 2, 4, 6, 1, 3, 5, 7);
         var mod = new BmsModLaneRandom { IncludeScratch = { Value = true }, LaneOrder = { Value = "0,1,2,3,4,5,6,7" } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         Assert.That(beatmap.HitObjects.Select(h => h.Column), Is.EqualTo([0, 2, 4, 6, 1, 3, 5, 7]));
     }
@@ -70,7 +61,7 @@ public class BmsModLaneRandomTest
         var beatmap = createBeatmap(0, 1, 3, 5);
         var mod = new BmsModLaneRandom { LaneOrder = { Value = "99,0,1,2,3,4,5,6" } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         // "99" maps column 0 → Math.Clamp(99, 0, 7) → 7.
         Assert.That(beatmap.HitObjects[0].Column, Is.EqualTo(7));
@@ -85,8 +76,8 @@ public class BmsModLaneRandomTest
         var mod1 = new BmsModLaneRandom { IncludeScratch = { Value = true }, Seed = { Value = 42 } };
         var mod2 = new BmsModLaneRandom { IncludeScratch = { Value = true }, Seed = { Value = 42 } };
 
-        applyMod(mod1, beatmap1);
-        applyMod(mod2, beatmap2);
+        mod1.ApplyToBeatmap(beatmap1);
+        mod2.ApplyToBeatmap(beatmap2);
 
         Assert.That(beatmap1.HitObjects.Select(h => h.Column),
             Is.EqualTo(beatmap2.HitObjects.Select(h => h.Column)));
@@ -101,38 +92,11 @@ public class BmsModLaneRandomTest
         var mod1 = new BmsModLaneRandom { IncludeScratch = { Value = true }, Seed = { Value = 42 } };
         var mod2 = new BmsModLaneRandom { IncludeScratch = { Value = true }, Seed = { Value = 99 } };
 
-        applyMod(mod1, beatmap1);
-        applyMod(mod2, beatmap2);
+        mod1.ApplyToBeatmap(beatmap1);
+        mod2.ApplyToBeatmap(beatmap2);
 
         Assert.That(beatmap1.HitObjects.Select(h => h.Column),
             Is.Not.EqualTo(beatmap2.HitObjects.Select(h => h.Column)));
-    }
-
-    [Test]
-    public void TestAllColumnsPreserved()
-    {
-        var inputColumns = new[] { 0, 1, 2, 3, 4, 5, 6, 7 };
-        var beatmap = createBeatmap(inputColumns);
-        var mod = new BmsModLaneRandom { IncludeScratch = { Value = true }, LaneOrder = { Value = "0,3,1,4,2,5,7,6" } };
-
-        applyMod(mod, beatmap);
-
-        var outputColumns = beatmap.HitObjects.Select(h => h.Column).OrderBy(c => c).ToArray();
-        Assert.That(outputColumns, Is.EqualTo(inputColumns));
-    }
-
-    [Test]
-    public void TestScratchColumnsStayPutWhenIncludeScratchFalse()
-    {
-        // Column 0 is scratch for Bme7K.
-        // Place notes on all columns so we can verify scratch wasn't moved.
-        var beatmap = createBeatmap(0, 1, 2, 3, 4, 5, 6, 7);
-        var mod = new BmsModLaneRandom { IncludeScratch = { Value = false }, Seed = { Value = 42 } };
-
-        applyMod(mod, beatmap);
-
-        // Scratch note (column 0) must still be at column 0.
-        Assert.That(beatmap.HitObjects[0].Column, Is.EqualTo(0));
     }
 
     [Test]
@@ -141,7 +105,7 @@ public class BmsModLaneRandomTest
         var beatmap = createBeatmap(0);
         var mod = new BmsModLaneRandom { IncludeScratch = { Value = true }, Seed = { Value = 42 } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         // With only 1 note at column 0 and scratch included, it should be shuffled somewhere.
         // Exact result depends on seed 42; just verify it's not stuck at 0.
@@ -163,23 +127,10 @@ public class BmsModLaneRandomTest
         var beatmap = createBeatmap(0, 1, 2, 3, 4, 5, 6, 7);
         var mod = new BmsModLaneRandom { Seed = { Value = 42 } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         var output = beatmap.HitObjects.Select(h => h.Column).ToArray();
         Assert.That(output, Is.Not.EqualTo(Enumerable.Range(0, 8).ToArray()));
-    }
-
-    [Test]
-    public void TestEveryColumnAppearsOnceWithLaneOrder()
-    {
-        // LaneOrder bypasses IncludeScratch and maps all columns directly.
-        var beatmap = createBeatmap(0, 1, 2, 3, 4, 5, 6, 7);
-        var mod = new BmsModLaneRandom { LaneOrder = { Value = "3,7,0,2,5,1,6,4" } };
-
-        applyMod(mod, beatmap);
-
-        var outputColumns = beatmap.HitObjects.Select(h => h.Column).OrderBy(c => c).ToArray();
-        Assert.That(outputColumns, Is.EqualTo(Enumerable.Range(0, 8).ToArray()));
     }
 
     [Test]
@@ -188,7 +139,7 @@ public class BmsModLaneRandomTest
         var beatmap = createBeatmap(0, 1, 2, 3, 4, 5, 6, 7);
         var mod = new BmsModLaneRandom { IncludeScratch = { Value = true }, Seed = { Value = seed } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         var outputColumns = beatmap.HitObjects.Select(h => h.Column).OrderBy(c => c).ToArray();
         Assert.That(outputColumns, Is.EqualTo(Enumerable.Range(0, 8).ToArray()));
@@ -202,7 +153,7 @@ public class BmsModLaneRandomTest
         var beatmap = createBeatmap(0, 1, 2, 3, 4, 5, 6, 7);
         var mod = new BmsModLaneRandom { Seed = { Value = seed } };
 
-        applyMod(mod, beatmap);
+        mod.ApplyToBeatmap(beatmap);
 
         // Scratch note stays at 0.
         Assert.That(beatmap.HitObjects[0].Column, Is.EqualTo(0));

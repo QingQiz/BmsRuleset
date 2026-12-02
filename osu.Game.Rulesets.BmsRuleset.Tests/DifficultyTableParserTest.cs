@@ -4,10 +4,8 @@ using System.IO;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Filter;
 using osu.Game.Screens.Select;
-using osuTK.Graphics;
 using DifficultyTableModel = osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable.DifficultyTable;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests;
@@ -36,7 +34,9 @@ public class DifficultyTableParserTest
     [TestCase("https://example.test/pack", "https://example.test/diff", "https://example.test/pack")]
     [TestCase(null, "https://example.test/diff", "https://example.test/diff")]
     [TestCase(null, null, null)]
-    public void SelectsPackUrlBeforeDiffUrl(string? url, string? urlDiff, string? expected)
+    [TestCase("not a url", "https://example.test/diff", "https://example.test/diff")]
+    [TestCase("not a url", "ftp://example.test/chart", null)]
+    public void SelectsFirstValidDownloadUrl(string? url, string? urlDiff, string? expected)
     {
         var entry = new TableEntry { Url = url, UrlDiff = urlDiff };
 
@@ -108,13 +108,5 @@ public class DifficultyTableParserTest
         var beatmap = UnavailableTableBeatmapFactory.Create(store, ruleset.RulesetInfo, []).Single().Beatmaps.Single();
 
         Assert.That(new BmsFilterCriteria(config).Matches(beatmap, new FilterCriteria()), Is.True);
-    }
-
-    [Test]
-    public void UnavailableEntryWarningColourReflectsDownloadAvailability()
-    {
-        Assert.That(BmsUnavailableBeatmapPanel.GetWarningColour(new TableEntry { Md5Hash = "a", Url = "https://example.com/chart" }), Is.EqualTo(Color4.Orange));
-        Assert.That(BmsUnavailableBeatmapPanel.GetWarningColour(new TableEntry { Md5Hash = "b" }), Is.EqualTo(Color4.Red));
-        Assert.That(BmsUnavailableBeatmapPanel.GetWarningColour(new TableEntry { Md5Hash = "c", Url = "not a url", UrlDiff = "ftp://example.com/chart" }), Is.EqualTo(Color4.Red));
     }
 }

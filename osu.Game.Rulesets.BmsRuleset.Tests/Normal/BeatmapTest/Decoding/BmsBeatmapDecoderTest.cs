@@ -16,8 +16,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
-using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
 
@@ -87,10 +85,11 @@ public class BmsBeatmapDecoderTest
     public void TestImportSummaryMatchesFullParserForRealSamples(string directoryName, string fileName)
     {
         var path = Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, directoryName, fileName);
-        var lines = BmsChartParser.ReadAllLines(File.ReadAllBytes(path));
+        var bytes = File.ReadAllBytes(path);
+        var lines = BmsChartParser.ReadAllLines(bytes);
 
         var parsed = BmsChartParser.Parse(lines, path, _ => 1);
-        var summary = BmsChartParser.ParseImportSummary(lines, path, _ => 1);
+        var summary = BmsChartParser.ParseImportSummary(bytes, path, _ => 1);
         var expectedMetadata = extractImportMetadata(parsed, path);
 
         Assert.Multiple(() =>
@@ -253,48 +252,6 @@ public class BmsBeatmapDecoderTest
             $"=== LNs around combo ~190 ===\n  {around190}");
 
         Assert.Pass($"Diagnostic written to {outputPath}");
-    }
-
-    [Test]
-    public void TestAutoplayExtensionStoresBranchDecisionsInScore()
-    {
-        var beatmap = new BmsBeatmap
-        {
-            BranchDecisions = [new BmsBranchDecision(3, 1)],
-            HitObjects =
-            {
-                new BmsHitObject { StartTime = 1000, Column = 1 },
-            },
-        };
-        beatmap.HitObjects[0].Beatmap = beatmap;
-        ICreateReplayData autoplay = new BmsModAutoplay();
-
-        var score = autoplay.CreateScoreFromReplayData(beatmap, [(Mod)autoplay]);
-        BmsBranchReplayState.EnsureBranchReplayMod(score, beatmap.BranchDecisions);
-
-        Assert.That(score.ScoreInfo.Mods.OfType<BmsModBranchReplay>().Single().Decisions.Value, Is.EqualTo("3:1"));
-        Assert.That(score.Replay.Frames.First().Time, Is.EqualTo(1000));
-    }
-
-    [Test]
-    public void TestAutoplayReplayCarriesBranchDecisions()
-    {
-        var beatmap = new BmsBeatmap
-        {
-            BranchDecisions = [new BmsBranchDecision(2, 2)],
-            HitObjects =
-            {
-                new BmsHitObject { StartTime = 1000, Column = 1 },
-            },
-        };
-        beatmap.HitObjects[0].Beatmap = beatmap;
-        var autoplay = new BmsModAutoplay();
-
-        var replayData = autoplay.CreateReplayData(beatmap, [autoplay]);
-        var score = BmsModAutoplay.CreateScoreWithBranchDecisions(beatmap, replayData);
-
-        Assert.That(score.ScoreInfo.Mods.OfType<BmsModBranchReplay>().Single().Decisions.Value, Is.EqualTo("2:2"));
-        Assert.That(replayData.Replay.Frames.First().Time, Is.EqualTo(1000));
     }
 
     [Test]
@@ -1317,7 +1274,7 @@ public class BmsBeatmapDecoderTest
                     """.Split('\n');
 
         var parsed = BmsChartParser.Parse(lines, path, _ => 1);
-        var summary = BmsChartParser.ParseImportSummary(lines, path, _ => 1);
+        var summary = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', lines)), path, _ => 1);
 
         Assert.Multiple(() =>
         {

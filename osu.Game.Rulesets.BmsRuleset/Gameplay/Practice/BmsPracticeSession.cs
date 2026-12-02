@@ -7,11 +7,11 @@ using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Conversion;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
-using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice.Audio;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.Mods;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
@@ -50,15 +50,7 @@ public sealed class BmsPracticeSession
 
     public void BeginAttempt() => Attempts++;
 
-    internal void AddAttemptResult(BmsPracticeAttemptResult result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-
-        if (attemptResults.Any(existing => existing.Attempt == result.Attempt))
-            return;
-
-        attemptResults.Add(result);
-    }
+    internal void AddAttemptResult(BmsPracticeAttemptResult result) => attemptResults.Add(result);
 
     public WorkingBeatmap CreateWorkingBeatmap(AudioManager audio) => new BmsPracticeWorkingBeatmap(this, audio);
 
@@ -67,16 +59,10 @@ public sealed class BmsPracticeSession
         lock (conversionLock)
         {
             var beatmap = GetFullBeatmap(Source, branchReplay == null ? Mods : [.. Mods, branchReplay], cancellationToken);
-            branchReplay ??= CreateBranchReplay(beatmap);
+            branchReplay ??= BmsBranchReplayState.CreateMod(beatmap.BranchDecisions);
             return beatmap;
         }
     }
-
-    internal static BmsModBranchReplay? CreateBranchReplay(BmsBeatmap beatmap)
-        => beatmap.BranchDecisions.Count == 0 ? null : new BmsModBranchReplay
-        {
-            Decisions = { Value = BmsChartParser.SerialiseBranchDecisions(beatmap.BranchDecisions) },
-        };
 
     internal static bool SupportsBeatmap(IBeatmapInfo source) => source.Ruleset.ShortName == Constant.SHORT_NAME
         || Mania7KBeatmapConverter.CanConvert(source);

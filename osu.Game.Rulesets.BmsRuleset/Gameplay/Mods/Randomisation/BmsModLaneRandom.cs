@@ -45,32 +45,31 @@ public class BmsModLaneRandom : Mod, IApplicableAfterBeatmapConversion, IHasSeed
             return;
 
         var totalColumns = bmsBeatmap.TotalColumns;
-        var variant = bmsBeatmap.LayoutVariant;
 
         // Lane Order bypasses IncludeScratch — it's a direct explicit mapping for all columns.
-        if (!string.IsNullOrWhiteSpace(LaneOrder.Value))
-        {
-            var mapping = parseLaneOrder(LaneOrder.Value, totalColumns);
-            foreach (var hitObject in bmsBeatmap.HitObjects.Concat(bmsBeatmap.InvisibleNotes))
-                hitObject.Column = mapping[hitObject.Column];
-            return;
-        }
+        var mapping = string.IsNullOrWhiteSpace(LaneOrder.Value)
+            ? createRandomMapping(totalColumns, bmsBeatmap.LayoutVariant)
+            : parseLaneOrder(LaneOrder.Value, totalColumns);
 
-        // Columns that participate in the random shuffle (all or non-scratch).
-        var shuffleCols = Enumerable.Range(0, totalColumns)
+        foreach (var hitObject in bmsBeatmap.HitObjects.Concat(bmsBeatmap.InvisibleNotes))
+            hitObject.Column = mapping[hitObject.Column];
+    }
+
+    private int[] createRandomMapping(int totalColumns, BmsLayoutVariant variant)
+    {
+        var mapping = Enumerable.Range(0, totalColumns).ToArray();
+        var shuffleColumns = mapping
             .Where(c => IncludeScratch.Value || !BmsLayout.IsScratchColumn(c, variant))
             .ToArray();
 
         Seed.Value ??= RNG.Next();
-        var subMapping = Enumerable.Range(0, shuffleCols.Length).ToArray();
-        shuffle(new Random((int)Seed.Value), subMapping);
+        var shuffledColumns = shuffleColumns.ToArray();
+        shuffle(new Random((int)Seed.Value), shuffledColumns);
 
-        foreach (var hitObject in bmsBeatmap.HitObjects.Concat(bmsBeatmap.InvisibleNotes))
-        {
-            var srcIdx = Array.IndexOf(shuffleCols, hitObject.Column);
-            if (srcIdx >= 0)
-                hitObject.Column = shuffleCols[subMapping[srcIdx]];
-        }
+        for (var i = 0; i < shuffleColumns.Length; i++)
+            mapping[shuffleColumns[i]] = shuffledColumns[i];
+
+        return mapping;
     }
 
     /// <summary>

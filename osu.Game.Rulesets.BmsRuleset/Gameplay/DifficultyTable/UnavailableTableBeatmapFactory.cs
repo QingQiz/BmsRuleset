@@ -45,17 +45,12 @@ internal static class UnavailableTableBeatmapFactory
     internal static bool IsUnavailable(BeatmapInfo beatmap) =>
         beatmap.Metadata.Source.StartsWith(source_prefix, StringComparison.Ordinal);
 
-    internal static UnavailableTableEntry? Resolve(BeatmapInfo beatmap, DifficultyTableStore? store)
-    {
-        if (!IsUnavailable(beatmap) || store == null)
-            return null;
+    internal static TableEntry? Resolve(BeatmapInfo beatmap, DifficultyTableStore? store) =>
+        IsUnavailable(beatmap) ? Resolve(beatmap.MD5Hash, store) : null;
 
-        return Resolve(beatmap.MD5Hash, store);
-    }
-
-    internal static UnavailableTableEntry? Resolve(string hash, DifficultyTableStore? store)
+    internal static TableEntry? Resolve(string? hash, DifficultyTableStore? store)
     {
-        if (store == null)
+        if (string.IsNullOrEmpty(hash) || store == null)
             return null;
 
         foreach (var table in store.Tables)
@@ -65,14 +60,14 @@ internal static class UnavailableTableBeatmapFactory
                 || string.Equals(entry.Sha256Hash, hash, StringComparison.OrdinalIgnoreCase));
 
             if (entry != null)
-                return new UnavailableTableEntry(entry, table);
+                return entry;
         }
 
         return null;
     }
 
-    internal static string? GetDownloadUrl(TableEntry entry) =>
-        validWebUrl(entry.Url) ?? validWebUrl(entry.UrlDiff);
+    internal static string? GetDownloadUrl(TableEntry? entry) =>
+        entry == null ? null : validWebUrl(entry.Url) ?? validWebUrl(entry.UrlDiff);
 
     private static string? validWebUrl(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri)

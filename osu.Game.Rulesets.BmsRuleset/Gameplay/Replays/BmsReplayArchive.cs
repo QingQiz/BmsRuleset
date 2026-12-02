@@ -46,7 +46,7 @@ public static class BmsReplayArchive
 
     private static byte[] createReplayData(Score score)
     {
-        var frames = operationFrames(score.Replay.Frames.OfType<BmsReplayFrame>()).ToArray();
+        var frames = operationFrames(score.Replay.Frames.OfType<BmsReplayFrame>());
         using var stream = new MemoryStream();
         using (var gzip = new GZipStream(stream, CompressionLevel.Optimal, leaveOpen: true))
             gzip.Write(Encoding.UTF8.GetBytes(new Payload
@@ -85,9 +85,9 @@ public static class BmsReplayArchive
         var algorithm = payload.Algorithm;
         // Old archives contribute input only; their result ledgers are never restored.
         var frames = (payload.Frames ?? []).OfType<InputFrame>().Where(frame => frame.Time != -1000000000)
-            .Select(frame => new BmsReplayFrame(frame.Time, frame.Actions ?? [])).ToArray();
+            .Select(frame => new BmsReplayFrame(frame.Time, frame.Actions ?? []));
 
-        frames = operationFrames(frames).ToArray();
+        var operations = operationFrames(frames).ToList<ReplayFrame>();
         if (version < 5 && scoreInfo.BeatmapInfo is { Ruleset.ShortName: Constant.SHORT_NAME, Hash.Length: >= 2 } beatmapInfo
                         && store.Get(new RealmFile { Hash = beatmapInfo.Hash }.GetStoragePath()) is { } chart)
         {
@@ -99,17 +99,20 @@ public static class BmsReplayArchive
                 : BmsChartParser.CreateReplayDecisionSelector(BmsChartParser.DeserialiseBranchDecisions(decisions));
             var objects = BmsChartParser.Parse(BmsChartParser.ReadAllLines(chart), beatmapInfo.Path, selector).HitObjects;
             var offset = objects.Count > 0 ? Math.Max(0, 2000 - objects[0].StartTime) : 0;
-            foreach (var frame in frames)
+            foreach (var frame in operations)
                 frame.Time -= offset;
             version = 5;
         }
 
-        if (frames.Length > 0)
-            frames[0] = new BmsReplayFrame(frames[0].Time, frames[0].Actions.ToArray()) { Version = version, Algorithm = algorithm };
+        if (operations.Count > 0)
+        {
+            var first = (BmsReplayFrame)operations[0];
+            operations[0] = new BmsReplayFrame(first.Time, first.Actions.ToArray()) { Version = version, Algorithm = algorithm };
+        }
 
         score.Replay = new Replay
         {
-            Frames = frames.Cast<ReplayFrame>().ToList(),
+            Frames = operations,
         };
         scoreInfo.HitEvents = [];
         return score;

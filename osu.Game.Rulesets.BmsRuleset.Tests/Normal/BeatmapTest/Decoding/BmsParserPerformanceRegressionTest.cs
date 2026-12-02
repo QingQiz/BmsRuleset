@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using NUnit.Framework;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
@@ -20,7 +21,7 @@ public class BmsParserPerformanceRegressionTest
     {
         var lines = CreateChart(scenario);
         var parsed = BmsChartParser.Parse(lines, "fixture.bme", _ => 1);
-        var summary = BmsChartParser.ParseImportSummary(lines, "fixture.bme", _ => 1);
+        var summary = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', lines)), "fixture.bme", _ => 1);
         Assert.That(summary.TotalObjectCount, Is.EqualTo(parsed.HitObjects.Count));
         Assert.That(summary.StarRatingNoteTimings.Select(n => (n.Column, n.StartTime, n.EndTime)),
             Is.EquivalentTo(parsed.HitObjects.Where(n => !n.IsMine).Select(n => (n.Column, n.StartTime, n.StartTime + n.Duration))));

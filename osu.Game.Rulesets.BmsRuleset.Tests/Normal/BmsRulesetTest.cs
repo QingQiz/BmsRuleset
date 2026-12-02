@@ -29,7 +29,6 @@ using osu.Game.Rulesets.BmsRuleset.UI.Settings;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
-using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Select;
 using osu.Game.Tests.Beatmaps;
@@ -521,15 +520,6 @@ public partial class BmsRulesetTest
         var indicator = new ReplayFailIndicator(new GameplayClockContainer(new TrackVirtual(60000), false, false));
 
         Assert.DoesNotThrow(indicator.Dispose);
-    }
-
-    [Test]
-    public void TestScoreResultColoursUseBmsSemanticsOnlyForBmsScores()
-    {
-        var colours = new OsuColour();
-
-        Assert.That(BmsHitResultColours.ForScore(new ScoreInfo { Ruleset = new RulesetInfo { ShortName = Constant.SHORT_NAME } }, HitResult.Meh), Is.EqualTo(colours.Red));
-        Assert.That(BmsHitResultColours.ForScore(new ScoreInfo { Ruleset = new RulesetInfo { ShortName = "mania" } }, HitResult.Meh), Is.EqualTo(colours.Yellow));
     }
 
     [Test]

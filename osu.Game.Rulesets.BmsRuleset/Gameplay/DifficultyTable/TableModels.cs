@@ -103,5 +103,3 @@ public class RawChartItem
 
     public string? UrlDiff { get; init; }
 }
-
-public readonly record struct UnavailableTableEntry(TableEntry Entry, DifficultyTable Table);

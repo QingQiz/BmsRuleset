@@ -55,8 +55,6 @@ internal sealed class BmsJudgementEngine
 
     internal double EarliestInputTime => compiled.Objects.Select(note => note.StartTime + GetTiming(note).EarliestInputOffset / 1000.0).DefaultIfEmpty(0).Min();
 
-    internal bool ScoresHead(BmsHitObject note) => compiled.Chart.ScorePlan.OpportunitiesByPart.ContainsKey((compiled.Ids[note], NoteParts.HEAD));
-
     internal bool HasPendingInputs => pendingInputs.Count > 0;
 
     internal double CurrentTime => session?.CurrentTime / 1000.0 ?? double.NaN;

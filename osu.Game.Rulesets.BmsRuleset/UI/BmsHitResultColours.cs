@@ -1,6 +1,5 @@
 using osu.Game.Graphics;
 using osu.Game.Rulesets.Scoring;
-using osu.Game.Scoring;
 using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI;
@@ -17,7 +16,4 @@ internal static class BmsHitResultColours
         HitResult.Miss => Color4.Gray,
         _ => colours.ForHitResult(result),
     };
-
-    public static Color4 ForScore(ScoreInfo score, HitResult result) =>
-        score.Ruleset.ShortName == Constant.SHORT_NAME ? ForHitResult(result) : colours.ForHitResult(result);
 }

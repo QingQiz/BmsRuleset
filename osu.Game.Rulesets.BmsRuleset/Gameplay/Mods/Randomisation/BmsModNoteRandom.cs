@@ -104,15 +104,15 @@ public class BmsModNoteRandom : Mod, IApplicableAfterBeatmapConversion, IHasSeed
                 continue;
             }
 
-            // Available columns = shuffle columns minus those occupied by active LNs.
-            var available = shuffleColumns.Where(c => !activeLnColumns.ContainsKey(c)).ToArray();
-
             // Split available columns into safe and unsafe based on the threshold.
             var safe = new List<int>();
             var unsafeCols = new List<int>();
 
-            foreach (var col in available)
+            foreach (var col in shuffleColumns)
             {
+                if (activeLnColumns.ContainsKey(col))
+                    continue;
+
                 if (time - lastNoteTime[col] > threshold)
                     safe.Add(col);
                 else
@@ -122,19 +122,13 @@ public class BmsModNoteRandom : Mod, IApplicableAfterBeatmapConversion, IHasSeed
             // Shuffle both pools so assignment within each is random.
             shuffle(rng, safe);
             shuffle(rng, unsafeCols);
-
-            // Assign notes: safe columns first, then unsafe.
-            var assigned = new List<int>();
-            assigned.AddRange(safe);
-            assigned.AddRange(unsafeCols);
+            safe.AddRange(unsafeCols);
 
             for (var i = 0; i < notesToShuffle.Length; i++)
             {
-                var col = assigned[i];
+                var col = safe[i];
                 notesToShuffle[i].Column = col;
-
-                if (lastNoteTime.ContainsKey(col))
-                    lastNoteTime[col] = time;
+                lastNoteTime[col] = time;
 
                 // If this note is a long note head, mark its column as occupied.
                 if (notesToShuffle[i] is BmsLongNote longNote)

@@ -31,6 +31,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.Mods;
 using osuTK;
@@ -447,7 +448,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
                     return;
                 }
                 fullBeatmap = task.Result;
-                if (!localMods.OfType<BmsModBranchReplay>().Any() && BmsPracticeSession.CreateBranchReplay(fullBeatmap) is { } branchReplay)
+                if (!localMods.OfType<BmsModBranchReplay>().Any() && BmsBranchReplayState.CreateMod(fullBeatmap.BranchDecisions) is { } branchReplay)
                     localMods = [.. localMods, branchReplay];
                 if (firstConversion)
                 {

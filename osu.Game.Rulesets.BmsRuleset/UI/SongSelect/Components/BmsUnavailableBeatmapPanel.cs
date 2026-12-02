@@ -130,10 +130,10 @@ internal partial class BmsUnavailableBeatmapPanel : Panel
         difficultyText.Text = difficulty;
         statusText.Text = status;
 
-        var warningColour = unavailable is { } resolved ? GetWarningColour(resolved.Entry) : Color4.Red;
+        var hasDownload = UnavailableTableBeatmapFactory.GetDownloadUrl(unavailable) != null;
+        var warningColour = hasDownload ? Color4.Orange : Color4.Red;
         warningIcon.Colour = warningColour;
         warningIcon.Icon.Colour = warningColour;
-        var hasDownload = warningColour == Color4.Orange;
         background.Colour = hasDownload
             ? ColourInfo.GradientHorizontal(Color4.Orange.Opacity(0.25f), Color4.Transparent)
             : ColourInfo.GradientHorizontal(Color4.Red.Opacity(0.25f), Color4.Transparent);
@@ -152,9 +152,6 @@ internal partial class BmsUnavailableBeatmapPanel : Panel
 
     protected override bool OnClick(ClickEvent e) => Item?.Model is BmsGroupedCourseStage || base.OnClick(e);
 
-    internal static Color4 GetWarningColour(TableEntry entry) =>
-        UnavailableTableBeatmapFactory.GetDownloadUrl(entry) != null ? Color4.Orange : Color4.Red;
-
     private static UnavailablePanelContent createContent(BeatmapInfo beatmap)
     {
         var metadata = beatmap.Metadata;
@@ -171,25 +168,25 @@ internal partial class BmsUnavailableBeatmapPanel : Panel
         stage.Artist ?? string.Empty,
         stage.Difficulty,
         BmsStrings.CourseStageMissing,
-        UnavailableTableBeatmapFactory.Resolve(stage.BeatmapHash ?? string.Empty, BmsRulesetRuntime.DifficultyTableStore));
+        UnavailableTableBeatmapFactory.Resolve(stage.BeatmapHash, BmsRulesetRuntime.DifficultyTableStore));
 
     private sealed record UnavailablePanelContent(
         string Title,
         string Artist,
         string Difficulty,
         LocalisableString Status,
-        UnavailableTableEntry? Unavailable);
+        TableEntry? Unavailable);
 }
 
 internal static class BmsUnavailableTableBeatmapPlayHandler
 {
     internal static bool TryHandle(BmsSoloSongSelect songSelect, BeatmapInfo beatmap)
     {
-        var resolved = UnavailableTableBeatmapFactory.Resolve(beatmap, BmsRulesetRuntime.DifficultyTableStore);
-        if (resolved is not { } unavailable)
+        var entry = UnavailableTableBeatmapFactory.Resolve(beatmap, BmsRulesetRuntime.DifficultyTableStore);
+        if (entry == null)
             return false;
 
-        var url = UnavailableTableBeatmapFactory.GetDownloadUrl(unavailable.Entry);
+        var url = UnavailableTableBeatmapFactory.GetDownloadUrl(entry);
         if (url != null)
             songSelect.Dependencies.Get<GameHost>().OpenUrlExternally(url);
 
@@ -198,7 +195,7 @@ internal static class BmsUnavailableTableBeatmapPlayHandler
             {
                 Text = url == null
                     ? BmsStrings.DifficultyTableBeatmapNotImported
-                    : BmsStrings.DifficultyTableBeatmapDownloadPrompt(unavailable.Entry.Title ?? unavailable.Entry.Md5Hash),
+                    : BmsStrings.DifficultyTableBeatmapDownloadPrompt(entry.Title ?? entry.Md5Hash),
             });
 
         return true;

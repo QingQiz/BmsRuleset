@@ -66,16 +66,6 @@ public partial class TestSceneBmsJudgementIndexes : BmsPlayerTestScene
         };
         if (includeMine)
             beatmap.HitObjects.Add(new BmsLandmine { StartTime = 3201, Column = 1, LandmineDamagePercent = 10 });
-        if (orderingFixture)
-        {
-            for (var i = 0; i < 4; i++)
-            {
-                beatmap.HitObjects.Add(new BmsLandmine { StartTime = 5100, Column = 1 });
-            }
-
-            beatmap.InvisibleNotes = Enumerable.Range(0, 4).Select(_ => new BmsInvisibleNote { StartTime = 5100, Column = 1 }).ToArray();
-        }
-
         for (var i = 0; i < future_note_count; i++)
         {
             if (includeLongNotes)
@@ -89,13 +79,12 @@ public partial class TestSceneBmsJudgementIndexes : BmsPlayerTestScene
         return beatmap;
     }
 
-    private void load(bool mine, bool ordering = false, bool longNotes = true)
+    private void load(bool mine, bool longNotes = true)
     {
         AddStep("load dense column", () =>
         {
             includeMine = mine;
             includeLongNotes = longNotes;
-            orderingFixture = ordering;
             LoadPlayer();
         });
         AddUntilStep("player loaded", () => Player.IsLoaded && Player.LoadedBeatmapSuccessfully);

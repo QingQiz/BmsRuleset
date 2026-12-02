@@ -8,16 +8,18 @@ namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 
 internal static class BmsBranchReplayState
 {
-    public static void EnsureBranchReplayMod(Score score, IReadOnlyList<BmsBranchDecision> branchDecisions)
-    {
-        if (branchDecisions.Count == 0 || score.ScoreInfo.Mods.OfType<BmsModBranchReplay>().Any())
-            return;
-
-        var branchReplayMod = new BmsModBranchReplay
+    internal static BmsModBranchReplay? CreateMod(IReadOnlyList<BmsBranchDecision> branchDecisions)
+        => branchDecisions.Count == 0 ? null : new BmsModBranchReplay
         {
             Decisions = { Value = BmsChartParser.SerialiseBranchDecisions(branchDecisions) },
         };
 
-        score.ScoreInfo.Mods = [.. score.ScoreInfo.Mods, branchReplayMod];
+    internal static void EnsureBranchReplayMod(Score score, IReadOnlyList<BmsBranchDecision> branchDecisions)
+    {
+        if (score.ScoreInfo.Mods.OfType<BmsModBranchReplay>().Any())
+            return;
+
+        if (CreateMod(branchDecisions) is { } branchReplayMod)
+            score.ScoreInfo.Mods = [.. score.ScoreInfo.Mods, branchReplayMod];
     }
 }

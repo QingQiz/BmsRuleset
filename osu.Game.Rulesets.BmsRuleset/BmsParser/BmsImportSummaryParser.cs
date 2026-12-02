@@ -38,23 +38,6 @@ internal static partial class BmsChartParser
         return createImportSummary(state, path);
     }
 
-    public static BmsImportSummary ParseImportSummary(
-        IEnumerable<string> lines,
-        string? path = null,
-        Func<int, int>? randomValueSelector = null,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var state = new ImportParseState(randomValueSelector ?? selectRandomValue, cancellationToken);
-        foreach (var line in lines)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            parseImportLine(line, 0, line.Length, state);
-        }
-
-        return createImportSummary(state, path);
-    }
-
     private static BmsImportSummary createImportSummary(ImportParseState import, string? path)
     {
         var state = import.Chart;
@@ -64,7 +47,7 @@ internal static partial class BmsChartParser
         var measureStarts = measures.ToDictionary(m => m.Index, m => m.StartTick);
         var timingEvents = collectTimingEvents(state, measureStarts, tickResolution);
         var stopEvents = collectStopEvents(state, measureStarts, timingEvents);
-        timingEvents = applyStopOffsetsToTimingEvents(timingEvents, stopEvents);
+        applyStopOffsetsToTimingEvents(timingEvents, stopEvents);
         state.CancellationToken.ThrowIfCancellationRequested();
 
         var layoutVariant = BmsLayout.InferVariant(state.ChannelLines.Select(l => l.Channel).Concat(import.InvisibleLayoutChannels), path);
@@ -230,14 +213,12 @@ internal static partial class BmsChartParser
     private static List<ImportHitObject> collectImportHitObjects(
         ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts, BmsTickTimeConverter timingMap)
     {
-        var (notes, lnCells, mines) = collectPlayableCells(state, totalColumns, measureStarts, importOnly: true);
+        var (notes, longNoteRows, mines) = collectPlayableCells(state, totalColumns, measureStarts, importOnly: true);
 
-        var output = new List<ImportHitObject>(notes.Count + lnCells.Count / 2 + mines.Count);
+        var output = new List<ImportHitObject>(notes.Count + mines.Count);
 
-        if (state.LnType == 2)
-            collectImportLnType2Objects(lnCells, timingMap, output, state.CancellationToken);
-        else
-            collectImportLnType1Objects(lnCells, timingMap, output, state.CancellationToken);
+        pairLongNoteCells(longNoteRows, state, totalColumns, measureStarts, decodeValues: false, (start, end) =>
+            output.Add(createImportHitObject(start, end.Tick, true, timingMap)));
 
         collectImportVisibleObjects(notes, state, timingMap, output);
 
@@ -287,53 +268,6 @@ internal static partial class BmsChartParser
 
         foreach (var pending in pendingByColumn.Values)
             output.Add(createImportHitObject(pending, pending.Tick, false, timingMap));
-    }
-
-    private static void collectImportLnType1Objects(
-        List<RawCell> lnCells, BmsTickTimeConverter timingMap,
-        List<ImportHitObject> output, CancellationToken cancellationToken)
-    {
-        var openByColumn = new Dictionary<int, RawCell>();
-
-        foreach (var cell in sortCells(lnCells))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (openByColumn.Remove(cell.Column, out var start))
-            {
-                if (cell.Tick > start.Tick)
-                    output.Add(createImportHitObject(start, cell.Tick, true, timingMap));
-            }
-            else
-            {
-                openByColumn[cell.Column] = cell;
-            }
-        }
-    }
-
-    private static void collectImportLnType2Objects(
-        IEnumerable<RawCell> lnCells, BmsTickTimeConverter timingMap,
-        List<ImportHitObject> output, CancellationToken cancellationToken)
-    {
-        foreach (var channelGroup in lnCells.GroupBy(c => c.Channel))
-        {
-            RawCell? openRun = null;
-
-            foreach (var cell in channelGroup.OrderBy(c => c.Tick).ThenBy(c => c.Sequence))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (cell.Value != 0)
-                {
-                    openRun ??= cell;
-                    continue;
-                }
-
-                if (openRun is { } start && cell.Tick > start.Tick)
-                {
-                    output.Add(createImportHitObject(start, cell.Tick, true, timingMap));
-                    openRun = null;
-                }
-            }
-        }
     }
 
     private static ImportHitObject createImportHitObject(RawCell start, long endTick, bool isLongNote, BmsTickTimeConverter timingMap)

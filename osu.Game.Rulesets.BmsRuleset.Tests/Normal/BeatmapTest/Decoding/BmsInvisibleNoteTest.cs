@@ -28,7 +28,7 @@ public class BmsInvisibleNoteTest
     {
         string[] lines = ["#BPM 120", $"#001{channel}:01"];
         var parsed = BmsChartParser.Parse(lines, extension);
-        var summary = BmsChartParser.ParseImportSummary(lines, extension);
+        var summary = BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', lines)), extension);
 
         Assert.Multiple(() =>
         {
@@ -98,8 +98,9 @@ public class BmsInvisibleNoteTest
         var parsed = BmsChartParser.Parse(lines, randomValueSelector: _ => 1);
         Assert.That(parsed.InvisibleNotes.Single().SampleKey, Is.EqualTo(BmsChartParser.Enc("01")));
         Assert.That(parsed.TotalColumns, Is.EqualTo(6));
-        Assert.That(BmsChartParser.ParseImportSummary(lines, randomValueSelector: _ => 1).Metadata.KeyCount, Is.EqualTo(6));
-        Assert.That(BmsChartParser.ParseImportSummary(lines, randomValueSelector: _ => 2).Metadata.KeyCount, Is.EqualTo(16));
+        var bytes = Encoding.UTF8.GetBytes(string.Join('\n', lines));
+        Assert.That(BmsChartParser.ParseImportSummary(bytes, randomValueSelector: _ => 1).Metadata.KeyCount, Is.EqualTo(6));
+        Assert.That(BmsChartParser.ParseImportSummary(bytes, randomValueSelector: _ => 2).Metadata.KeyCount, Is.EqualTo(16));
     }
 
     [Test]
