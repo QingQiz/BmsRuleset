@@ -52,7 +52,7 @@ internal partial class DifficultyTableSettings : FillFlowContainer
     private INotificationOverlay? notifications { get; set; }
 
     [Resolved(CanBeNull = true)]
-    private GameHost? host { get; set; }
+    private Storage? storage { get; set; }
 
     public DifficultyTableSettings(BmsRulesetConfigManager configManager)
     {
@@ -113,8 +113,8 @@ internal partial class DifficultyTableSettings : FillFlowContainer
 
     private void initialiseStore()
     {
-        if (BmsRulesetRuntime.DifficultyTableStore == null && host != null)
-            BmsRulesetRuntime.InitialiseDifficultyTableStore(host, realm, configManager);
+        if (BmsRulesetRuntime.DifficultyTableStore == null && storage != null)
+            BmsRulesetRuntime.InitialiseDifficultyTableStore(storage, realm, configManager);
 
         difficultyTableStore = BmsRulesetRuntime.DifficultyTableStore;
         collectionSyncManager = difficultyTableStore?.CollectionSyncManager;

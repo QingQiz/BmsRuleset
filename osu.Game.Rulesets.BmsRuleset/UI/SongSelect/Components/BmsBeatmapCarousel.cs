@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
@@ -15,6 +14,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
+using osu.Game.Rulesets.BmsRuleset.IO;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Filter;
 using osu.Game.Screens.Select;
@@ -49,7 +49,7 @@ internal partial class BmsBeatmapCarousel : BeatmapCarousel
     [BackgroundDependencyLoader]
     private void load(BeatmapManager beatmaps)
     {
-        difficultyCache = new BmsSongSelectDifficultyCache(Path.Combine(host.Storage.GetFullPath(string.Empty), "bms-song-select-difficulty.bin"));
+        difficultyCache = new BmsSongSelectDifficultyCache(BmsStorage.GetFullPath(storage, BmsStorage.SONG_SELECT_DIFFICULTY_FILE));
         var ruleset = new BmsRuleset().RulesetInfo;
         // The shared BeatmapDifficultyCache has one worker; background refresh needs independent
         // calculators, while its completed ratings are already persisted in our own cache.
@@ -62,7 +62,7 @@ internal partial class BmsBeatmapCarousel : BeatmapCarousel
     private INotificationOverlay? notifications { get; set; }
 
     [Resolved]
-    private GameHost host { get; set; } = null!;
+    private Storage storage { get; set; } = null!;
 
     [Resolved]
     private RealmAccess realm { get; set; } = null!;
@@ -229,7 +229,7 @@ internal partial class BmsBeatmapCarousel : BeatmapCarousel
 
     private void syncUnavailableEntries()
     {
-        BmsRulesetRuntime.EnsureDifficultyTableStore(host, realm);
+        BmsRulesetRuntime.EnsureDifficultyTableStore(storage, realm);
 
         var charts = Items.Where(chart => !UnavailableTableBeatmapFactory.IsUnavailable(chart)).ToArray();
         var updated = IncludeUnavailableEntries(charts);

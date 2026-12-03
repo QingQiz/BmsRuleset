@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using osu.Framework.Platform;
+using osu.Game.Rulesets.BmsRuleset.IO;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 
@@ -15,7 +16,7 @@ public sealed class BmsPracticeSettingsStore
 
     public BmsPracticeSettingsStore(Storage storage)
     {
-        this.storage = storage.GetStorageForDirectory("bms/practice");
+        this.storage = storage.GetStorageForDirectory(BmsStorage.ROOT_DIRECTORY + "/practice");
     }
 
     public BmsPracticeSettings? Load(string hash)

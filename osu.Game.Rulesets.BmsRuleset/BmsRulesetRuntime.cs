@@ -1,10 +1,10 @@
 using System;
-using System.IO;
 using osu.Framework.Platform;
 using osu.Game.Database;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Course;
+using osu.Game.Rulesets.BmsRuleset.IO;
 using DifficultyNameUpdater = osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable.DifficultyNameUpdater;
 
 namespace osu.Game.Rulesets.BmsRuleset;
@@ -70,11 +70,11 @@ internal static class BmsRulesetRuntime
     internal static bool UseDedicatedPreviewAudio =>
         ConfigManager?.Get<bool>(BmsRulesetSetting.UseDedicatedPreviewAudio) ?? true;
 
-    internal static void EnsureDifficultyTableStore(GameHost host, RealmAccess realm)
+    internal static void EnsureDifficultyTableStore(Storage storage, RealmAccess realm)
     {
         if (ConfigManager != null)
         {
-            var courseResultsDirectory = Path.Combine(host.Storage.GetFullPath(string.Empty), "bms-course-results");
+            var courseResultsDirectory = BmsStorage.GetFullPath(storage, BmsStorage.COURSE_RESULTS_DIRECTORY);
             if (CourseResults == null || !string.Equals(CourseResults.StorageDirectory, courseResultsDirectory, StringComparison.OrdinalIgnoreCase))
                 CourseResults = new BmsCourseResultStore(courseResultsDirectory);
         }
@@ -82,12 +82,12 @@ internal static class BmsRulesetRuntime
         if (DifficultyTableStore != null || ConfigManager == null || CourseCatalog.Courses.Count > 0)
             return;
 
-        InitialiseDifficultyTableStore(host, realm, ConfigManager);
+        InitialiseDifficultyTableStore(storage, realm, ConfigManager);
     }
 
-    internal static void InitialiseDifficultyTableStore(GameHost host, RealmAccess? realm, BmsRulesetConfigManager config)
+    internal static void InitialiseDifficultyTableStore(Storage storage, RealmAccess? realm, BmsRulesetConfigManager config)
     {
-        var cacheDirectory = Path.Combine(host.Storage.GetFullPath(string.Empty), "difficulty-tables");
+        var cacheDirectory = BmsStorage.GetFullPath(storage, BmsStorage.DIFFICULTY_TABLES_DIRECTORY);
         var collectionSyncManager = new CollectionSyncManager(config);
         var store = new DifficultyTableStore(config, cacheDirectory, collectionSyncManager, realm);
         if (realm != null)

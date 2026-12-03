@@ -96,6 +96,9 @@ internal partial class BmsCourseSongSelectController : CompositeDrawable, IKeyBi
     [Resolved]
     private GameHost host { get; set; } = null!;
 
+    [Resolved]
+    private Storage storage { get; set; } = null!;
+
     [Resolved(canBeNull: true)]
     private INotificationOverlay? notifications { get; set; }
 
@@ -182,7 +185,7 @@ internal partial class BmsCourseSongSelectController : CompositeDrawable, IKeyBi
     private void load(AudioManager audio, RealmAccess realm)
     {
         confirmSelectionSample = audio.Samples.Get(@"SongSelect/confirm-selection");
-        BmsRulesetRuntime.EnsureDifficultyTableStore(host, realm);
+        BmsRulesetRuntime.EnsureDifficultyTableStore(storage, realm);
     }
 
     internal void AttachRandomButton(FooterButtonRandom? button)

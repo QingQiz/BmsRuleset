@@ -963,6 +963,8 @@ public static class BmsStrings
 
     public static LocalisableString ImportSkippedCharts(int count, string details) => get("import_skipped_charts", count, details);
 
+    public static LocalisableString StorageMigrated => get("storage_migrated");
+
     public static LocalisableString SetAlreadyImported => get("set_already_imported");
 
     public static LocalisableString AllSetsAlreadyImported(int count) => get("all_sets_already_imported", count);

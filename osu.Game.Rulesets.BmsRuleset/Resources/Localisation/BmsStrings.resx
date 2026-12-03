@@ -574,6 +574,9 @@
   </data>
   <data name="lr2_use_original" xml:space="preserve"><value>Use original LR2 rules</value></data>
   <data name="lr2_use_original_description" xml:space="preserve"><value>Use LR2 beta3 100201 timing, long-note and gauge rules.</value></data>
+  <data name="storage_migrated" xml:space="preserve">
+    <value>BMS moved files to the bms folder.</value>
+  </data>
   <data name="import_skipped_charts" xml:space="preserve">
     <value>Skipped {0} unreadable or unsupported charts. Details for up to 5 charts:
 {1}

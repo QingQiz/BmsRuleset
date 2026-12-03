@@ -21,6 +21,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Randomisation;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
+using osu.Game.Rulesets.BmsRuleset.IO;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Icons;
@@ -65,6 +66,7 @@ public partial class BmsRuleset : Ruleset
 
     static BmsRuleset()
     {
+        BmsStorage.InstallStartupMigration();
         BmsBeatmapDecoder.Register();
         BmsEditorPatcher.InstallOnce();
         BmsReplayPatcher.InstallOnce();

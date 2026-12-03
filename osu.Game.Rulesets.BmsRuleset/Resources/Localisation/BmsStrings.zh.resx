@@ -574,6 +574,9 @@
   </data>
   <data name="lr2_use_original" xml:space="preserve"><value>使用原版 LR2 规则</value></data>
   <data name="lr2_use_original_description" xml:space="preserve"><value>使用 LR2 beta3 100201 的判定、长条和血量规则。</value></data>
+  <data name="storage_migrated" xml:space="preserve">
+    <value>BMS 已将文件迁移到 bms 文件夹。</value>
+  </data>
   <data name="import_skipped_charts" xml:space="preserve">
     <value>已跳过 {0} 张无法读取或不支持的谱面，以下列出最多 5 张的原因：
 {1}

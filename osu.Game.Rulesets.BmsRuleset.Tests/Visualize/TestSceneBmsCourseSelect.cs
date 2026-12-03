@@ -651,7 +651,7 @@ public partial class TestSceneBmsCourseSelect : ScreenTestScene
 
         AddStep("import course stage beatmap and scores", () =>
         {
-            BmsRulesetRuntime.EnsureDifficultyTableStore(Dependencies.Get<GameHost>(), Realm);
+            BmsRulesetRuntime.EnsureDifficultyTableStore(Dependencies.Get<Storage>(), Realm);
             var bmsRuleset = rulesets.AvailableRulesets.Single(ruleset => ruleset.ShortName == Constant.SHORT_NAME);
             var imported = beatmaps.Import(createBeatmapSet(bmsRuleset));
 

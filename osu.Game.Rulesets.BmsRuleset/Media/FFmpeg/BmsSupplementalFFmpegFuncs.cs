@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using FFmpeg.AutoGen;
+using osu.Game.Rulesets.BmsRuleset.IO;
 
 // ReSharper disable InconsistentNaming
 
@@ -221,8 +222,8 @@ internal sealed unsafe class BmsSupplementalFFmpegFuncs
 
         try
         {
-            var tempPath = extractToTemp(nativeBytes, current_platform.artifact);
-            var ffmpeg = NativeLibrary.Load(tempPath);
+            var path = extractBackend(nativeBytes);
+            var ffmpeg = NativeLibrary.Load(path);
             return (new BmsSupplementalFFmpegFuncs(ffmpeg), null);
         }
         catch (Exception ex)
@@ -259,36 +260,62 @@ internal sealed unsafe class BmsSupplementalFFmpegFuncs
         }
     }
 
-    // Drop the embedded DLL into a per-content-hash temp path so repeated runs reuse it without
-    // re-extracting, and a new ruleset build (different bytes) gets its own file. The atomic Move
-    // keeps concurrent processes from observing a half-written file.
-    private static string extractToTemp(byte[] nativeBytes, string artifactName)
+    private static string extractBackend(byte[] nativeBytes)
     {
-        var hash = Convert.ToHexString(SHA256.HashData(nativeBytes)).ToLowerInvariant()[..16];
-        var dir = Path.Combine(Path.GetTempPath(), "bms-ffmpeg");
+        if (BmsStorage.NativeDirectory is { } directory)
+        {
+            try
+            {
+                return ExtractBackend(nativeBytes, current_platform.artifact, directory);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                BmsLogger.Log($"Could not use the BMS FFmpeg cache at '{directory}'.", exception: exception);
+            }
+        }
+
+        return ExtractBackend(nativeBytes, current_platform.artifact, BmsStorage.TemporaryNativeDirectory);
+    }
+
+    internal static string ExtractBackend(byte[] nativeBytes, string artifactName, string directory)
+    {
+        var expectedHash = SHA256.HashData(nativeBytes);
+        var hash = Convert.ToHexString(expectedHash).ToLowerInvariant()[..16];
         // Keep the platform's native extension so the loader and OS recognise the file
         // (dlopen is liberal, but Windows LoadLibrary expects .dll).
-        var final = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(artifactName)}.{hash}{Path.GetExtension(artifactName)}");
+        var final = Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(artifactName)}.{hash}{Path.GetExtension(artifactName)}");
 
-        if (File.Exists(final))
+        // A migrated cache can come from the shared system temporary directory.
+        if (matchesEmbeddedBackend())
             return final;
 
-        Directory.CreateDirectory(dir);
+        Directory.CreateDirectory(directory);
 
         var staging = $"{final}.{Environment.ProcessId}.tmp";
-        File.WriteAllBytes(staging, nativeBytes);
-
         try
         {
+            File.WriteAllBytes(staging, nativeBytes);
             File.Move(staging, final, overwrite: true);
         }
-        catch (IOException)
+        catch (IOException) when (matchesEmbeddedBackend())
         {
-            // Another process won the race with identical bytes; reuse its file.
+            // Another process published the same backend while this one was extracting it.
+        }
+        finally
+        {
             File.Delete(staging);
         }
 
         return final;
+
+        bool matchesEmbeddedBackend()
+        {
+            if (!File.Exists(final))
+                return false;
+
+            using var stream = File.OpenRead(final);
+            return stream.Length == nativeBytes.Length && SHA256.HashData(stream).AsSpan().SequenceEqual(expectedHash);
+        }
     }
 
     private static T getExport<T>(IntPtr handle, string symbol)

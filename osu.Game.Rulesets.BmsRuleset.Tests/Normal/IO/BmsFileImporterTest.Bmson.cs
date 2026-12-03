@@ -40,12 +40,14 @@ public partial class BmsFileImporterTest
                 File.WriteAllBytes(Path.Combine(root, "valid.bmson"), BmsonParserTest.Chart());
 
             using var notifications = new ImportNotificationOverlay();
-            var logs = new ImportLogStorage(storage.GetFullPath("diagnostic-logs"));
+            var gameStorage = new ImportLogStorage(storage.GetFullPath(string.Empty));
+            var logs = storage.GetStorageForDirectory("logs");
             var previousLogStorage = Logger.Storage;
             var previousLoggingEnabled = Logger.Enabled;
             Logger.Flush();
             Logger.Storage = logs;
             Logger.Enabled = true;
+            BmsLogger.UseStorage(gameStorage, "bms/logs");
 
             try
             {
@@ -67,8 +69,10 @@ public partial class BmsFileImporterTest
                 });
                 Assert.That(skipped.Activated, Is.Not.Null);
                 Assert.That(skipped.Activated!(), Is.True);
-                Assert.That(logs.OpenedFile, Is.EqualTo(Logger.GetLogger("bms").Filename));
-                Assert.That(File.ReadAllText(logs.GetFullPath(logs.OpenedFile)), Does.Contain("invalid-6.bmson"));
+                var filename = Logger.GetLogger("bms").Filename;
+                Assert.That(gameStorage.GetFullPath(gameStorage.OpenedFile), Is.EqualTo(storage.GetFullPath($"bms/logs/{filename}")));
+                Assert.That(File.ReadAllText(gameStorage.GetFullPath(gameStorage.OpenedFile)), Does.Contain("invalid-6.bmson"));
+                Assert.That(logs.Exists(filename), Is.False);
 
                 if (!validSibling)
                 {

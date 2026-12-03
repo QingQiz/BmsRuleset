@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Testing;
 using osu.Game.Rulesets.BmsRuleset.Media.FFmpeg;
 using osu.Game.Rulesets.BmsRuleset.Media.Video.Supplemental;
 
@@ -10,6 +11,24 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Bga;
 [TestFixture]
 public class BmsSupplementalFFmpegLoaderTest
 {
+    [Test]
+    public void TestBackendUpdateUsesItsOwnFileAndRepairsAnInvalidCache()
+    {
+        using var storage = new TemporaryNativeStorage($"bms-ffmpeg-update-{Guid.NewGuid():N}");
+        var directory = storage.GetFullPath("ffmpeg");
+        const string artifact = "bms-ffmpeg.dll";
+        byte[] previous = [1, 2, 3];
+        byte[] updated = [2, 3, 4];
+        var previousPath = BmsSupplementalFFmpegFuncs.ExtractBackend(previous, artifact, directory);
+        var updatedPath = BmsSupplementalFFmpegFuncs.ExtractBackend(updated, artifact, directory);
+
+        Assert.That(updatedPath, Is.Not.EqualTo(previousPath));
+        Assert.That(File.ReadAllBytes(previousPath), Is.EqualTo(previous));
+
+        File.WriteAllBytes(updatedPath, previous);
+        Assert.That(BmsSupplementalFFmpegFuncs.ExtractBackend(updated, artifact, directory), Is.EqualTo(updatedPath));
+        Assert.That(File.ReadAllBytes(updatedPath), Is.EqualTo(updated));
+    }
 
     [Test]
     public void TestDeclinesCleanlyWhenNativeBackendNotEmbedded()
