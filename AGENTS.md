@@ -17,10 +17,15 @@
 - Private instance fields use `camelCase` (the settings also permit `_camelCase`; follow the surrounding file). Private mutable static fields use `camelCase`; private static readonly fields, private constants, and local constants use `snake_case`. Non-private constants and static readonly fields use `UPPER_SNAKE_CASE`. Type parameters use `PascalCase`.
 - Before finishing, check naming and unused-member inspections in the files you changed. Remove unused methods after checking normal calls, reflection, framework callbacks, and interface contracts.
 
+## Game, Engine, and Mods
+
+- The game adapts external data and input to engine contracts, presents engine output, and manages host resources and lifecycle.
+- The engine defines gameplay rules and state transitions over normalised inputs, independently of the game host.
+- Mods own their settings, compatibility, and score eligibility. Gameplay profile Mods keep their concrete profiles private and configure engine rules through shared contracts. Shared game code uses only generic profile contracts, with references to concrete profile Mod types confined to Mod-specific integration code.
+
 ## Implementation Design
 
 - Prefer the smallest change that completes the feature through existing models and lifecycles. Minimise the number of mechanisms, states, and contracts that must be maintained; fewer changed files or lines alone is not evidence of a simpler design.
-- Keep gameplay profile Mods self-contained. Follow the Mania pattern: keep the concrete profile private to its Mod, which owns its settings, compatibility, and score eligibility. Shared gameplay, HUD, leaderboards, and replay code must use generic profile contracts rather than reference concrete profile Mods.
 - Before adding a mechanism, trace the real production flow from entry and parsing through conversion, configuration, consumers, cloning, seek/reset, invalidation, and disposal as applicable. Implement one coherent lifecycle change rather than independent patches at each consumer.
 - Give each value one authoritative owner and compute derived data once at the appropriate layer. Reuse existing metadata and completed parse results instead of adding mirrored fields, parallel representations, or repeated reconstruction across layers.
 - Keep source-format and version dispatch at import/parse boundaries when downstream systems only need normalised data. Represent required runtime behaviour directly; do not propagate format flags or infer one capability from an unrelated field.
@@ -61,4 +66,5 @@
 
 ## Comment Style
 
-- Write **why**-type comments (the rationale, intent, or non-obvious trade-off), not **what**-type comments (restating what the code already says).
+- For inline implementation comments, explain **why** the code is written that way, including intent and non-obvious trade-offs.
+- Document **what** each field or property represents in state and data types, regardless of visibility. Use the language's documentation conventions and explain any units, defaults, or special values that affect interpretation.
