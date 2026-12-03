@@ -7,6 +7,16 @@ namespace RhythmEngine.Hosting;
 /// Live frames carry ordered deltas. Snapshot frames replace all presentation state from RestoredNotes;
 /// their transitions, if any, are historical and must not trigger live effects.
 /// </summary>
+/// <param name="Generation">Presentation version of the attempt. Changes when the session restarts or reconstructs.</param>
+/// <param name="IsSnapshot">Whether this frame replaces presentation from all note snapshots.</param>
+/// <param name="Time">Processed song time in microseconds, or null before the first advance.</param>
+/// <param name="Transitions">Ordered note transitions for the advance or reconstructed history.</param>
+/// <param name="RestoredNotes">Complete chart-order note snapshots for a snapshot frame. Empty for a live delta.</param>
+/// <param name="Score">Score state after processing the frame.</param>
+/// <param name="Health">Gauge state after processing the frame.</param>
+/// <param name="MaximumScore">Maximum attainable score for the chart in profile units.</param>
+/// <param name="Completed">Whether the profile's completion condition is met at this frame.</param>
+/// <param name="Outcome">The profile's current progress, clear or failure result.</param>
 public sealed record SessionFrame(
     long Generation,
     bool IsSnapshot,
@@ -19,8 +29,10 @@ public sealed record SessionFrame(
     bool Completed,
     SessionOutcome Outcome)
 {
+    /// <summary>Whether the frame's outcome is a clear.</summary>
     public bool Cleared => Outcome == SessionOutcome.Cleared;
 
+    /// <summary>Judgement events flattened from the frame's transitions in emission order.</summary>
     public ImmutableArray<JudgementEvent> Events => [.. Transitions.SelectMany(t => t.Judgements).Select(j => j.Event)];
 }
 
@@ -31,8 +43,10 @@ public sealed record SessionFrame(
 /// </summary>
 public interface IGameplaySession
 {
+    /// <summary>Identifier of the active ruleset profile.</summary>
     string ProfileId { get; }
 
+    /// <summary>Full presentation snapshot at the current time with an empty transition list.</summary>
     SessionFrame Current { get; }
 
     SessionFrame AdvanceTo(long time, ReadOnlySpan<InputEvent> inputs = default);

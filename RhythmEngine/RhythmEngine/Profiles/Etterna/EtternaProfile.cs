@@ -5,6 +5,8 @@ using RhythmEngine.Profiles.Patterns;
 
 namespace RhythmEngine.Profiles.Etterna;
 
+/// <param name="Judge">Timing difficulty from 1 to 9. The default is 4, and the timing scale is capped at the default scale.</param>
+/// <param name="LifeDifficulty">Unitless life factor from 0.01 to 100, defaulting to 1. Positive life changes are multiplied by this factor and losses are divided by it.</param>
 public sealed record EtternaOptions(int Judge = 4, double LifeDifficulty = 1);
 
 public static class EtternaProfile

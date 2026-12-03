@@ -7,6 +7,7 @@ namespace RhythmEngine.Profiles.Bms;
 
 public static partial class BmsProfiles
 {
+    /// <summary>The minimum accuracy fractions for grades S through C.</summary>
     public static AccuracyGrades Grades { get; } = new(8.0 / 9, 7.0 / 9, 6.0 / 9, 5.0 / 9);
 
     public static ScoreGrade GradeFor(double accuracy, IReadOnlyDictionary<ResultId, int> results)

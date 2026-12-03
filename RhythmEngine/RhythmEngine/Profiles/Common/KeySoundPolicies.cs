@@ -9,6 +9,7 @@ namespace RhythmEngine.Profiles.Common;
 /// <summary>Press rules can be ordered independently of lane memory updates and playback.</summary>
 public static class KeySoundPolicies
 {
+    /// <summary>Sample part identifier used for osu!stable mania hold tails.</summary>
     public static readonly PartId STABLE_TAIL = new("stable-tail");
 
     public static KeySoundPolicy Beatoraja(Chart chart, IEnumerable<KeySoundMarker>? invisible = null)
@@ -145,7 +146,9 @@ public static class KeySoundPolicies
 
     private sealed class PassedSoundLane
     {
+        /// <summary>Lane sample endpoints sorted by song time, with invisible markers first at a tie.</summary>
         private readonly ImmutableArray<SoundEndpoint> endpoints;
+        /// <summary>First chart note in this lane, used when no passed endpoint is eligible. Null for an empty lane.</summary>
         private readonly ChartNote? first;
 
         internal PassedSoundLane(Chart chart, int lane, IEnumerable<KeySoundMarker> markers)
@@ -211,8 +214,15 @@ public static class KeySoundPolicies
         }
     }
 
+    /// <summary>A timed source considered when assigning an unjudged lane press a keysound.</summary>
+    /// <param name="Time">Endpoint time in song-clock microseconds.</param>
+    /// <param name="SourceId">Sample source identifier passed to the keysound consumer.</param>
+    /// <param name="NoteIndex">Index of the associated compiled note to check for a resolved part. Defaults to -1 to skip that check.</param>
+    /// <param name="Tail">Whether this is the tail sample. Defaults to false for heads, taps and invisible markers.</param>
+    /// <param name="IsMine">Whether this endpoint belongs to a mine and yields silence when selected. Defaults to false.</param>
     private readonly record struct SoundEndpoint(long Time, int SourceId, int NoteIndex = -1, bool Tail = false, bool IsMine = false);
 
+    /// <summary>LR2 policy for selecting and remembering lane samples, with early hold-drop sound stopping.</summary>
     public static KeySoundPolicy Lr2 { get; } = KeySoundPolicy.FirstOf(
             JudgedPress(includeEmpty: true, remember: (_, note) => note),
             HoldPress((_, note) => note),
@@ -224,6 +234,7 @@ public static class KeySoundPolicies
                 : remembered,
         };
 
+    /// <summary>osu!stable mania policy for selecting judged, active-hold and next-note samples and playing successful tail samples.</summary>
     public static KeySoundPolicy ManiaStable { get; } = KeySoundPolicy.FirstOf(
         JudgedPress(remember: (_, _) => null),
         HoldPress((_, _) => null),
@@ -249,6 +260,7 @@ public static class KeySoundPolicies
         return next == null ? null : new KeySoundDecision(new(next.Id, next.StartTime < next.EndTime ? holdPart : null), next.Id);
     };
 
+    /// <summary>osu!lazer mania policy for selecting judged or pending lane samples and playing successful tail samples.</summary>
     public static KeySoundPolicy ManiaLazer { get; } = KeySoundPolicy.FirstOf(
         JudgedPress(silentResult: ManiaResults.MISS),
         PendingOrRemembered(maniaEarlySelection, maniaPendingSample)).WithTransitionSounds(playHitTail(NoteParts.TAIL));
@@ -348,4 +360,8 @@ public static class KeySoundPolicies
     private static KeySound? source(int? id) => id is { } sourceId ? new KeySound(sourceId) : null;
 }
 
+/// <summary>An invisible, timed keysound source for a lane.</summary>
+/// <param name="SourceId">Sample source identifier passed to the keysound consumer.</param>
+/// <param name="Lane">Zero-based lane index.</param>
+/// <param name="Time">Marker time in song-clock microseconds.</param>
 public readonly record struct KeySoundMarker(int SourceId, int Lane, long Time);

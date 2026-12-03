@@ -3,16 +3,28 @@ using System.Collections.Immutable;
 
 namespace RhythmEngine.Core;
 
+/// <param name="Id">Chart-wide note identifier used by events and snapshots.</param>
+/// <param name="Lane">Zero-based lane index.</param>
+/// <param name="StartTime">Head time in song-clock microseconds.</param>
+/// <param name="EndTime">Tail time in song-clock microseconds. Equal to the head time for a tap.</param>
+/// <param name="Rule">Judgement rule that owns the note's state, input handling and timing.</param>
 public sealed record ChartNote(int Id, int Lane, long StartTime, long EndTime, INoteRule Rule);
 
+/// <param name="NoteId">Identifier of the chart note offering the scoring opportunity.</param>
+/// <param name="Part">Note part whose judgement matches this opportunity.</param>
+/// <param name="MaximumAccuracy">Maximum unweighted accuracy points for this part, in profile-specific units.</param>
+/// <param name="Weight">Positive multiplier applied to the part's earned and maximum accuracy points.</param>
 public sealed record ScoringOpportunity(int NoteId, PartId Part, double MaximumAccuracy, double Weight = 1);
 
 public sealed class ScorePlan
 {
+    /// <summary>The chart's scoring parts in the supplied order.</summary>
     public ImmutableArray<ScoringOpportunity> Opportunities { get; }
 
+    /// <summary>Sum of the weighted accuracy maxima for all opportunities in the chart.</summary>
     public double MaximumAccuracy { get; }
 
+    /// <summary>Scoring opportunities keyed by the note and part IDs carried by judgement events.</summary>
     public FrozenDictionary<(int NoteId, PartId Part), ScoringOpportunity> OpportunitiesByPart { get; }
 
     internal ScorePlan(ImmutableArray<ScoringOpportunity> opportunities)
@@ -25,18 +37,25 @@ public sealed class ScorePlan
 
 public sealed class Chart
 {
+    /// <summary>Number of playable lanes, including lanes with no notes.</summary>
     public int LaneCount { get; }
 
+    /// <summary>Compiled notes in source order. This order breaks ties between simultaneous notes.</summary>
     public ImmutableArray<ChartNote> Notes { get; }
 
+    /// <summary>Scoring opportunities and maximum accuracy potential for this chart.</summary>
     public ScorePlan ScorePlan { get; }
 
+    /// <summary>Indices into <see cref="Notes"/> for each lane, in source order.</summary>
     internal ImmutableArray<ImmutableArray<int>> LaneNotes { get; }
 
+    /// <summary>The same lane indices sorted by start time, with ties kept in source order.</summary>
     internal ImmutableArray<ImmutableArray<int>> LaneNotesByTime { get; }
 
+    /// <summary>Earliest candidate offset in microseconds for each lane, capped at zero. <see cref="long.MinValue"/> denotes an unknown lower bound.</summary>
     internal ImmutableArray<long> LaneCandidateOffsets { get; }
 
+    /// <summary>Index into <see cref="Notes"/> for every chart-wide note ID.</summary>
     internal FrozenDictionary<int, int> NoteIndices { get; }
 
     internal int FirstLaneNoteAfter(int lane, long time)

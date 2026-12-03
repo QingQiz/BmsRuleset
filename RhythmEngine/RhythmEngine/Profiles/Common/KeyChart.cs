@@ -29,6 +29,14 @@ public enum KeyNoteKind
     Mine,
 }
 
+/// <summary>Source-neutral chart note supplied to a key-mode profile.</summary>
+/// <param name="Id">Unique chart-wide note identifier retained by the compiled chart.</param>
+/// <param name="Lane">Zero-based lane index.</param>
+/// <param name="StartTime">Charted head or single-note time in song-clock microseconds.</param>
+/// <param name="EndTime">Charted tail time in song-clock microseconds. Equal to the start time for an instantaneous note.</param>
+/// <param name="Kind">Interaction type. Defaults to <see cref="KeyNoteKind.Tap"/>.</param>
+/// <param name="Directional">Whether the note uses a lane with distinct directional controls, such as a turntable. Defaults to false.</param>
+/// <param name="MineDamage">Damage on a mine hit, in BMS gauge percentage points. Defaults to 10.</param>
 public sealed record KeyNote(
     int Id,
     int Lane,
@@ -38,21 +46,30 @@ public sealed record KeyNote(
     bool Directional = false,
     double MineDamage = 10);
 
+/// <param name="Time">Song-clock time in microseconds from which this tempo applies.</param>
+/// <param name="BeatsPerMinute">Positive tempo in beats per minute.</param>
 public readonly record struct TempoPoint(long Time, double BeatsPerMinute);
 
+/// <param name="StartTime">Start of the chart break in song-clock microseconds.</param>
+/// <param name="EndTime">End of the chart break in song-clock microseconds.</param>
 public readonly record struct ChartBreak(long StartTime, long EndTime);
 
 /// <summary>Source-neutral input to the key-mode profile compilers. All times are microseconds.</summary>
 public sealed class KeyChart
 {
+    /// <summary>Number of playable lanes, including lanes with no notes.</summary>
     public int LaneCount { get; }
 
+    /// <summary>Notes in source order, which breaks ties for simultaneous notes in the compiled chart.</summary>
     public ImmutableArray<KeyNote> Notes { get; }
 
+    /// <summary>Tempo changes in strictly increasing song time. Omitted tempos default to 120 beats per minute from <see cref="long.MinValue"/>.</summary>
     public ImmutableArray<TempoPoint> Tempos { get; }
 
+    /// <summary>Chronologically ordered, non-overlapping chart breaks. Empty when no breaks are supplied.</summary>
     public ImmutableArray<ChartBreak> Breaks { get; }
 
+    /// <summary>Chart end in song-clock microseconds, at least as late as the latest note end. Defaults to the latest note end or zero for an empty chart.</summary>
     public long EndTime { get; }
 
     public KeyChart(int laneCount, IEnumerable<KeyNote> notes, IEnumerable<TempoPoint>? tempos = null, IEnumerable<ChartBreak>? breaks = null,

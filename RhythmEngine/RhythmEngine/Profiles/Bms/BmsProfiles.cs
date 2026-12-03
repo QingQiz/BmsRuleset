@@ -7,15 +7,21 @@ namespace RhythmEngine.Profiles.Bms;
 
 public static partial class BmsProfiles
 {
+    /// <summary>The arbitration priority for empty POOR candidates, below active holds and playable notes.</summary>
     private const int empty_poor_priority = 2;
 
+    /// <summary>Base score, accuracy and combo changes by scoring judgement.</summary>
     private static readonly ImmutableDictionary<ResultId, ResultValue> values = ProfileSupport.Values(
         (BmsResults.PGREAT, 2, 2, ComboChange.Increment), (BmsResults.GREAT, 1, 1, ComboChange.Increment),
         (BmsResults.GOOD, 0, 0, ComboChange.Increment), (BmsResults.BAD, 0, 0, ComboChange.Reset), (BmsResults.POOR, 0, 0, ComboChange.Reset));
 
+    /// <summary>Timing results that leave the note pending under the standard policy.</summary>
     private static readonly ImmutableHashSet<ResultId> empty_poor_results = [BmsResults.EMPTY_POOR];
+    /// <summary>Timing results that leave the note pending when the PMS non-consuming BAD policy is active.</summary>
     private static readonly ImmutableHashSet<ResultId> non_consuming_results = [BmsResults.EMPTY_POOR, BmsResults.BAD];
+    /// <summary>The BAD-only result set for eligible release deferral and immediate tail settlement on a BAD head.</summary>
     private static readonly ImmutableHashSet<ResultId> bad_results = [BmsResults.BAD];
+    /// <summary>Successful timing grades that remain eligible after a mistake and sustain held feedback and body balance after early tail settlement.</summary>
     private static readonly ImmutableHashSet<ResultId> recovery_results = [BmsResults.PGREAT, BmsResults.GREAT, BmsResults.GOOD];
 
     public static CompiledProfile CreateBeatoraja(KeyChart source, BmsOptions? options = null)

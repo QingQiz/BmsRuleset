@@ -5,15 +5,27 @@ using RhythmEngine.Profiles.Patterns;
 
 namespace RhythmEngine.Profiles.Mania;
 
+/// <summary>Runtime state for a combined-endpoint osu!stable mania hold.</summary>
+/// <param name="Timer">Next scheduled hold tick or tail-resolution check. Null once the hold is resolved.</param>
+/// <param name="PressTime">Most recent accepted press time in song-clock microseconds truncated to whole milliseconds. Null before any accepted press.</param>
+/// <param name="ReleaseTime">Most recent accepted release time in song-clock microseconds truncated to whole milliseconds. Null before any accepted release.</param>
+/// <param name="TickTime">Next hold tick time in song-clock microseconds. Null while ticks are inactive.</param>
+/// <param name="Held">Whether the latest accepted hold input was a press. Initially false.</param>
+/// <param name="Broken">Whether a release before the tail window has interrupted the hold. The flag persists through recovery and starts false.</param>
+/// <param name="Result">Combined head and tail grade. Null before final settlement.</param>
 internal sealed record StableManiaHoldState(NoteTimer? Timer, long? PressTime, long? ReleaseTime, long? TickTime, bool Held, bool Broken, ResultId? Result) : NoteState
 {
+    /// <summary>Next scheduled tick or tail-resolution check, or null after settlement.</summary>
     public override NoteTimer? NextTimer => Timer;
 
+    /// <summary>Whether the combined head and tail grade has been assigned.</summary>
     public override bool Completed => Result != null;
 }
 
+/// <param name="windows">Base timing half-widths in microseconds, ordered from Perfect through Miss.</param>
 internal sealed class StableManiaHoldRule(ImmutableArray<long> windows) : INoteRule, INoteTiming
 {
+    /// <summary>Time in microseconds between consecutive hold-body ticks.</summary>
     private const long tick_interval = 100_000;
 
     internal int MaximumTicks(ChartNote note)
@@ -25,6 +37,7 @@ internal sealed class StableManiaHoldRule(ImmutableArray<long> windows) : INoteR
     }
 
     // Stable combines head and tail errors. These are the maximum endpoint extents for presentation.
+    /// <summary>Host-facing head and tail timing extents and deadlines.</summary>
     public NoteTiming Timing { get; } = createTiming(windows);
 
     private static NoteTiming createTiming(ImmutableArray<long> windows)
@@ -59,6 +72,7 @@ internal sealed class StableManiaHoldRule(ImmutableArray<long> windows) : INoteR
         null, null, null, false, false, null);
 
     // Millisecond truncation can move a negative session timestamp forward.
+    /// <summary>Earliest engine input offset in microseconds, including the possible shift from truncating the song clock to whole milliseconds.</summary>
     long? INoteRule.EarliestCandidateOffset => -windows[^1] - 999;
 
     public InputCandidate? GetCandidate(NoteContext context, InputEvent input, int noteIndex)

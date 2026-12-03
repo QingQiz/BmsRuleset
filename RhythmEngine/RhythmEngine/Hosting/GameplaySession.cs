@@ -9,14 +9,22 @@ namespace RhythmEngine.Hosting;
 /// </summary>
 public sealed class GameplaySession : IGameplaySession
 {
+    /// <summary>Compiled chart shared across the live attempt and replay reconstruction.</summary>
     private readonly Chart chart;
+
+    /// <summary>Profile used to create each judgement session.</summary>
     private readonly SessionConfiguration configuration;
+
+    /// <summary>Mutable judgement session for the current attempt or reconstructed position.</summary>
     private JudgementSession session;
+
+    /// <summary>Presentation version incremented after each restart or successful reconstruction.</summary>
     private long generation;
 
+    /// <inheritdoc />
     public string ProfileId => configuration.ProfileId;
 
-    /// <summary>A presentation snapshot, without replaying historical transitions.</summary>
+    /// <inheritdoc />
     public SessionFrame Current => frame([], true);
 
     public GameplaySession(Chart chart, SessionConfiguration configuration)

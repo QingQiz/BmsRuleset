@@ -5,13 +5,20 @@ using RhythmEngine.Profiles.Patterns;
 
 namespace RhythmEngine.Profiles.O2Jam;
 
+/// <param name="Milliseconds">The anchor's chart time in whole milliseconds.</param>
+/// <param name="Tick">The anchor's position on the original chart clock, with 192 ticks per measure.</param>
 public readonly record struct O2JamClockPoint(int Milliseconds, int Tick);
 
+/// <param name="Id">The note's unique identifier within the chart.</param>
+/// <param name="Lane">The zero-based lane index.</param>
+/// <param name="HeadTick">The chart tick at which the note starts.</param>
+/// <param name="TailTick">The hold's end tick, which must follow the head tick. Defaults to <see langword="null"/> for a tap.</param>
 public sealed record O2JamTickNote(int Id, int Lane, int HeadTick, int? TailTick = null);
 
 /// <summary>The original client's ordered integer clock anchors, with 192 ticks per measure.</summary>
 public sealed class O2JamClock
 {
+    /// <summary>At least two clock anchors, in strictly increasing order by both millisecond and tick.</summary>
     public ImmutableArray<O2JamClockPoint> Points { get; }
 
     public O2JamClock(IEnumerable<O2JamClockPoint> points)
@@ -180,13 +187,21 @@ public static class O2Jam338Profile
     }
 }
 
+/// <param name="Timer">The scheduled expiry of the pending head or tail, at the time assigned to its tick plus 26. This is <see langword="null"/> for a completed note.</param>
+/// <param name="HeadResolved">Whether the head has received a hit or miss judgement.</param>
+/// <param name="Done">Whether the whole note has resolved. For a hold this includes the tail.</param>
 internal sealed record O2Jam338NoteState(NoteTimer? Timer, bool HeadResolved, bool Done) : NoteState
 {
+    /// <summary>The pending expiry exposed to the judgement session, or <see langword="null"/> once the note is complete.</summary>
     public override NoteTimer? NextTimer => Timer;
 
+    /// <summary>Whether the judgement session can retire this note.</summary>
     public override bool Completed => Done;
 }
 
+/// <param name="clock">The original chart clock used to convert between engine time and judgement ticks.</param>
+/// <param name="headTick">The chart tick used to judge the initial press.</param>
+/// <param name="tailTick">The chart tick used to judge the hold release, or <see langword="null"/> for a tap.</param>
 internal sealed class O2Jam338NoteRule(O2JamClock clock, int headTick, int? tailTick) : INoteRule
 {
     public ImmutableArray<NotePartState> GetParts(NoteContext context)

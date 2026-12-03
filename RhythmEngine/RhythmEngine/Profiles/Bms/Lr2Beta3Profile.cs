@@ -96,18 +96,31 @@ public static class Lr2Beta3Profile
     };
 }
 
+/// <summary>The judgement state for an LR2 beta3 tap or aggregate long note.</summary>
+/// <param name="Timer">The pending head expiry or automatic tail settlement timer, or null after settlement.</param>
+/// <param name="Head">The result recorded when a press starts a hold. Null for taps and holds without a judged press.</param>
+/// <param name="HeadOffset">The signed press offset from the note start in microseconds using the client's whole-millisecond clock. Null before a press judgement or after passive expiry.</param>
+/// <param name="Result">The final tap or aggregate hold result, or null while judgement is pending.</param>
+/// <param name="TailOffset">The signed release offset from the chart tail in microseconds using the client's whole-millisecond clock. Null for taps, pending holds and passive settlement.</param>
+/// <param name="Reason">The cause of tail settlement, or null for taps and pending holds.</param>
+/// <param name="Ended">Whether the host ended an active hold. Defaults to false.</param>
 internal sealed record Lr2Beta3NoteState(NoteTimer? Timer, ResultId? Head = null, long? HeadOffset = null,
                                        ResultId? Result = null, long? TailOffset = null, ReasonId? Reason = null, bool Ended = false) : NoteState
 {
+    /// <summary>The next scheduled update, or null after result settlement.</summary>
     public override NoteTimer? NextTimer => Timer;
 
+    /// <summary>Whether the final tap or aggregate hold result has been assigned.</summary>
     public override bool Completed => Result != null;
 }
 
+/// <param name="timing">Head and optional tail timing bounds. A tail window selects the aggregate long-note rule.</param>
 internal sealed class Lr2Beta3NoteRule(NoteTiming timing) : INoteRule, INoteTiming
 {
+    /// <summary>The head and optional tail timing bounds in microseconds for this rule.</summary>
     public NoteTiming Timing { get; } = timing;
 
+    /// <summary>Whether the rule judges an aggregate long note.</summary>
     private bool hold => Timing.TailWindows != null;
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context)
@@ -124,6 +137,7 @@ internal sealed class Lr2Beta3NoteRule(NoteTiming timing) : INoteRule, INoteTimi
     public NoteState CreateState(ChartNote note) => new Lr2Beta3NoteState(new NoteTimer(note.StartTime + Timing.HeadDeadline + 1, TimerOrder.BeforeInput));
 
     // Millisecond truncation can move a negative session timestamp forward.
+    /// <summary>The inclusive earliest candidate offset in microseconds, accounting for truncation to whole milliseconds.</summary>
     long? INoteRule.EarliestCandidateOffset => Timing.EarliestInputOffset - 999;
 
     public InputCandidate? GetCandidate(NoteContext context, InputEvent input, int noteIndex)

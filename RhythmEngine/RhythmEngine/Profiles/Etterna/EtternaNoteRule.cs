@@ -4,8 +4,11 @@ using RhythmEngine.Profiles.Patterns;
 
 namespace RhythmEngine.Profiles.Etterna;
 
+/// <param name="inner">The underlying rule that defines the note's input, timers, and part state.</param>
+/// <param name="row">The note's starting row on the Etterna search timeline.</param>
 internal sealed class EtternaNoteRule(INoteRule inner, int row) : INoteRule
 {
+    /// <summary>The note's starting position at 48 rows per beat, relative to chart time zero.</summary>
     internal int Row { get; } = row;
 
     public NoteState CreateState(ChartNote note) => inner.CreateState(note);

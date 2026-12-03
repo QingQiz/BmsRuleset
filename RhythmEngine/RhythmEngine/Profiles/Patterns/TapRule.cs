@@ -4,6 +4,19 @@ using RhythmEngine.Profiles.Common;
 
 namespace RhythmEngine.Profiles.Patterns;
 
+/// <summary>The timing and input policy for a tap judgement.</summary>
+/// <param name="Windows">Judgement windows for signed input offsets from the chart time in microseconds.</param>
+/// <param name="LateDeadline">Late offset from the chart time in microseconds used to schedule pending tap expiry one microsecond later.</param>
+/// <param name="MissResult">Result emitted when a pending tap expires.</param>
+/// <param name="OnRelease">Whether the tap judges on a release. The default judges on a press.</param>
+/// <param name="NonResolvingResults">Results that emit an empty judgement and leave the tap pending. Null means every in-window result resolves the tap.</param>
+/// <param name="ResolvedWindows">Optional windows for empty judgements after the tap settles, measured from the chart time in microseconds. Null disables these windows.</param>
+/// <param name="CandidatePriority">Maps a timing result to its input arbitration priority. Null uses priority 1.</param>
+/// <param name="ShareInput">Chooses whether a candidate shares its input using the result and signed offset in microseconds. Null leaves candidates exclusive.</param>
+/// <param name="BlockResolvedUntilStart">Keeps an early-judged tap eligible to claim otherwise matching input silently until its chart time. Defaults to false.</param>
+/// <param name="SuppressRepeatedMistakes">Suppresses empty-judgement candidates after resolution and restricts a pending tap to recovery results after a mistake. Also suppresses its expiry penalty after a mistake. Defaults to false.</param>
+/// <param name="RecoveringResults">Results still eligible after a pending mistake when suppression is enabled. Null allows no recovery result.</param>
+/// <param name="PassiveOrder">Ordering of the pending tap's expiry against same-time input. Defaults to <see cref="TimerOrder.BeforeInput"/>.</param>
 public sealed record TapConfiguration(
     TimingWindows Windows,
     long LateDeadline,
@@ -18,20 +31,29 @@ public sealed record TapConfiguration(
     ImmutableHashSet<ResultId>? RecoveringResults = null,
     TimerOrder PassiveOrder = TimerOrder.BeforeInput);
 
+/// <summary>The runtime state of one tap and its remaining input windows.</summary>
+/// <param name="Timer">The pending judgement or retirement timer, or null when none is scheduled.</param>
+/// <param name="Done">Whether the tap has settled and its remaining input windows have expired.</param>
+/// <param name="Resolved">Whether the tap judgement has settled. The tap can still be eligible for input.</param>
+/// <param name="Mistake">Whether an empty judgement has been recorded for repeated-mistake suppression. Defaults to false.</param>
 public sealed record TapState(NoteTimer? Timer, bool Done, bool Resolved, bool Mistake = false) : NoteState
 {
+    /// <summary>The next scheduled update for the tap, or null when none is pending.</summary>
     public override NoteTimer? NextTimer => Timer;
 
+    /// <summary>Whether the tap judgement and any remaining input-window processing have finished.</summary>
     public override bool Completed => Done;
 }
 
 public sealed class TapRule : INoteRule, INoteTiming
 {
+    /// <summary>The primary judgement windows and passive timing bounds exposed by this tap rule.</summary>
     public NoteTiming Timing { get; }
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context)
         => [new(NoteParts.TAP, ((TapState)context.State).Resolved)];
 
+    /// <summary>The timing, arbitration and expiry policy applied to each tap using this rule.</summary>
     public TapConfiguration Configuration { get; }
 
     public TapRule(TapConfiguration configuration)
@@ -46,6 +68,7 @@ public sealed class TapRule : INoteRule, INoteTiming
 
     public NoteState CreateState(ChartNote note) => new TapState(new NoteTimer(checked(note.StartTime + Configuration.LateDeadline + 1), Configuration.PassiveOrder), false, false);
 
+    /// <summary>The inclusive earliest candidate offset from the chart time in microseconds, capped at zero.</summary>
     long? INoteRule.EarliestCandidateOffset => Math.Min(0, Timing.EarliestInputOffset);
 
     public InputCandidate? GetCandidate(NoteContext context, InputEvent input, int noteIndex)

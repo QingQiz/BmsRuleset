@@ -10,38 +10,68 @@ namespace RhythmEngine.Core;
 /// </summary>
 public sealed class JudgementSession
 {
+    /// <summary>Immutable compiled notes, lane indices and scoring opportunities shared by session clones.</summary>
     private readonly Chart chart;
+
+    /// <summary>Profile policies used for score, health, input arbitration and completion.</summary>
     private readonly SessionConfiguration configuration;
+
+    /// <summary>Current immutable rule state for each index in <see cref="Chart.Notes"/>.</summary>
     private readonly NoteState[] states;
+
+    /// <summary>Current timer revision for each note. Queue entries from earlier revisions are stale.</summary>
     private readonly int[] revisions;
+
+    /// <summary>Scanned completed prefix in each lane's source order and its latest end time in microseconds. An empty prefix has an end time of <c>long.MinValue</c>.</summary>
     private readonly (int FirstIncomplete, long LatestEndTime)[] completedLanePrefixes;
+
+    /// <summary>Remembered keysound source per lane. An empty slot has no source and a null array means keysound policy is disabled.</summary>
     private readonly int?[]? keySoundMemory;
+
+    /// <summary>Physical control IDs that are currently down, grouped by lane.</summary>
     private readonly HashSet<int>[] heldControls;
+
+    /// <summary>Pending timer entries ordered by due time, timer phase and chart index. Each entry retains the revision it was scheduled for.</summary>
     private readonly PriorityQueue<(int Index, int Revision), (long Time, TimerOrder Order, int Index)> timers = new();
+
+    /// <summary>Reusable buffer of note indices whose frame callbacks are due.</summary>
     private List<int>? dueFrameTimers;
+
+    /// <summary>Cached adapter from note indices to the profile's frame traversal order.</summary>
     private Comparison<int>? frameTimerComparison;
+
+    /// <summary>Number of chart notes whose rule state has yet to complete.</summary>
     private int remainingNotes;
 
+    /// <summary>Last processed song-clock timestamp in microseconds, or null before advancing the attempt.</summary>
     public long? CurrentTime { get; private set; }
 
+    /// <summary>Latest score accumulators for the attempt.</summary>
     public ScoreState Score { get; private set; }
 
+    /// <summary>Latest health and gauge-layer states for the attempt.</summary>
     public HealthState Health { get; private set; }
 
+    /// <summary>Maximum attainable score for this chart and scoring profile.</summary>
     public double MaximumScore { get; }
 
+    /// <summary>Whether the profile's completion condition is met at the current time.</summary>
     public bool Completed => completedAt(CurrentTime);
 
+    /// <summary>Current progress, clear or failure as evaluated by the health policy.</summary>
     public SessionOutcome Outcome => outcomeAt(CurrentTime);
 
     private bool completedAt(long? time) => configuration.IsComplete?.Invoke(new SessionCompletionContext(time, remainingNotes == 0, Score, chart.ScorePlan)) ?? remainingNotes == 0;
 
     private SessionOutcome outcomeAt(long? time) => configuration.Health.EvaluateOutcome(new SessionOutcomeContext(completedAt(time), Health, Score, chart.ScorePlan));
 
+    /// <summary>Whether the current outcome is a clear.</summary>
     public bool Cleared => Outcome == SessionOutcome.Cleared;
 
+    /// <summary>Number of judgement events emitted in the current attempt, including auxiliary results.</summary>
     public int EventCount { get; private set; }
 
+    /// <summary>Number of note transitions emitted in the current attempt, including silent updates.</summary>
     public int TransitionCount { get; private set; }
 
     public JudgementSession(Chart chart, SessionConfiguration configuration)

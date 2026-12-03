@@ -4,10 +4,17 @@ using RhythmEngine.Profiles.Common;
 
 namespace RhythmEngine.Profiles.Malody;
 
+/// <summary>Runtime state shared by Malody hold rules and the V 6.7.22 tap rule.</summary>
+/// <param name="Timer">Next head expiry, body tick, or tail check. Null after completion.</param>
+/// <param name="Done">Whether the note finished processing. Starts false.</param>
+/// <param name="HeadResolved">Whether the head or tap judgement has been assigned, including a miss. Starts false.</param>
+/// <param name="TickTime">Next hold-body tick time in song-clock microseconds. Null when ticking is inactive or the note is a tap.</param>
 internal sealed record MalodyHoldState(NoteTimer? Timer, bool Done, bool HeadResolved, long? TickTime) : NoteState
 {
+    /// <summary>Next scheduled note transition, or null after completion.</summary>
     public override NoteTimer? NextTimer => Timer;
 
+    /// <summary>Whether the note is finished and its hold parts, when present, are resolved.</summary>
     public override bool Completed => Done;
 
     internal ImmutableArray<NotePartState> GetParts(bool hold)
@@ -16,8 +23,12 @@ internal sealed record MalodyHoldState(NoteTimer? Timer, bool Done, bool HeadRes
             : [new NotePartState(NoteParts.HEAD, HeadResolved)];
 }
 
+/// <param name="windows">Head press judgement windows with offsets in microseconds.</param>
+/// <param name="headDeadline">Last head time eligible before automatic expiry, as an offset from the head in microseconds.</param>
+/// <param name="releaseLenience">Early release allowance in microseconds before the charted tail.</param>
 internal sealed class MalodyClassicHoldRule(TimingWindows windows, long headDeadline, long releaseLenience) : INoteRule, INoteTiming
 {
+    /// <summary>Host-facing head timing and expiry offset. Head retriggers can continue up to the charted tail.</summary>
     public NoteTiming Timing { get; } = new(windows, headDeadline, HeadRetriggerDeadline: 0);
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context) => ((MalodyHoldState)context.State).GetParts(true);

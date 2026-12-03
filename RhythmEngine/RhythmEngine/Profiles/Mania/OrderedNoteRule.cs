@@ -5,18 +5,27 @@ using RhythmEngine.Profiles.Patterns;
 
 namespace RhythmEngine.Profiles.Mania;
 
+/// <summary>State of an osu!lazer note wrapped by the lane ordering rule.</summary>
+/// <param name="Inner">Judgement state owned by the wrapped note rule.</param>
+/// <param name="Retired">Whether a later note's hit retired this note through lane ordering. Defaults to false.</param>
 public sealed record OrderedNoteState(NoteState Inner, bool Retired = false) : NoteState
 {
+    /// <summary>The wrapped note's next timer, or null when none is pending or the note has been retired.</summary>
     public override NoteTimer? NextTimer => Retired ? null : Inner.NextTimer;
 
+    /// <summary>Whether the wrapped rule completed the note or the lane ordering rule retired it.</summary>
     public override bool Completed => Retired || Inner.Completed;
 }
 
 /// <summary>Time-ordered note lock: a successful later input retires earlier finished objects.</summary>
+/// <param name="inner">Wrapped note rule that provides the note's judgement and timing.</param>
+/// <param name="nextStart">Next distinct start time in the same lane, in song-clock microseconds. Presses for the current note are blocked from this instant. Null when no later note exists.</param>
 public sealed class OrderedNoteRule(INoteRule inner, long? nextStart) : INoteRule, INoteTiming
 {
+    /// <summary>Wrapped rule that owns the note's judgement logic.</summary>
     public INoteRule Inner => inner;
 
+    /// <summary>Host-facing timing metadata of the wrapped rule.</summary>
     public NoteTiming Timing => ((INoteTiming)inner).Timing;
 
     public NoteState CreateState(ChartNote note) => new OrderedNoteState(inner.CreateState(note));
@@ -28,6 +37,7 @@ public sealed class OrderedNoteRule(INoteRule inner, long? nextStart) : INoteRul
         return ordered.Retired ? [.. parts.Select(p => p with { Resolved = true, Active = false })] : parts;
     }
 
+    /// <summary>Earliest candidate input offset from the wrapped rule in microseconds. Null means the lower bound is unspecified.</summary>
     long? INoteRule.EarliestCandidateOffset => inner.EarliestCandidateOffset;
 
     public InputCandidate? GetCandidate(NoteContext context, InputEvent input, int noteIndex)

@@ -4,6 +4,11 @@ using RhythmEngine.Profiles.Common;
 
 namespace RhythmEngine.Profiles.Malody;
 
+/// <summary>Judgement windows and scheduling thresholds for Malody V 6.7.22.</summary>
+/// <param name="Windows">Effective press and tail grading windows as offsets in microseconds.</param>
+/// <param name="GoodWindow">Unscaled Good half-width in microseconds. Used for head expiry. It also sets early release lenience when separate tail grading is disabled.</param>
+/// <param name="MissWindow">Nominal unscaled Miss half-width in microseconds before the grading window cap. Used for tail expiry when separate tail grading is enabled.</param>
+/// <param name="CriticalWindow">Largest inclusive absolute timing error in microseconds for marking a native Best judgement as Critical.</param>
 internal sealed record MalodyVTiming(TimingWindows Windows, long GoodWindow, long MissWindow, long CriticalWindow)
 {
     internal static MalodyVTiming Create(MalodyJudge judge, bool pro, bool allowEarlyMiss, float scale, int conversionPercent)
@@ -63,8 +68,12 @@ internal sealed record MalodyVTiming(TimingWindows Windows, long GoodWindow, lon
     }
 }
 
+/// <param name="timing">V 6.7.22 grading windows and expiry offsets.</param>
+/// <param name="hold">Whether the rule is for a hold. False selects a single press judgement.</param>
+/// <param name="judgeAtEnd">Whether to emit and score a separate tail judgement for holds.</param>
 internal sealed class MalodyVCurrentRule(MalodyVTiming timing, bool hold, bool judgeAtEnd) : INoteRule, INoteTiming
 {
+    /// <summary>Host-facing head window and expiry metadata, with a retrigger boundary at the charted tail for holds.</summary>
     public NoteTiming Timing { get; } = new(timing.Windows, timing.GoodWindow, HeadRetriggerDeadline: hold ? 0 : null);
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context) => ((MalodyHoldState)context.State).GetParts(hold);

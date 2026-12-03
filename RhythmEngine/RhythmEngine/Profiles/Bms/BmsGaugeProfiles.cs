@@ -4,6 +4,7 @@ namespace RhythmEngine.Profiles.Bms;
 
 public static class BmsGaugeProfiles
 {
+    /// <summary>The five-step low-health damage reduction table for Hard in the seven-key, PMS and keyboard families.</summary>
     private static readonly ImmutableArray<BmsGaugeGutsRule> hard_guts =
     [
         new(0.10, 0.4),
@@ -13,6 +14,7 @@ public static class BmsGaugeProfiles
         new(0.50, 0.8),
     ];
 
+    /// <summary>The five-step low-health damage reduction table for Grade in the seven-key, PMS and keyboard families.</summary>
     private static readonly ImmutableArray<BmsGaugeGutsRule> class_guts =
     [
         new(0.05, 0.4),
@@ -22,6 +24,7 @@ public static class BmsGaugeProfiles
         new(0.25, 0.8),
     ];
 
+    /// <summary>The single-step low-health damage reduction table for Hard and grade gauges in the LR2 family.</summary>
     private static readonly ImmutableArray<BmsGaugeGutsRule> lr2_guts =
     [
         new(0.30, 0.6),

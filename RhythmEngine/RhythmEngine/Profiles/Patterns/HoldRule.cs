@@ -6,6 +6,7 @@ namespace RhythmEngine.Profiles.Patterns;
 
 public sealed class HoldRule : INoteRule, INoteTiming
 {
+    /// <summary>Head and tail windows, passive deadlines and input bounds exposed by this rule.</summary>
     public NoteTiming Timing { get; }
 
     public ImmutableArray<NotePartState> GetParts(NoteContext context)
@@ -25,6 +26,7 @@ public sealed class HoldRule : INoteRule, INoteTiming
         ];
     }
 
+    /// <summary>The timing, input and settlement policy applied to each hold using this rule.</summary>
     public HoldConfiguration Configuration { get; }
 
     public HoldRule(HoldConfiguration configuration)
@@ -48,6 +50,7 @@ public sealed class HoldRule : INoteRule, INoteTiming
         return schedule(note, state, long.MinValue, false);
     }
 
+    /// <summary>The inclusive earliest candidate offset from the head in microseconds, capped at zero.</summary>
     long? INoteRule.EarliestCandidateOffset => Math.Min(0, Timing.EarliestInputOffset);
 
     public InputCandidate? GetCandidate(NoteContext context, InputEvent input, int noteIndex)

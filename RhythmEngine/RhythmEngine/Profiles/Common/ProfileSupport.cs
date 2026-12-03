@@ -16,6 +16,10 @@ public enum ComboChange
     Reset,
 }
 
+/// <summary>Profile-defined scoring values for a judgement result.</summary>
+/// <param name="Score">Base score points before applying opportunity weight or profile-specific score formulas.</param>
+/// <param name="Accuracy">Base accuracy points before applying opportunity weight, in the profile's scoring units.</param>
+/// <param name="Combo">Change to the current combo when this result is counted.</param>
 public sealed record ResultValue(double Score, double Accuracy, ComboChange Combo);
 
 internal static class ProfileSupport

@@ -6,8 +6,13 @@ namespace RhythmEngine.Profiles.Etterna;
 
 internal sealed class EtternaSearchTimeline
 {
+    /// <summary>Ascending tempo anchor times in chart microseconds, including chart time zero.</summary>
     private readonly ImmutableArray<long> times;
+
+    /// <summary>Accumulated beat at each anchor, with beat zero at chart time zero.</summary>
     private readonly ImmutableArray<double> beats;
+
+    /// <summary>Tempo in beats per minute effective from each anchor.</summary>
     private readonly ImmutableArray<double> tempos;
 
     internal EtternaSearchTimeline(KeyChart chart)

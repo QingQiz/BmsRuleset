@@ -5,6 +5,15 @@ using RhythmEngine.Profiles.Patterns;
 
 namespace RhythmEngine.Profiles.Mania;
 
+/// <summary>Timing, difficulty and session options shared by the mania profile compilers.</summary>
+/// <param name="OverallDifficulty">Chart overall difficulty from 0 through 10. Defaults to 8 and determines the base timing windows.</param>
+/// <param name="DrainRate">Chart HP difficulty from 0 through 10. Defaults to 5 and affects judgement health changes and recovery calibration.</param>
+/// <param name="ClockRate">Playback rate multiplier applied to the base windows in song time. Defaults to 1.</param>
+/// <param name="DifficultyMultiplier">Timing difficulty multiplier used as a divisor of the windows. Defaults to 1.</param>
+/// <param name="Converted">Whether to use the converted-chart windows when classic timing is in effect. Defaults to false.</param>
+/// <param name="DrainStartTime">Song time in microseconds from which to start the recovery calibration simulation. Defaults to zero.</param>
+/// <param name="ClassicHitWindows">Whether the osu!lazer profile uses classic head timing windows. Defaults to false. The osu!stable profile always uses classic windows.</param>
+/// <param name="FrameJudgements">Whether the osu!lazer profile processes overdue timers at the sampled frame time in drawable order. Defaults to false for deadline-based processing.</param>
 public sealed record ManiaOptions(
     double OverallDifficulty = 8,
     double DrainRate = 5,
@@ -17,6 +26,7 @@ public sealed record ManiaOptions(
 
 public static class ManiaProfiles
 {
+    /// <summary>Inclusive accuracy cutoffs for the osu!mania letter grades S through C.</summary>
     public static AccuracyGrades Grades { get; } = new(.95, .9, .8, .7);
 
     public static ScoreGrade GradeFor(double accuracy, IReadOnlyDictionary<ResultId, int> results)
@@ -24,6 +34,7 @@ public static class ManiaProfiles
             ? ScoreGrade.Perfect
             : Grades.GradeFor(accuracy);
 
+    /// <summary>Base scoring, accuracy and combo values for osu!lazer mania judgement grades.</summary>
     private static readonly ImmutableDictionary<ResultId, ResultValue> lazer_values = ProfileSupport.Values(
         (ManiaResults.PERFECT, 305, 305, ComboChange.Increment), (ManiaResults.GREAT, 300, 300, ComboChange.Increment),
         (ManiaResults.GOOD, 200, 200, ComboChange.Increment), (ManiaResults.OK, 100, 100, ComboChange.Increment),
@@ -31,6 +42,7 @@ public static class ManiaProfiles
 
     public static ResultValue GetLazerResultValue(ResultId result) => lazer_values[result];
 
+    /// <summary>Base scoring, accuracy and combo values for osu!stable mania judgement grades.</summary>
     private static readonly ImmutableDictionary<ResultId, ResultValue> stable_values = ProfileSupport.Values(
         (ManiaResults.PERFECT, 320, 300, ComboChange.Increment), (ManiaResults.GREAT, 300, 300, ComboChange.Increment),
         (ManiaResults.GOOD, 200, 200, ComboChange.Increment), (ManiaResults.OK, 100, 100, ComboChange.Increment),

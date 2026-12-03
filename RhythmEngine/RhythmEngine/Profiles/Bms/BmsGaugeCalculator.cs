@@ -4,13 +4,18 @@ namespace RhythmEngine.Profiles.Bms;
 
 public class BmsGaugeCalculator
 {
+    /// <summary>The configured health bounds, judgement deltas and scaling algorithm.</summary>
     public BmsGaugeProfile Profile { get; }
 
+    /// <summary>The effective chart TOTAL in gauge percentage points. A partial TOTAL-gauge play uses a proportional share of the full-chart TOTAL.</summary>
     public double Total { get; }
 
+    /// <summary>The effective note count used for gauge scaling, clamped to at least one. Survival gauges use the full count when supplied.</summary>
     public int NoteCount { get; }
 
+    /// <summary>The dimensionless recovery factor for <see cref="BmsGaugeAlgorithm.LimitIncrement"/>, between zero and one.</summary>
     private readonly double limitIncrementScale;
+    /// <summary>The chart-dependent multiplier for negative deltas. It is one outside <see cref="BmsGaugeAlgorithm.ModifyDamage"/>.</summary>
     private readonly double damageScale;
 
     public BmsGaugeCalculator(

@@ -7,13 +7,20 @@ namespace RhythmEngine.Profiles.Bms;
 /// <summary>Immutable BMS policy, independent of any host mod instances or active game.</summary>
 public sealed class BmsJudgementRules
 {
+    /// <summary>Shared rule configurations keyed by effective judgement mode and active modifiers.</summary>
     private static readonly ConcurrentDictionary<(BmsJudgementMode, BmsJudgementModifiers), BmsJudgementRules> configurations = new();
+    /// <summary>Timing-window multipliers by ascending BMS rank for five-key, seven-key and keyboard modes.</summary>
     private static readonly double[] rank_rates = [0.25, 0.50, 0.75, 1.00, 1.25];
+    /// <summary>Timing-window multipliers by ascending BMS rank for PMS.</summary>
     private static readonly double[] pms_rank_rates = [0.33, 0.50, 0.70, 1.00, 1.33];
+    /// <summary>Timing profiles for this configuration keyed by resolved timing-window multiplier.</summary>
     private readonly ConcurrentDictionary<double, BmsTimingProfile> profiles = new();
+    /// <summary>The effective judgement mode that selects the timing tables.</summary>
     private readonly BmsJudgementMode mode;
+    /// <summary>The active client and result-window flags for this configuration.</summary>
     private readonly BmsJudgementModifiers modifiers;
 
+    /// <summary>Whether this configuration uses the LR2oraja timing and settlement policy.</summary>
     private bool lr2 => modifiers.HasFlag(BmsJudgementModifiers.Lr2oraja);
 
     private BmsJudgementRules(BmsJudgementMode mode, BmsJudgementModifiers modifiers)
@@ -27,16 +34,22 @@ public sealed class BmsJudgementRules
         => configurations.GetOrAdd((modifiers.HasFlag(BmsJudgementModifiers.Lr2oraja) ? BmsJudgementMode.SevenKey : mode, modifiers),
             static key => new BmsJudgementRules(key.Item1, key.Item2));
 
+    /// <summary>Maximum lookback from the head for empty POOR in microseconds. Input exactly at that boundary is excluded.</summary>
     public long SearchWindow => lr2 ? 1_000_000 : 500_000;
 
+    /// <summary>Required candidate selection policy for this configuration. Null leaves selection to the caller.</summary>
     public BmsSelection? SelectionOverride => lr2 ? BmsSelection.Combo : null;
 
+    /// <summary>Whether BAD counts as an empty judgement while the head or tap remains pending.</summary>
     public bool NonConsumingBad => !lr2 && mode == BmsJudgementMode.Pms;
 
+    /// <summary>The early-release deferral in microseconds for PMS. Zero disables deferral.</summary>
     public long ReleaseGrace => NonConsumingBad ? 200_000 : 0;
 
+    /// <summary>Whether an accepted BAD on a hold head immediately settles its tail.</summary>
     public bool ImmediateBadHead => lr2;
 
+    /// <summary>Whether empty POOR breaks combo in this configuration.</summary>
     public bool EmptyPoorBreaksCombo => !lr2 && mode is BmsJudgementMode.FiveKey or BmsJudgementMode.Pms;
 
     public double RateForRank(int rank) => lr2
@@ -159,6 +172,12 @@ public sealed class BmsJudgementRules
     }
 }
 
+/// <summary>Endpoint timing tables and rule construction policy for a resolved judgement rate.</summary>
+/// <param name="rules">The profile-wide settlement options for building note rules.</param>
+/// <param name="normal">Timing definition for key taps and key hold heads.</param>
+/// <param name="scratch">Timing definition for directional scratch taps and hold heads.</param>
+/// <param name="longNoteTail">Timing definition for key hold tails.</param>
+/// <param name="longScratchTail">Timing definition for directional scratch hold tails.</param>
 public sealed class BmsTimingProfile(
     BmsJudgementRules rules,
     BmsTimingDefinition normal,
@@ -166,6 +185,7 @@ public sealed class BmsTimingProfile(
     BmsTimingDefinition longNoteTail,
     BmsTimingDefinition longScratchTail)
 {
+    /// <summary>Reusable rules keyed by note kind and whether the note uses a directional control.</summary>
     private readonly ConcurrentDictionary<(KeyNoteKind, bool), INoteRule> noteRules = new();
 
     public BmsTimingDefinition GetTiming(bool directional, bool tail)

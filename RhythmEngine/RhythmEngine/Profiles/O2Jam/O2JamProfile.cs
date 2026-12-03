@@ -19,6 +19,8 @@ public enum O2JamDifficulty
     Hard,
 }
 
+/// <param name="Difficulty">Health difficulty for the Open2Jam profile. Defaults to <see cref="O2JamDifficulty.Normal"/>.</param>
+/// <param name="BeatBasedWindows">Whether to derive judgement windows from chart beats. Defaults to <see langword="true"/>. When false, the fixed COOL, GOOD, and BAD windows extend 41, 125, and 173 milliseconds on either side.</param>
 public sealed record O2JamOptions(O2JamDifficulty Difficulty = O2JamDifficulty.Normal, bool BeatBasedWindows = true);
 
 /// <summary>Versioned Open2Jam compatibility configuration, including its JAM and pill rules.</summary>

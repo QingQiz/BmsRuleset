@@ -57,8 +57,19 @@ public enum MalodyVVersion
 /// <summary>
 /// Optional overrides for host-defined gauges or timing calibration.
 /// </summary>
+/// <param name="Health">Replacement health configuration. Null selects the built-in Malody health rules.</param>
+/// <param name="MobileWindows">Replacement head timing windows in microseconds, keyed by judge for Classic Mobile and V Standard. Null or a missing judge entry selects the built-in windows.</param>
 public sealed record MalodyCalibration(HealthConfiguration? Health = null, ImmutableDictionary<MalodyJudge, TimingWindows>? MobileWindows = null);
 
+/// <summary>Client, judge and timing options for the Malody Key profile.</summary>
+/// <param name="Client">Client rule family. Defaults to <see cref="MalodyClient.ClassicPc"/>.</param>
+/// <param name="Judge">Judge difficulty used for windows, score and built-in health changes. Defaults to <see cref="MalodyJudge.Climber"/>.</param>
+/// <param name="JudgeAtEnd">Whether V 6.7.22 scores a separate hold-tail judgement. Defaults to false.</param>
+/// <param name="FailOnEmpty">Whether the built-in health rules latch a failure when health reaches zero. Defaults to true.</param>
+/// <param name="AllowEarlyMiss">Whether the V profiles allow a press in the early Miss window to score a Miss. Defaults to true.</param>
+/// <param name="VVersion">Rules version for V Standard and V Pro. Defaults to <see cref="MalodyVVersion.V6722"/>.</param>
+/// <param name="WindowScale">Positive multiplier for V 6.7.22 judgement window widths. Defaults to 1.</param>
+/// <param name="WindowConversionPercent">V 6.7.22 timing conversion percentage from 0 through 100. Positive values widen the Best and Cool bounds toward Good and can adjust the nominal Miss bound. Defaults to zero.</param>
 public sealed record MalodyOptions(
     MalodyClient Client = MalodyClient.ClassicPc,
     MalodyJudge Judge = MalodyJudge.Climber,
@@ -71,8 +82,10 @@ public sealed record MalodyOptions(
 
 public static class MalodyProfile
 {
+    /// <summary>Time in microseconds between consecutive hold-body ticks.</summary>
     internal const long HOLD_TICK_INTERVAL = 100_000;
 
+    /// <summary>Base score points, accuracy points and combo changes for Malody judgement grades.</summary>
     private static readonly ImmutableDictionary<ResultId, ResultValue> result_values = ProfileSupport.Values(
         (MalodyResults.BEST, 1000, 1000, ComboChange.Increment), (MalodyResults.COOL, 750, 750, ComboChange.Increment),
         (MalodyResults.GOOD, 400, 400, ComboChange.Increment), (MalodyResults.MISS, 0, 0, ComboChange.Reset));
