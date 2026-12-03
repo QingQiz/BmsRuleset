@@ -350,6 +350,7 @@ public class BmsPcmVoiceMixerTest
         mixer.SubmitPlayBatch([new BmsVoicePlay(asset, 1, 0, Epoch: 0)]);
 
         BmsPcmTestHelpers.RenderFrames(mixer, 1);
+        Assert.That(asset.IsInUse, Is.False);
         mixer.SubmitPlayBatch([new BmsVoicePlay(asset, 1, 0, Epoch: 1)]);
         var output = BmsPcmTestHelpers.RenderFrames(mixer, 1);
 

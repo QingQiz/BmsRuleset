@@ -226,7 +226,7 @@ internal sealed class BmsPcmPlaybackController : IDisposable
                 continue;
             }
 
-            pendingPlays.Remove(pending.SampleKey);
+            leaseMaintenancePending |= pendingPlays.Remove(pending.SampleKey);
             var play = createPlay(asset, pending.SampleKey, pending.Volume, targetFrame, pending.Offset, pending.Owner, pending.Muted);
             if (asset.TotalFrameCount >= 0 && play.SourceOffsetFrame >= asset.TotalFrameCount)
                 continue;
@@ -260,7 +260,7 @@ internal sealed class BmsPcmPlaybackController : IDisposable
                 continue;
 
             if (stop)
-                pendingPlays.Remove(sampleKey);
+                leaseMaintenancePending |= pendingPlays.Remove(sampleKey);
             else
                 pendingPlays[sampleKey] = pending with { Muted = muted };
         }
@@ -281,7 +281,7 @@ internal sealed class BmsPcmPlaybackController : IDisposable
             return;
         }
 
-        pendingPlays.Remove(sampleKey);
+        leaseMaintenancePending |= pendingPlays.Remove(sampleKey);
         submitSingle(asset, sampleKey, volume, offset);
     }
 
@@ -367,7 +367,7 @@ internal sealed class BmsPcmPlaybackController : IDisposable
             if (!tryGetReadyAsset(sampleKey, offset, out var asset))
                 continue;
 
-            pendingPlays.Remove(sampleKey);
+            leaseMaintenancePending |= pendingPlays.Remove(sampleKey);
             submitSingle(asset, sampleKey, pending.Volume, offset, pending.Owner, pending.Muted);
         }
 
@@ -404,6 +404,17 @@ internal sealed class BmsPcmPlaybackController : IDisposable
             if (chartTime <= endTime)
             {
                 nextLeaseMaintenanceTime = Math.Min(nextLeaseMaintenanceTime, endTime);
+                continue;
+            }
+
+            // A real trigger can arrive outside the chart's estimated use range.
+            // Deferred starts keep their lease until they are submitted or cancelled.
+            if (pendingPlays.ContainsKey(sampleKey))
+                continue;
+
+            if (livePlayIndices.ContainsKey(sampleKey))
+            {
+                leaseMaintenancePending = true;
                 continue;
             }
 

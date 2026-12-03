@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using ManagedBass;
 using NUnit.Framework;
@@ -111,6 +112,53 @@ public class BmsBassFixedRatePcmProcessorTest
         await BmsPcmTestHelpers.WaitForCompletionAsync(first.Asset);
         Assert.That(first.Asset.IsComplete, Is.True);
 
+    }
+
+    [Test]
+    public async Task LateLiveKeysoundCanFinishAfterItsScheduledLeaseExpires()
+    {
+        var directory = Directory.CreateTempSubdirectory("bms-late-keysound");
+        try
+        {
+            File.WriteAllBytes(Path.Combine(directory.FullName, "key.wav"), createWave(44100, 44100, 440));
+            var chartTime = 6000d;
+            var mixer = new BmsPcmVoiceMixer();
+            using var playback = new BmsPcmPlaybackController(new Dictionary<int, BmsSampleDefinition> { [1] = new("key.wav") },
+                directory.FullName, 1, [new BmsSampleUsage(1, 1000)], new BindableDouble(1), () => chartTime, mixer);
+            playback.Initialise(default, chartTime);
+            Assert.That(playback.PreparedSampleKeys, Is.Empty);
+
+            playback.QueueLivePlay(1, 100);
+            var asset = BmsPcmMaintenanceTest.Field<Dictionary<int, BmsPcmAssetLease>>(playback, "leases")[1].Asset;
+            await BmsPcmTestHelpers.WaitForCompletionAsync(asset);
+            var cache = BmsPcmMaintenanceTest.Field<BmsPcmAssetCache>(playback, "assetCache");
+            // Exercise the production budget check without allocating hundreds of megabytes in a test.
+            typeof(BmsPcmAssetCache).GetField("residentPcmBytes", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(cache, 513L * 1024 * 1024);
+
+            playback.Update(chartTime);
+            Assert.That(playback.IsSampleReady(1), Is.True);
+            playback.SubmitLivePlayBatch();
+            playback.Update(chartTime);
+            Assert.That(playback.PreparedSampleKeys, Is.Empty);
+            Assert.That(asset.IsComplete, Is.True, "The queued play still needs the PCM.");
+
+            var first = BmsPcmTestHelpers.RenderFrames(mixer, 256);
+            Assert.That(first.Any(sample => sample != 0), Is.True);
+            playback.Update(chartTime);
+            Assert.That(mixer.ActiveVoiceCount, Is.EqualTo(1));
+            var rest = BmsPcmTestHelpers.RenderFrames(mixer, (int)asset.TotalFrameCount - 256);
+            Assert.That(rest[^512..].Any(sample => sample != 0), Is.True);
+            Assert.That(mixer.ActiveVoiceCount, Is.Zero);
+
+            playback.Update(chartTime);
+            Assert.That(asset.State, Is.EqualTo(BmsPcmAssetState.Disposed));
+        }
+        finally
+        {
+            File.Delete(Path.Combine(directory.FullName, "key.wav"));
+            directory.Delete();
+        }
     }
 
     [TestCase(1.0, false)]

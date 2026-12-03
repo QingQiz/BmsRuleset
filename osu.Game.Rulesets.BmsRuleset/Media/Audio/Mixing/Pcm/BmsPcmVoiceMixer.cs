@@ -74,6 +74,8 @@ internal sealed class BmsPcmVoiceMixer
         {
             var play = sanitise(plays[0]);
             reserveVoiceCapacity(1);
+            // Keep PCM resident from command publication through the last rendered frame.
+            play.Asset.Retain();
             commands.Enqueue(new BmsVoiceCommand(BmsVoiceCommandType.Play, play.TargetFrame, play.Epoch, play));
             return;
         }
@@ -86,6 +88,8 @@ internal sealed class BmsPcmVoiceMixer
         }
 
         reserveVoiceCapacity(plays.Length);
+        foreach (var command in batch)
+            command.Play.Asset.Retain();
         commands.Enqueue(batch);
     }
 
@@ -201,7 +205,7 @@ internal sealed class BmsPcmVoiceMixer
                     if (command.Epoch == currentEpoch && !paused)
                         startVoice(command.Play, frame);
                     else
-                        releaseVoiceReservation();
+                        releaseVoiceReservation(command.Play.Asset);
                     break;
 
                 case BmsVoiceCommandType.Pause:
@@ -292,7 +296,7 @@ internal sealed class BmsPcmVoiceMixer
 
         if (freeSegment == null)
         {
-            releaseVoiceReservation();
+            releaseVoiceReservation(play.Asset);
             return;
         }
 
@@ -302,7 +306,7 @@ internal sealed class BmsPcmVoiceMixer
             assetEnd = Math.Min(assetEnd, clipEnd);
         if (sourceStart >= assetEnd)
         {
-            releaseVoiceReservation();
+            releaseVoiceReservation(play.Asset);
             return;
         }
 
@@ -443,6 +447,7 @@ internal sealed class BmsPcmVoiceMixer
     private void releaseVoice(VoiceSegment segment, int index)
     {
         ref var voice = ref segment.Voices[index];
+        var asset = voice.Asset!;
 
         if (voice.State == BmsPcmVoiceState.Active)
             activeVoices--;
@@ -463,10 +468,14 @@ internal sealed class BmsPcmVoiceMixer
             segment.PreviousRendering = segment.NextRendering = null;
         }
 
-        releaseVoiceReservation();
+        releaseVoiceReservation(asset);
     }
 
-    private void releaseVoiceReservation() => Interlocked.Decrement(ref reservedVoices);
+    private void releaseVoiceReservation(BmsPcmAsset asset)
+    {
+        asset.Release();
+        Interlocked.Decrement(ref reservedVoices);
+    }
 
     private static BmsVoicePlay sanitise(BmsVoicePlay play)
     {

@@ -30,6 +30,15 @@ internal sealed class BmsPcmAsset
     private long originalDurationBits = BitConverter.DoubleToInt64Bits(double.NaN);
     private int state = (int)BmsPcmAssetState.Preparing;
 
+    /// <summary>Called when the final lease or mixer reference is released. Null for assets outside the cache.</summary>
+    private readonly Action? onUnused;
+
+    /// <summary>Number of live cache leases and submitted mixer plays that still need the PCM.</summary>
+    private int referenceCount;
+
+    /// <summary>Most recent release time in system uptime milliseconds, used to order cache eviction.</summary>
+    private long lastReleasedTimestamp;
+
     internal long TotalFrameCount => Interlocked.Read(ref totalFrameCount);
 
     internal long PublishedFrameCount => Interlocked.Read(ref publishedFrameCount);
@@ -53,13 +62,30 @@ internal sealed class BmsPcmAsset
         }
     }
 
-    internal BmsPcmAsset(int sampleRate, int channels)
+    internal BmsPcmAsset(int sampleRate, int channels, Action? onUnused = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channels);
 
         SampleRate = sampleRate;
         Channels = channels;
+        this.onUnused = onUnused;
+    }
+
+    /// <summary>Whether eviction must preserve this asset.</summary>
+    internal bool IsInUse => Volatile.Read(ref referenceCount) != 0;
+
+    /// <summary>Most recent release time in system uptime milliseconds.</summary>
+    internal long LastReleasedTimestamp => Interlocked.Read(ref lastReleasedTimestamp);
+
+    internal void Retain() => Interlocked.Increment(ref referenceCount);
+
+    internal void Release()
+    {
+        // Publish recency before the asset can become an eviction candidate.
+        Interlocked.Exchange(ref lastReleasedTimestamp, Environment.TickCount64);
+        if (Interlocked.Decrement(ref referenceCount) == 0)
+            onUnused?.Invoke();
     }
 
     internal void Publish(BmsPcmChunk chunk)

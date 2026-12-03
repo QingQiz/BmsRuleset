@@ -262,12 +262,16 @@ public class BmsPcmMaintenanceTest
         var cache = new BmsPcmAssetCache((_, _) => throw new InvalidOperationException("Unexpected resource load"));
         var entries = Field<IDictionary>(cache, "entries");
         var entryType = entries.GetType().GenericTypeArguments[1];
+        var onUnused = Field<Action>(cache, "onAssetUnused");
         var leases = new BmsPcmAssetLease[count];
         for (var i = 0; i < count; i++)
         {
             var key = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var asset = new BmsPcmAsset(44100, 2, onUnused);
+            asset.Publish(new BmsPcmChunk(0, 1, [0.1f, 0.1f]));
+            asset.Complete(1);
             entries.Add(key, Activator.CreateInstance(entryType, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null, [CreateAsset()], null));
+                null, [asset], null));
             leases[i] = cache.Acquire(key);
         }
 

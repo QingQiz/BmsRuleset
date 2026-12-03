@@ -18,6 +18,9 @@ internal sealed class BmsPcmAssetCache : IDisposable
     private readonly ConcurrentDictionary<string, CacheEntry> entries = new();
     private readonly object lifecycleLock = new();
 
+    /// <summary>Shared notification that an asset's final reference was released.</summary>
+    private readonly Action onAssetUnused;
+
     private long residentPcmBytes;
     private int evictionRequested = 1;
     private bool disposed;
@@ -27,6 +30,7 @@ internal sealed class BmsPcmAssetCache : IDisposable
     {
         ArgumentNullException.ThrowIfNull(sourceFactory);
         this.sourceFactory = sourceFactory;
+        onAssetUnused = requestEviction;
         processingSlots = new SemaphoreSlim(2, 2);
     }
 
@@ -38,8 +42,8 @@ internal sealed class BmsPcmAssetCache : IDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             var entry = entries.GetOrAdd(resourceIdentity, createEntry);
-            entry.AddReference();
-            return new BmsPcmAssetLease(entry.Asset, entry.Ready, () => release(entry));
+            entry.Asset.Retain();
+            return new BmsPcmAssetLease(entry.Asset, entry.Ready, entry.Asset.Release);
         }
     }
 
@@ -58,9 +62,10 @@ internal sealed class BmsPcmAssetCache : IDisposable
             if (disposed)
                 return;
 
+            // This lock excludes new leases, and mixer submissions retain PCM under an existing lease.
             var candidates = entries
-                .Where(pair => pair.Value.ReferenceCount == 0 && pair.Value.Asset.IsComplete)
-                .OrderBy(pair => pair.Value.LastReleasedTimestamp)
+                .Where(pair => !pair.Value.Asset.IsInUse && pair.Value.Asset.IsComplete)
+                .OrderBy(pair => pair.Value.Asset.LastReleasedTimestamp)
                 .ToArray();
 
             foreach (var candidate in candidates)
@@ -68,9 +73,7 @@ internal sealed class BmsPcmAssetCache : IDisposable
                 if (Interlocked.Read(ref residentPcmBytes) <= default_soft_budget)
                     break;
 
-                // Share the acquisition lock so a newly acquired lease cannot be detached
-                // from the cache or have its PCM disposed while it is in use.
-                if (candidate.Value.ReferenceCount != 0 || !entries.TryRemove(candidate.Key, out var removed))
+                if (!entries.TryRemove(candidate.Key, out var removed))
                     continue;
 
                 var bytes = removed.Asset.ResidentBytes;
@@ -114,7 +117,7 @@ internal sealed class BmsPcmAssetCache : IDisposable
 
     private CacheEntry createEntry(string resourceIdentity)
     {
-        var asset = new BmsPcmAsset(BmsFixedRatePcmProcessor.OUTPUT_SAMPLE_RATE, BmsFixedRatePcmProcessor.OUTPUT_CHANNELS);
+        var asset = new BmsPcmAsset(BmsFixedRatePcmProcessor.OUTPUT_SAMPLE_RATE, BmsFixedRatePcmProcessor.OUTPUT_CHANNELS, onAssetUnused);
         var entry = new CacheEntry(asset);
         entry.Completion = Task.Run(() => processEntry(resourceIdentity, entry), CancellationToken.None);
         return entry;
@@ -138,7 +141,7 @@ internal sealed class BmsPcmAssetCache : IDisposable
                 var bytes = (long)chunk.Samples.Length * sizeof(float);
                 var resident = Interlocked.Add(ref residentPcmBytes, bytes);
                 if (resident > default_soft_budget && resident - bytes <= default_soft_budget)
-                    Interlocked.Exchange(ref evictionRequested, 1);
+                    requestEviction();
 
                 if (entry.Asset.PublishedFrameCount >= default_startup_frames)
                 {
@@ -152,7 +155,7 @@ internal sealed class BmsPcmAssetCache : IDisposable
             }
 
             entry.Asset.Complete(entry.Asset.PublishedFrameCount);
-            Interlocked.Exchange(ref evictionRequested, 1);
+            requestEviction();
             entry.MarkReady();
         }
         catch (OperationCanceledException) when (disposalCancellation.IsCancellationRequested)
@@ -173,40 +176,18 @@ internal sealed class BmsPcmAssetCache : IDisposable
         }
     }
 
-    private void release(CacheEntry entry)
-    {
-        lock (lifecycleLock)
-        {
-            entry.ReleaseReference();
-            // Update coalesces a frame's releases into one eviction pass.
-            Interlocked.Exchange(ref evictionRequested, 1);
-        }
-    }
+    // The mixer can release the last reference from its audio callback.
+    private void requestEviction() => Interlocked.Exchange(ref evictionRequested, 1);
 
     private sealed class CacheEntry(BmsPcmAsset asset)
     {
         private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int referenceCount;
 
         internal BmsPcmAsset Asset { get; } = asset;
 
         internal Task Ready => ready.Task;
 
         internal Task Completion { get; set; } = Task.CompletedTask;
-
-        internal int ReferenceCount => Volatile.Read(ref referenceCount);
-
-        internal long LastReleasedTimestamp { get; private set; }
-
-        internal void AddReference() => Interlocked.Increment(ref referenceCount);
-
-        internal void ReleaseReference()
-        {
-            if (Interlocked.Decrement(ref referenceCount) < 0)
-                throw new InvalidOperationException("A PCM asset lease was released more than once.");
-
-            LastReleasedTimestamp = Environment.TickCount64;
-        }
 
         internal void MarkReady()
         {
