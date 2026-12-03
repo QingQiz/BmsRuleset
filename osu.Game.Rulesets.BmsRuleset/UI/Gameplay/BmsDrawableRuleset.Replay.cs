@@ -1,7 +1,7 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using RhythmEngine.Hosting;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using osu.Game.Input.Handlers;
@@ -34,9 +34,8 @@ public partial class BmsDrawableRuleset
     protected override ReplayInputHandler CreateReplayInputHandler(Replay replay)
     {
         var playfield = (BmsPlayfield)Playfield;
-        var cadence = playfield.EngineChart.Profile.ReplayFrameInterval is { } interval
-            ? new BmsReplayCadence(Math.Min(GameplayStartTime, replay.Frames.Count > 0 ? replay.Frames.Min(frame => frame.Time) : 0), interval)
-            : (BmsReplayCadence?)null;
+        var cadence = ReplayCadence.Create(playfield.EngineChart.Configuration.ReplayFrameInterval,
+            GameplayStartTime, replay.Frames.Count > 0 ? replay.Frames.Min(frame => frame.Time) : 0);
         var handler = new BmsFramedReplayInputHandler(replay, playfield.CompleteAtEnd) { Cadence = cadence };
         handler.ConfigureSeeking(() => gameplayClockContainer?.CurrentTime,
             (time, position) => seekReplay(replay, time, position),

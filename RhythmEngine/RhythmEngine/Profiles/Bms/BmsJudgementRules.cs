@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using RhythmEngine.Core;
 using RhythmEngine.Profiles.Common;
 
@@ -21,7 +22,7 @@ public sealed class BmsJudgementRules
     private readonly BmsJudgementModifiers modifiers;
 
     /// <summary>Whether this configuration uses the LR2oraja timing and settlement policy.</summary>
-    private bool lr2 => modifiers.HasFlag(BmsJudgementModifiers.Lr2oraja);
+    internal bool UsesLr2Oraja => modifiers.HasFlag(BmsJudgementModifiers.Lr2oraja);
 
     private BmsJudgementRules(BmsJudgementMode mode, BmsJudgementModifiers modifiers)
     {
@@ -35,24 +36,30 @@ public sealed class BmsJudgementRules
             static key => new BmsJudgementRules(key.Item1, key.Item2));
 
     /// <summary>Maximum lookback from the head for empty POOR in microseconds. Input exactly at that boundary is excluded.</summary>
-    public long SearchWindow => lr2 ? 1_000_000 : 500_000;
+    public long SearchWindow => UsesLr2Oraja ? 1_000_000 : 500_000;
 
     /// <summary>Required candidate selection policy for this configuration. Null leaves selection to the caller.</summary>
-    public BmsSelection? SelectionOverride => lr2 ? BmsSelection.Combo : null;
+    public BmsSelection? SelectionOverride => UsesLr2Oraja ? BmsSelection.Combo : null;
+
+    public Func<InputArbitrationContext, ImmutableArray<InputCandidate>> CreateCandidateSelector(Chart chart, BmsSelection selection)
+    {
+        var effectiveSelection = SelectionOverride ?? selection;
+        return context => BmsProfiles.SelectCandidates(context, chart, effectiveSelection);
+    }
 
     /// <summary>Whether BAD counts as an empty judgement while the head or tap remains pending.</summary>
-    public bool NonConsumingBad => !lr2 && mode == BmsJudgementMode.Pms;
+    public bool NonConsumingBad => !UsesLr2Oraja && mode == BmsJudgementMode.Pms;
 
     /// <summary>The early-release deferral in microseconds for PMS. Zero disables deferral.</summary>
     public long ReleaseGrace => NonConsumingBad ? 200_000 : 0;
 
     /// <summary>Whether an accepted BAD on a hold head immediately settles its tail.</summary>
-    public bool ImmediateBadHead => lr2;
+    public bool ImmediateBadHead => UsesLr2Oraja;
 
     /// <summary>Whether empty POOR breaks combo in this configuration.</summary>
-    public bool EmptyPoorBreaksCombo => !lr2 && mode is BmsJudgementMode.FiveKey or BmsJudgementMode.Pms;
+    public bool EmptyPoorBreaksCombo => !UsesLr2Oraja && mode is BmsJudgementMode.FiveKey or BmsJudgementMode.Pms;
 
-    public double RateForRank(int rank) => lr2
+    public double RateForRank(int rank) => UsesLr2Oraja
         ? rank switch { 0 => .25, 1 => .5, 3 => 1, _ => .75 }
         : (mode == BmsJudgementMode.Pms ? pms_rank_rates : rank_rates)[Math.Clamp(rank, 0, 4)];
 
@@ -69,7 +76,7 @@ public sealed class BmsJudgementRules
 
     private BmsTimingProfile createProfile(double rate)
     {
-        if (lr2)
+        if (UsesLr2Oraja)
         {
             var head = lr2Windows(rate, false);
             var tail = lr2Windows(rate, true);

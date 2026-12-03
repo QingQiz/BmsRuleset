@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using RhythmEngine.Core;
+using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Bms;
 using osu.Framework.Timing;
 using osu.Game.Replays;
@@ -113,15 +114,12 @@ internal static class BmsReplaySimulation
     {
         var algorithm = BmsReplayFrame.GetAlgorithm(replay);
         var rates = mods.OfType<IApplicableToRate>().ToArray();
-        var frameInterval = engine.Profile.ReplayFrameInterval;
         var pressed = new HashSet<BmsAction>();
         var nextInput = 0;
         var firstFrameTime = frames.Length > 0 ? frames[0].Time : 0;
-        var start = frameInterval.HasValue
-            ? Math.Min(firstFrameTime, beatmap.HitObjects.FirstOrDefault()?.StartTime - 2000 ?? 0)
-            : Math.Min(0, Math.Min(firstFrameTime, engine.EarliestInputTime));
+        var cadence = ReplayCadence.Create(engine.ReplayFrameInterval, beatmap.HitObjects.FirstOrDefault()?.StartTime - 2000 ?? 0, firstFrameTime);
+        var start = cadence?.StartTime ?? Math.Min(0, Math.Min(firstFrameTime, engine.EarliestInputTime));
         var time = resume?.Time ?? Math.Min(targetTime, start);
-        var cadence = frameInterval is { } interval ? new BmsReplayCadence(start, interval) : (BmsReplayCadence?)null;
         var idleTime = cadence?.NextIdleTimeAfter(resume?.Time ?? double.NegativeInfinity) ?? double.PositiveInfinity;
 
         if (resume?.LastFrame is { } lastFrame)
@@ -164,7 +162,7 @@ internal static class BmsReplaySimulation
                 pressed = actions;
             }
 
-            if (!cadence.HasValue || time == idleTime || nextInput > firstInput)
+            if (!cadence.HasValue || ReplayCadence.IsJudgementFrame(time, idleTime, nextInput > firstInput))
                 engine.ProcessFrame(frame, time - previousTime, algorithm, frameAt);
 
             if (time == idleTime)

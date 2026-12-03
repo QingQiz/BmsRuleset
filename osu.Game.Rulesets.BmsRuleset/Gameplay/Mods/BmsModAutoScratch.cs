@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics.Sprites;
@@ -71,7 +70,7 @@ public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHi
         release = onRelease;
         var schedule = new List<(double Time, uint Actions)>();
         var actions = 0u;
-        foreach (var point in new BmsAutoGenerator(beatmap, compiled, scratchOnly: true).GenerateActionPoints().OrderBy(p => p.Time).ThenBy(p => p.Press))
+        foreach (var point in new BmsAutoGenerator(beatmap, compiled, scratchOnly: true).GenerateActionPoints())
         {
             var direction = 1u << Array.IndexOf(scratch_actions, point.Action);
             actions = point.Press ? actions | direction : actions & ~direction;

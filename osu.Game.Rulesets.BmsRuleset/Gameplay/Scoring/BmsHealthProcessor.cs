@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RhythmEngine.Core;
+using RhythmEngine.Hosting;
 using osu.Framework.Bindables;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
@@ -93,12 +94,12 @@ public partial class BmsHealthProcessor : HealthProcessor
         return configuration;
     }
 
-    internal void ApplyEngineState(JudgementSession session)
+    internal void ApplyEngineState(SessionFrame frame)
     {
-        score = session.Score;
-        Model.Apply(session.Health);
-        Outcome = session.Outcome;
-        if (!session.Completed && Outcome == SessionOutcome.Failed)
+        score = frame.Score;
+        Model.Apply(frame.Health);
+        Outcome = frame.Outcome;
+        if (!frame.Completed && Outcome == SessionOutcome.Failed)
             TriggerFailure();
     }
 
@@ -119,7 +120,6 @@ public partial class BmsHealthProcessor : HealthProcessor
     public bool HasPassedAtEnd()
     {
         Model.ResolveEndResult();
-        Outcome = configuration!.EvaluateOutcome(new SessionOutcomeContext(true, CurrentHealth, score, plan));
         return Outcome == SessionOutcome.Cleared;
     }
 

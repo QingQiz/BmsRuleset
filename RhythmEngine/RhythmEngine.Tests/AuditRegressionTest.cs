@@ -24,6 +24,22 @@ public class AuditRegressionTest
         Assert.That(session.Completed, Is.True);
     }
 
+    [TestCase(-1799, -1400, 0)]
+    [TestCase(1_000_600, 1_000_999, 1_000_000)]
+    public void Lr2CompilesShortHoldsOnItsOwnClock(long head, long tail, long expectedHead)
+    {
+        var profile = Lr2Beta3Profile.Create(new KeyChart(1, [new KeyNote(0, 0, head, tail, KeyNoteKind.Hold)]));
+        var note = profile.Chart.Notes.Single();
+        Assert.That((note.StartTime, note.EndTime), Is.EqualTo((expectedHead, expectedHead + 1000)));
+
+        var session = profile.CreateRecordingSession();
+        var press = expectedHead + 500;
+        var release = expectedHead + 1500;
+        session.AdvanceTo(press, [new InputEvent(press, 0, true)]);
+        session.AdvanceTo(release, [new InputEvent(release, 0, false)]);
+        Assert.That(session.GetEventsSince(0).Single().Result, Is.EqualTo(BmsResults.PGREAT));
+    }
+
     [TestCase(900, 1200, "held")]
     [TestCase(900, 1250, "let-go")]
     [TestCase(1050, 1299, "held")]

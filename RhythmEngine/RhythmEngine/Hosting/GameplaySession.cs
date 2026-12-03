@@ -25,6 +25,9 @@ public sealed class GameplaySession : IGameplaySession
     public string ProfileId => configuration.ProfileId;
 
     /// <inheritdoc />
+    public long? Time => session.CurrentTime;
+
+    /// <inheritdoc />
     public SessionFrame Current => frame([], true);
 
     public GameplaySession(Chart chart, SessionConfiguration configuration)
@@ -43,7 +46,12 @@ public sealed class GameplaySession : IGameplaySession
     }
 
     public SessionFrame AdvanceTo(long time, ReadOnlySpan<InputEvent> inputs = default)
-        => frame(session.AdvanceTo(time, inputs).Transitions, false);
+        => frame(session.AdvanceTo(time, inputs));
+
+    public SessionFrame AdvanceFrame(long time, ReadOnlySpan<InputEvent> inputs = default)
+        => frame(session.AdvanceFrame(time, inputs));
+
+    public SessionFrame EndAt(long time) => frame(session.EndAt(time));
 
     public SessionFrame Reconstruct(long time, ReadOnlySpan<InputEvent> replayInputs)
     {
@@ -66,7 +74,12 @@ public sealed class GameplaySession : IGameplaySession
 
     public NoteSnapshot GetNote(int noteId) => session.GetNote(noteId);
 
-    private SessionFrame frame(ImmutableArray<NoteTransition> transitions, bool isSnapshot)
+    private SessionFrame frame(JudgementBatch batch) => frame(batch.Transitions, false, batch.Inputs);
+
+    private SessionFrame frame(ImmutableArray<NoteTransition> transitions, bool isSnapshot, ImmutableArray<InputDispatch> inputs = default)
         => new(generation, isSnapshot, session.CurrentTime, transitions, isSnapshot ? session.GetNotes() : [],
-            session.Score, session.Health, session.MaximumScore, session.Completed, session.Outcome);
+            session.Score, session.Health, session.MaximumScore, session.Completed, session.Outcome)
+        {
+            Inputs = inputs.IsDefault ? [] : inputs,
+        };
 }

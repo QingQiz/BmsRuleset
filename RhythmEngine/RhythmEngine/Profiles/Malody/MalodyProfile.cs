@@ -173,7 +173,14 @@ public static class MalodyProfile
                 "V's F toggle is read by Slide's load path and replay recording; P is read by the pause panel. Neither adds a Key judgement policy. Pause and physical control mapping remain host responsibilities.",
             ]);
         var health = calibration.Health ?? createHealth(options);
-        return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, createScore(options.Judge, !classic), health, ProfileSupport.Oldest), descriptor)
+        var configuration = new SessionConfiguration(descriptor.Id, createScore(options.Judge, !classic), health, ProfileSupport.Oldest)
+        {
+            Autoplay = static (compiled, _) => Autoplay.PlanByLane(compiled, Autoplay.JudgementTimes,
+                static note => note.EndTime > note.StartTime,
+                // Give the final body tick one engine tick before lifting, unless the next head needs the key.
+                static (note, _, next) => Math.Min(Time.ToMilliseconds(note.EndTime + 1), next ?? double.PositiveInfinity)),
+        };
+        return new CompiledProfile(chart, configuration, descriptor)
         {
             HoldPresentation = timing == null ? presentClassicHold : presentCurrentVHold,
         };

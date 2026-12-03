@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RhythmEngine.Hosting;
 using osu.Framework.Input.StateChanges;
 using osu.Framework.Input.States;
 using osu.Game.Replays;
@@ -13,7 +14,7 @@ internal readonly record struct BmsReplayPosition(double Time, BmsReplayFrame? L
 
 public class BmsFramedReplayInputHandler(Replay replay, Action<double>? onEnd = null) : FramedReplayInputHandler<BmsReplayFrame>(replay)
 {
-    internal BmsReplayCadence? Cadence { get; init; }
+    internal ReplayCadence? Cadence { get; init; }
 
     internal bool IsJudgementFrame { get; private set; } = true;
 
@@ -82,7 +83,7 @@ public class BmsFramedReplayInputHandler(Replay replay, Action<double>? onEnd = 
         var idleTime = cadence.NextIdleTimeAfter(CurrentTime);
         var previous = CurrentFrame;
         var next = base.SetFrameFromTime(Math.Min(time, idleTime));
-        IsJudgementFrame = next.HasValue && (next == idleTime || !ReferenceEquals(previous, CurrentFrame));
+        IsJudgementFrame = next is { } step && ReplayCadence.IsJudgementFrame(step, idleTime, !ReferenceEquals(previous, CurrentFrame));
         return next;
     }
 

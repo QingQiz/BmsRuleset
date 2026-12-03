@@ -8,7 +8,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI;
@@ -51,45 +50,17 @@ internal sealed class Lr2Beta3GameplayProfile : BmsGameplayProfile
     internal override double RatingWindowFor(BmsBeatmap beatmap)
         => Time.ToMilliseconds(Lr2Beta3Profile.GetTiming(originalRank(beatmap.Rank), false).HeadWindows.Entries.Single(window => window.Result == BmsResults.GREAT).Late);
 
-    internal override (long Start, long End) EngineNoteTimes(KeyNoteKind kind, long start, long end)
-    {
-        // Truncate only the engine's clock; visuals and samples keep the imported times.
-        start = Math.Max(0, start / 1000 * 1000);
-        return (start, kind == KeyNoteKind.Hold ? Math.Max(start + 1000, end / 1000 * 1000) : start);
-    }
-
     internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                 Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
     {
-        // Completion must also respect the host's unquantised chart/practice endpoint.
-        var lastEnd = beatmap.PracticeEndTime ?? (objects.Length == 0 ? 0 : double.NegativeInfinity);
-        foreach (var note in objects)
-            lastEnd = Math.Max(lastEnd, note is BmsLongNote hold ? hold.EndTime : note.StartTime);
-        var endTime = Time.FromMilliseconds(lastEnd);
-
         var native = Lr2Beta3Profile.Create(source,
             new Lr2Beta3Options(originalRank(beatmap.Rank), Total: originalTotal(beatmap.Total)));
         return (native.Chart, native.Configuration with
         {
             Health = BmsEngineGauge.CreateDefault(objects, native.Chart.ScorePlan, this),
-            IsComplete = context => context.NotesRetired && context.Time >= endTime,
+            // The host's unquantised chart or practice endpoint also gates completion.
+            IsComplete = context => context.NotesRetired && context.Time >= source.EndTime,
         }, native.HoldPresentation!);
-    }
-
-    internal override IEnumerable<BmsAutoGenerator.ActionPoint> GenerateAutoplayActions(BmsBeatmap beatmap, BmsEngineChart compiled)
-    {
-        return compiled.Chart.Notes.GroupBy(note => note.Lane).SelectMany(lane =>
-        {
-            var action = BmsKeyBindingConfiguration.ActionForColumn(beatmap.LayoutVariant, lane.Key)!.Value;
-            var notes = lane.ToArray();
-            return notes.SelectMany((note, index) =>
-            {
-                var start = Time.ToMilliseconds(note.StartTime);
-                var next = index + 1 < notes.Length ? Time.ToMilliseconds(notes[index + 1].StartTime) : (double?)null;
-                var release = compiled.Objects[note.Id] is BmsLongNote ? Time.ToMilliseconds(note.EndTime) : TapReleaseTime(start, next);
-                return new[] { new BmsAutoGenerator.ActionPoint(start, action, true), new BmsAutoGenerator.ActionPoint(release, action, false) };
-            });
-        });
     }
 
     internal override SessionConfiguration ConfigureSession(BmsEngineChart compiled, BmsJudgementAlgorithm? algorithm, HealthConfiguration health)

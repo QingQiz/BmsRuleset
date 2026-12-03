@@ -153,6 +153,33 @@ public sealed class JudgementSession
     /// </summary>
     public JudgementBatch AdvanceTo(long time, ReadOnlySpan<InputEvent> inputs = default)
     {
+        validateAdvance(time, inputs, allowCurrentTime: false);
+        return advance(time, inputs);
+    }
+
+    internal JudgementBatch AdvanceFrame(long time, ReadOnlySpan<InputEvent> inputs)
+    {
+        validateAdvance(time, inputs, allowCurrentTime: true);
+
+        var split = 0;
+        while (split < inputs.Length && inputs[split].Time == CurrentTime)
+            split++;
+
+        if (split == 0)
+            return advance(time, inputs);
+
+        // A later batch at the closed timestamp must retain the timer and input order already published.
+        var appended = AppendInputs(inputs[..split]);
+        var advanced = advance(time, inputs[split..]);
+        return new JudgementBatch(appended.Transitions.AddRange(advanced.Transitions),
+            appended.Inputs.AddRange(advanced.Inputs.Select(input => input with
+            {
+                FirstTransitionIndex = input.FirstTransitionIndex + appended.Transitions.Length,
+            })));
+    }
+
+    private void validateAdvance(long time, ReadOnlySpan<InputEvent> inputs, bool allowCurrentTime)
+    {
         if (CurrentTime is { } current && time < current)
             throw new ArgumentOutOfRangeException(nameof(time), "Rewind using Reset and replay, or restore an independent clone.");
 
@@ -161,12 +188,16 @@ public sealed class JudgementSession
         foreach (var input in inputs)
         {
             if (input.Lane < 0 || input.Lane >= chart.LaneCount || input.Time > time
-                || (CurrentTime is { } closed && input.Time <= closed) || (previous is { } p && input.Time < p))
+                || (CurrentTime is { } closed && (input.Time < closed || (!allowCurrentTime && input.Time == closed)))
+                || (previous is { } p && input.Time < p))
                 throw new ArgumentException("Inputs require valid lanes, ascending timestamps in the open advance interval.", nameof(inputs));
 
             previous = input.Time;
         }
+    }
 
+    private JudgementBatch advance(long time, ReadOnlySpan<InputEvent> inputs)
+    {
         var transitions = new List<NoteTransition>();
         var dispatched = ImmutableArray.CreateBuilder<InputDispatch>();
         var index = 0;

@@ -23,6 +23,9 @@ internal static class BmsEngineRules
     internal static double RateFor(BmsHitObject note, BmsJudgementModifiers modifiers = BmsJudgementModifiers.None)
         => ForBeatmap(note.Beatmap, modifiers).ResolveRate(note.Beatmap.Rank, note.ExRank ?? note.Beatmap.ExRank);
 
+    internal static BmsTimingProfile TimingProfileFor(BmsHitObject note, BmsJudgementModifiers modifiers)
+        => ForBeatmap(note.Beatmap, modifiers).GetProfile(RateFor(note, modifiers));
+
     internal static double RateForRank(BmsLayoutVariant layout, int rank) => ForLayout(layout).RateForRank(rank);
 
     internal static double RateForExRank(BmsLayoutVariant layout, double exRank) => ForLayout(layout).RateForExRank(exRank);
@@ -36,5 +39,5 @@ internal static class BmsEngineRules
         => ForLayout(layout, modifiers).GetProfile(judgementRate).GetTiming(BmsLayout.IsScratchColumn(column, layout), tail);
 
     internal static BmsTimingDefinition GetTiming(BmsHitObject note, bool tail, BmsJudgementModifiers modifiers = BmsJudgementModifiers.None)
-        => GetTiming(note.Beatmap.LayoutVariant, note.Column, RateFor(note, modifiers), tail, modifiers);
+        => TimingProfileFor(note, modifiers).GetTiming(BmsLayout.IsScratchColumn(note.Column, note.Beatmap.LayoutVariant), tail);
 }

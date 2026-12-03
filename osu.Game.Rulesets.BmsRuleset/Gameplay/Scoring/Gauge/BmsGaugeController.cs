@@ -60,7 +60,6 @@ internal sealed class BmsGaugeController : GameplayHealth
     internal override GameplayHealthHistoryEvent CaptureHistory(double time, bool cleared)
     {
         var health = CurrentState;
-        var selected = BmsGaugeHealth.FindClearedLayer([.. gaugeStates.Select(state => state.Profile)], health.Layers);
         return new GameplayHealthHistoryEvent(
             time,
             health,
@@ -73,7 +72,7 @@ internal sealed class BmsGaugeController : GameplayHealth
                         health.Layers[index].HasFailed,
                         state.Profile.IsCleared(health.Layers[index]))),
             ],
-            selected >= 0 ? selected : gaugeStates.Count - 1);
+            BmsGaugeHealth.GetResultLayerIndex([.. gaugeStates.Select(state => state.Profile)], health));
     }
 
     internal override HealthState CurrentState => gaugeStates.Count == 0
@@ -99,7 +98,6 @@ internal sealed class BmsGaugeController : GameplayHealth
     private readonly List<GaugeState> gaugeStates = [];
     private IReadOnlyList<BmsGaugeStateSnapshot>? initialGaugeStates;
 
-    private int activeGaugeIndex;
     private int endResultIndex;
 
     private IBeatmap? beatmap;
@@ -123,7 +121,7 @@ internal sealed class BmsGaugeController : GameplayHealth
             {
                 gaugeStates.RemoveAt(i);
                 layers.RemoveAt(i);
-                activeGaugeIndex = endResultIndex = 0;
+                endResultIndex = 0;
                 continue;
             }
 
@@ -231,7 +229,6 @@ internal sealed class BmsGaugeController : GameplayHealth
         healthState = BmsGaugeHealth.Combine([.. states.Select(state => state.Health)]);
 
         // Sync to active state (first = hardest).
-        activeGaugeIndex = 0;
         endResultIndex = 0;
         resolveActiveState();
     }
@@ -254,15 +251,11 @@ internal sealed class BmsGaugeController : GameplayHealth
         }
 
         healthState = BmsGaugeHealth.Combine(layers.ToImmutable());
-        activeGaugeIndex = 0;
         resolveActiveState();
     }
 
     internal override void ResolveEndResult()
-    {
-        var cleared = BmsGaugeHealth.FindClearedLayer([.. gaugeStates.Select(state => state.Profile)], healthState.Layers);
-        endResultIndex = cleared >= 0 ? cleared : Math.Max(0, gaugeStates.Count - 1);
-    }
+        => endResultIndex = BmsGaugeHealth.GetResultLayerIndex([.. gaugeStates.Select(state => state.Profile)], healthState);
 
     internal override void Reset()
     {
@@ -279,7 +272,6 @@ internal sealed class BmsGaugeController : GameplayHealth
         }
 
         healthState = BmsGaugeHealth.Combine(layers.ToImmutable());
-        activeGaugeIndex = 0;
         endResultIndex = 0;
 
         if (gaugeStates.Count > 0)
@@ -328,26 +320,22 @@ internal sealed class BmsGaugeController : GameplayHealth
         }
 
         healthState = BmsGaugeHealth.Combine(layers.ToImmutable());
-        activeGaugeIndex = 0;
         endResultIndex = 0;
         resolveActiveState();
     }
 
     private void resolveActiveState()
     {
-        while (activeGaugeIndex < gaugeStates.Count && healthState.Layers[activeGaugeIndex].HasFailed)
-            activeGaugeIndex++;
-
-        if (activeGaugeIndex >= gaugeStates.Count)
+        if (healthState.ActiveLayerIndex is not { } activeIndex)
         {
             Health.Value = 0;
             return;
         }
 
-        var active = gaugeStates[activeGaugeIndex];
+        var active = gaugeStates[activeIndex];
         GaugeType = active.GaugeType;
         updateGaugeProfile(active.Profile);
-        Health.Value = healthState.Layers[activeGaugeIndex].Value;
+        Health.Value = healthState.Value;
     }
 
     private void updateGaugeProfile(BmsGaugeProfile profile)

@@ -26,7 +26,7 @@ using osuTK.Graphics;
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 
 /// <summary>The host boundary for a complete engine profile and its osu! result representation.</summary>
-internal abstract partial class GameplayProfile
+internal abstract class GameplayProfile
 {
     private static readonly OsuColour result_colours = new();
 
@@ -51,8 +51,6 @@ internal abstract partial class GameplayProfile
 
         bool isIncompatible(Mod mod) => profiles.Any(profile => profile.Mod != mod && profile.Incompatible.Any(type => type.IsInstanceOfType(mod)));
     }
-
-    internal virtual double? ReplayFrameInterval => null;
 
     internal virtual (long Start, long End) EngineNoteTimes(KeyNoteKind kind, long start, long end) => (start, end);
 

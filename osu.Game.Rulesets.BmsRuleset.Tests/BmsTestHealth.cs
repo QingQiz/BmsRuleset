@@ -1,4 +1,5 @@
 using RhythmEngine.Core;
+using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Bms;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,8 +32,10 @@ internal static class BmsTestHealth
 
     internal static bool EvaluateTestClear(this BmsHealthProcessor health)
     {
-        // Boundary tests supply a final gauge seed; create the same configuration that owns runtime outcome evaluation.
-        health.CreateEngineHealth(new BmsEngineChart(new BmsBeatmap()));
+        // A chart with no scoring opportunities can complete immediately with the supplied gauge seed.
+        var compiled = new BmsEngineChart(new BmsBeatmap());
+        var session = new GameplaySession(compiled.Chart, compiled.Configuration with { Health = health.CreateEngineHealth(compiled) });
+        health.ApplyEngineState(session.AdvanceFrame(0));
         return health.HasPassedAtEnd();
     }
 }

@@ -7,31 +7,35 @@ namespace RhythmEngine.Profiles.Bms;
 
 public static class Lr2Beta3Profile
 {
+    /// <summary>The size of one LR2 judgement clock tick in microseconds.</summary>
+    private const long clock_tick = 1000;
+
     public static CompiledProfile Create(KeyChart source, Lr2Beta3Options? options = null)
     {
         options ??= new Lr2Beta3Options();
         if (options.Rank is < BmsRank.VeryHard or > BmsRank.Easy || !Enum.IsDefined(options.Gauge) || options.Total <= 0)
             throw new ArgumentOutOfRangeException(nameof(options));
-        if (source.Notes.Any(n => n.StartTime < 0 || n.StartTime % 1000 != 0 || n.EndTime % 1000 != 0))
-            throw new ArgumentException("This LR2 preset requires nonnegative integer-millisecond chart times.", nameof(source));
-
         var tap = new Lr2Beta3NoteRule(GetTiming(options.Rank, false));
         var hold = new Lr2Beta3NoteRule(GetTiming(options.Rank, true));
-        var chart = source.Compile(note =>
+        var chart = new Chart(source.LaneCount, source.Notes.Select(note =>
         {
             if (note.Kind is not (KeyNoteKind.Tap or KeyNoteKind.Hold))
                 throw ProfileSupport.Unsupported("LR2 beta3 100201", note.Kind);
-            if (note.Kind == KeyNoteKind.Hold && note.EndTime <= note.StartTime)
-                throw new ArgumentException("LR2 LN endpoints must have positive duration.", nameof(source));
+            if (note.EndTime < note.StartTime)
+                throw new ArgumentException("LR2 notes require ordered chart endpoints.", nameof(source));
 
-            return note.Kind == KeyNoteKind.Hold ? hold : tap;
-        }, note => BmsProfiles.CreateScoringOpportunities(note.Id, note.Kind));
+            var start = Math.Max(0, QuantizeTime(note.StartTime));
+            var isHold = note.Kind == KeyNoteKind.Hold;
+            // A hold whose endpoints collapse onto the same tick still needs a distinct tail.
+            var end = isHold ? Math.Max(checked(start + clock_tick), QuantizeTime(note.EndTime)) : start;
+            return new ChartNote(note.Id, note.Lane, start, end, isHold ? hold : tap);
+        }), source.Notes.SelectMany(note => BmsProfiles.CreateScoringOpportunities(note.Id, note.Kind)));
         var score = BmsProfiles.CreateScore();
         var descriptor = new ProfileDescriptor("lr2-beta3-100201", "LR2body-a46ef15343e4", EvidenceLevel.StaticBinary,
             ["https://www.mediafire.com/file/96m0wbp0aw343pu/LR2_100201.zip/file", "https://archive.org/details/lr2beta3"],
             [
                 "Pins the unmodified beta3 100201 executable. Normal integer-millisecond key play, LN and four standard gauges.",
-                "Importer supplies integer-millisecond chart times and normalized positive TOTAL. PMS, dynamic RANK events, judge mods, course gauges and client frame/audio scheduling are outside this preset.",
+                "The compiler uses integer-millisecond chart times and expects normalized positive TOTAL. PMS, dynamic RANK events, judge mods, course gauges and client frame/audio scheduling are outside this preset.",
             ]);
         return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, score, createHealth(source.Notes.Length, options), context =>
         {
@@ -45,8 +49,15 @@ public static class Lr2Beta3Profile
                 .. shared, .. context.Candidates.Where(c => !c.Shared && (shared.IsEmpty || Math.Abs(c.Offset) <= 200_000))
                     .OrderBy(c => c.Priority).ThenBy(c => c.StartTime).ThenBy(c => c.NoteIndex).Take(1),
             ];
-        }) { KeySounds = KeySoundPolicies.Lr2 }, descriptor) { HoldPresentation = BmsProfiles.Lr2HoldPresentation };
+        })
+        {
+            KeySounds = KeySoundPolicies.Lr2,
+            Autoplay = static (compiled, _) => Autoplay.PlanByLane(compiled, Autoplay.JudgementTimes,
+                static note => note.EndTime > note.StartTime, static (_, tail, _) => tail),
+        }, descriptor) { HoldPresentation = BmsProfiles.Lr2HoldPresentation };
     }
+
+    internal static long QuantizeTime(long time) => time / clock_tick * clock_tick;
 
     public static NoteTiming GetTiming(BmsRank rank, bool hold)
     {
@@ -148,7 +159,7 @@ internal sealed class Lr2Beta3NoteRule(NoteTiming timing) : INoteRule, INoteTimi
         if (!input.Pressed)
             return null;
 
-        var offset = clockTime(input.Time) - context.Note.StartTime;
+        var offset = Lr2Beta3Profile.QuantizeTime(input.Time) - context.Note.StartTime;
         if (Timing.HeadWindows.ResultFor(offset) is not { } grade)
             return null;
 
@@ -163,7 +174,7 @@ internal sealed class Lr2Beta3NoteRule(NoteTiming timing) : INoteRule, INoteTimi
         if (state.Head != null && !input.Pressed)
             return release(context, state);
 
-        var now = clockTime(context.Time);
+        var now = Lr2Beta3Profile.QuantizeTime(context.Time);
         var offset = now - context.Note.StartTime;
         var result = Timing.HeadWindows.ResultFor(offset) ?? BmsResults.EMPTY_POOR;
         if (result == BmsResults.EMPTY_POOR)
@@ -190,13 +201,11 @@ internal sealed class Lr2Beta3NoteRule(NoteTiming timing) : INoteRule, INoteTimi
 
     private NoteUpdate release(NoteContext context, Lr2Beta3NoteState state, bool ended = false)
     {
-        var offset = clockTime(context.Time) - context.Note.EndTime;
+        var offset = Lr2Beta3Profile.QuantizeTime(context.Time) - context.Note.EndTime;
         var dropped = offset < Timing.TailWindows!.EarliestOffset;
         return resolve(context, state, dropped ? BmsResults.BAD : state.Head!, dropped ? HoldReasons.DROP : HoldReasons.RELEASE,
             tailOffset: offset, ended: ended);
     }
-
-    private static long clockTime(long time) => time / 1000 * 1000;
 
     private NoteUpdate resolve(NoteContext context, Lr2Beta3NoteState state, ResultId result, ReasonId? reason,
                                long? headOffset = null, long? tailOffset = null, bool ended = false)

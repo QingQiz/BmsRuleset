@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using RhythmEngine.Core;
+using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Common;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
@@ -24,8 +25,8 @@ internal static class BmsEngineTestAccess
     internal static BmsJudgementEngine CreateEngine(BmsBeatmap beatmap, int column, IBmsJudgementOutput output, GameplayProfile? profile = null)
         => CreateEngine(beatmap, [new BmsJudgementColumnDefinition(column, output)], profile: profile);
 
-    internal static JudgementSession Session(this BmsJudgementEngine engine)
-        => (JudgementSession)typeof(BmsJudgementEngine).GetField("session", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(engine)!;
+    internal static SessionFrame Session(this BmsJudgementEngine engine)
+        => ((IGameplaySession)typeof(BmsJudgementEngine).GetField("session", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(engine)!).Current;
 
     internal static BmsJudgementEngine Engine(this BmsJudgementView column)
         => (BmsJudgementEngine)typeof(BmsJudgementView).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)

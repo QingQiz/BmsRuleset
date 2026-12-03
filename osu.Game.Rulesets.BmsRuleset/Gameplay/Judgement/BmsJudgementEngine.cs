@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using RhythmEngine.Core;
+using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Common;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
@@ -25,12 +26,12 @@ internal sealed class BmsJudgementEngine
     private readonly Dictionary<int, BmsLongNoteEndpointResult> heads = [];
     private readonly BmsEngineChart compiled;
     private readonly Func<BmsEngineChart, HealthConfiguration>? healthFactory;
-    private JudgementSession? session;
-    private readonly Action<JudgementSession>? stateChanged;
+    private IGameplaySession? session;
+    private readonly Action<SessionFrame>? stateChanged;
     private bool processing;
 
     internal BmsJudgementEngine(BmsEngineChart compiled, BmsJudgementColumnDefinition[] definitions,
-                                Func<BmsEngineChart, HealthConfiguration>? healthFactory = null, Action<JudgementSession>? stateChanged = null)
+                                Func<BmsEngineChart, HealthConfiguration>? healthFactory = null, Action<SessionFrame>? stateChanged = null)
     {
         this.compiled = compiled;
         this.healthFactory = healthFactory;
@@ -51,6 +52,8 @@ internal sealed class BmsJudgementEngine
 
     internal GameplayProfile Profile => compiled.Profile;
 
+    internal double? ReplayFrameInterval => compiled.Configuration.ReplayFrameInterval;
+
     internal HoldPresentation PresentHold(BmsLongNote note, NoteSnapshot snapshot, double time, bool held)
         => compiled.PresentHold(note, snapshot, time, held);
 
@@ -60,9 +63,9 @@ internal sealed class BmsJudgementEngine
 
     internal bool HasPendingInputs => pendingInputs.Count > 0;
 
-    internal double CurrentTime => session?.CurrentTime / 1000.0 ?? double.NaN;
+    internal double CurrentTime => session?.Time / 1000.0 ?? double.NaN;
 
-    internal bool IsBeforeCurrentTime(double time) => Time.FromMilliseconds(time) < session?.CurrentTime;
+    internal bool IsBeforeCurrentTime(double time) => Time.FromMilliseconds(time) < session?.Time;
 
     internal BmsJudgementView GetColumn(int index) => columns[index];
 
@@ -104,15 +107,9 @@ internal sealed class BmsJudgementEngine
         try
         {
             var inputs = pendingInputs.Take(count).ToArray();
-            var current = session.CurrentTime;
-            var split = current.HasValue ? Array.FindIndex(inputs, i => i.Time > current) : 0;
-            if (split < 0) split = inputs.Length;
-            var appended = split > 0 ? session.AppendInputs(inputs.AsSpan(0, split)) : null;
-            var advanced = session.AdvanceTo(Time.FromMilliseconds(frame.SimulationTime), inputs.AsSpan(split));
-            if (appended != null)
-                publishBatch(appended, frame, contextAtTime);
-            publishBatch(advanced, frame, contextAtTime);
-            stateChanged?.Invoke(session);
+            var advanced = session.AdvanceFrame(Time.FromMilliseconds(frame.SimulationTime), inputs);
+            publishFrame(advanced, frame, contextAtTime);
+            stateChanged?.Invoke(advanced);
         }
         finally
         {
@@ -124,11 +121,12 @@ internal sealed class BmsJudgementEngine
     internal void CompleteLongNotesAtEnd(in BmsFrameContext frame, Func<double, BmsFrameContext>? contextAtTime = null)
     {
         session ??= createSession(null);
-        publish(session.EndAt(Time.FromMilliseconds(frame.SimulationTime)).Transitions.AsSpan(), frame, contextAtTime);
-        stateChanged?.Invoke(session);
+        var ended = session.EndAt(Time.FromMilliseconds(frame.SimulationTime));
+        publishFrame(ended, frame, contextAtTime);
+        stateChanged?.Invoke(ended);
     }
 
-    private void publishBatch(JudgementBatch batch, BmsFrameContext frame, Func<double, BmsFrameContext>? contextAtTime)
+    private void publishFrame(SessionFrame batch, BmsFrameContext frame, Func<double, BmsFrameContext>? contextAtTime)
     {
         var transitions = batch.Transitions.AsSpan();
         var cursor = 0;
@@ -154,10 +152,10 @@ internal sealed class BmsJudgementEngine
         publish(transitions[cursor..], frame, contextAtTime);
     }
 
-    private JudgementSession createSession(BmsJudgementAlgorithm? algorithm)
+    private IGameplaySession createSession(BmsJudgementAlgorithm? algorithm)
     {
         var health = healthFactory?.Invoke(compiled) ?? compiled.Configuration.Health;
-        return new JudgementSession(compiled.Chart, compiled.Profile.ConfigureSession(compiled, algorithm, health));
+        return new GameplaySession(compiled.Chart, compiled.Profile.ConfigureSession(compiled, algorithm, health));
     }
 
     private void publish(ReadOnlySpan<NoteTransition> transitions, BmsFrameContext frame, Func<double, BmsFrameContext>? contextAtTime)

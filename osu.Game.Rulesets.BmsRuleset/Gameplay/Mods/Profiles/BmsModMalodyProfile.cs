@@ -12,12 +12,9 @@ using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Icons;
@@ -157,29 +154,6 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
 
         internal override double RatingWindowFor(BmsBeatmap beatmap)
             => Time.ToMilliseconds(headWindows.Entries.Single(window => window.Result == MalodyResults.COOL).Late);
-
-        internal override IEnumerable<BmsAutoGenerator.ActionPoint> GenerateAutoplayActions(BmsBeatmap beatmap, BmsEngineChart compiled)
-        {
-            foreach (var lane in compiled.Chart.Notes.GroupBy(note => note.Lane))
-            {
-                if (BmsKeyBindingConfiguration.ActionForColumn(beatmap.LayoutVariant, lane.Key) is not { } action)
-                    continue;
-
-                var notes = lane.ToArray();
-                for (var i = 0; i < notes.Length; i++)
-                {
-                    var note = notes[i];
-                    var start = Time.ToMilliseconds(note.StartTime);
-                    var next = i + 1 < notes.Length ? Time.ToMilliseconds(notes[i + 1].StartTime) : (double?)null;
-                    // Let the final body tick settle before lifting, unless the next head needs the same key.
-                    var release = compiled.Objects[note.Id] is BmsLongNote
-                        ? Math.Min(Time.ToMilliseconds(note.EndTime + 1), next ?? double.PositiveInfinity)
-                        : TapReleaseTime(start, next);
-                    yield return new BmsAutoGenerator.ActionPoint(start, action, true);
-                    yield return new BmsAutoGenerator.ActionPoint(release, action, false);
-                }
-            }
-        }
 
         internal override HitResult HitResultFor(ResultId? result) => result switch
         {

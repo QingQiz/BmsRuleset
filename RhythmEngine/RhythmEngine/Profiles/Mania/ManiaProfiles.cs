@@ -113,10 +113,20 @@ public static class ManiaProfiles
             context => context.Time >= endTime && context.NotesRetired)
         {
             KeySounds = stable ? KeySoundPolicies.ManiaStable : KeySoundPolicies.ManiaLazer,
+            Autoplay = stable ? planStableAutoplay : static (compiled, times) =>
+                Autoplay.PlanInSourceOrder(compiled, times, static rule => ((OrderedNoteRule)rule).Inner),
             RetirementBoundaryAfterHit = stable ? null : OrderedNoteRule.RetirementBoundaryAfterHit,
             RetireNote = stable ? null : OrderedNoteRule.Retire,
             FrameTimerOrder = !stable && options.FrameJudgements ? compareDrawableOrder : null,
+            ReplayFrameInterval = !stable && options.FrameJudgements ? 16 : null,
         }, descriptor) { HoldPresentation = stable ? presentStableHold : presentLazerHold };
+    }
+
+    private static IEnumerable<AutoplayInput> planStableAutoplay(Chart chart, IEnumerable<AutoplayNoteTime> source)
+    {
+        var times = source.ToDictionary(note => note.NoteId);
+        return Autoplay.PlanByLane(chart, note => times[note.Id], static note => note.Rule is StableManiaHoldRule,
+            static (_, tail, _) => tail, releaseTapAtSameTime: true);
     }
 
     private static int compareDrawableOrder(ChartNote a, ChartNote b)

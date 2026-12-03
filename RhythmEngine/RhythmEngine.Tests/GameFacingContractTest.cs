@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using RhythmEngine.Core;
 using RhythmEngine.Hosting;
+using RhythmEngine.Profiles.Bms;
 using RhythmEngine.Profiles.Common;
 using RhythmEngine.Profiles.Malody;
 using RhythmEngine.Profiles.Mania;
@@ -28,6 +29,27 @@ public class GameFacingContractTest
     }
 
     [Test]
+    public void HostFramePreservesAppendedThenNewInputsAndTheirKeySounds()
+    {
+        var profile = BmsProfiles.CreateBeatoraja(new KeyChart(2,
+            [new KeyNote(10, 0, 1_000_000, 1_000_000), new KeyNote(11, 1, 1_100_000, 1_100_000)]));
+        IGameplaySession session = new GameplaySession(profile.Chart, profile.Configuration);
+        session.AdvanceFrame(1_000_000);
+
+        var first = new InputEvent(1_000_000, 0, true);
+        var second = new InputEvent(1_100_000, 1, true);
+        var frame = session.AdvanceFrame(1_100_000, [first, second]);
+
+        Assert.That(frame.Events.Select(result => result.NoteId), Is.EqualTo(new[] { 10, 11 }));
+        Assert.That(frame.Inputs, Is.EqualTo(new[]
+        {
+            new InputDispatch(first, 0, 1, new KeySound(10)),
+            new InputDispatch(second, 1, 1, new KeySound(11)),
+        }));
+        Assert.That(session.Current.Inputs, Is.Empty);
+    }
+
+    [Test]
     public void ReconstructionMarksHistoricalResultsAndReplacesPresentationGeneration()
     {
         var session = createSession();
@@ -37,6 +59,7 @@ public class GameFacingContractTest
         Assert.That(replayed.Events.Single().Result.Value, Is.EqualTo("perfect"));
         Assert.That(replayed.Generation, Is.GreaterThan(missed.Generation));
         Assert.That(replayed.IsSnapshot, Is.True);
+        Assert.That(replayed.Inputs, Is.Empty);
         Assert.That(replayed.Score.Score, Is.EqualTo(1000000));
         Assert.That(session.Current.Events, Is.Empty);
     }

@@ -13,9 +13,6 @@ using osu.Game.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
@@ -148,8 +145,6 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
 
     private sealed class ManiaGameplayProfile(float? overallDifficulty, float? drainRate, bool useLazer, double clockRate, bool classicHitWindows) : GameplayProfile
     {
-        internal override double? ReplayFrameInterval => useLazer ? 16 : null;
-
         private static float originalOd(IBeatmapInfo beatmapInfo)
             => beatmapInfo is { Ruleset.OnlineID: 3 } ? beatmapInfo.Difficulty.OverallDifficulty : default_difficulty;
 
@@ -179,8 +174,6 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
             };
         }
 
-        internal override INoteRule AutoplayRule(INoteRule rule) => useLazer ? ((OrderedNoteRule)rule).Inner : rule;
-
         internal override IEnumerable<KeyValuePair<HitResult, int>> MaximumAuxiliaryResults(ChartNote note)
             => !useLazer && ManiaProfiles.GetStableHoldTicks(note) is > 0 and var ticks ? [new(HitResult.LargeTickHit, ticks)] : [];
 
@@ -194,24 +187,6 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
             var options = new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), drainRate ?? originalHp(beatmap.BeatmapInfo), ClockRate: clockRate, ClassicHitWindows: classicHitWindows, FrameJudgements: useLazer);
             var profile = useLazer ? ManiaProfiles.CreateLazer(source, options) : ManiaProfiles.CreateStable(source, options);
             return (profile.Chart, profile.Configuration, profile.HoldPresentation!);
-        }
-
-        internal override IEnumerable<BmsAutoGenerator.ActionPoint> GenerateAutoplayActions(BmsBeatmap beatmap, BmsEngineChart compiled)
-        {
-            if (useLazer)
-                return base.GenerateAutoplayActions(beatmap, compiled);
-
-            return compiled.Objects.GroupBy(note => note.Column).SelectMany(column =>
-            {
-                var action = BmsKeyBindingConfiguration.ActionForColumn(beatmap.LayoutVariant, column.Key)!.Value;
-                var notes = column.OrderBy(note => note.StartTime).ToArray();
-                return notes.SelectMany((note, index) =>
-                {
-                    var next = index + 1 < notes.Length ? notes[index + 1].StartTime : double.PositiveInfinity;
-                    var release = note is BmsLongNote hold ? hold.EndTime : Math.Min(note.StartTime + 10, note.StartTime + (next - note.StartTime) * 0.9);
-                    return new[] { new BmsAutoGenerator.ActionPoint(note.StartTime, action, true), new BmsAutoGenerator.ActionPoint(release, action, false) };
-                });
-            });
         }
 
         internal override HitResult HitResultFor(ResultId? result) => result switch

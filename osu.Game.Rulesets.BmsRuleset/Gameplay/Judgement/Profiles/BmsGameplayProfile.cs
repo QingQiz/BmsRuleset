@@ -89,35 +89,34 @@ internal partial class BmsGameplayProfile : GameplayProfile
     internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                 Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
     {
-        var chart = new Chart(source.LaneCount, source.Notes.Select(note => new ChartNote(note.Id, note.Lane, note.StartTime, note.EndTime,
-                BmsEngineRules.ForBeatmap(objects[note.Id].Beatmap, TimingModifiers).GetProfile(BmsEngineRules.RateFor(objects[note.Id], TimingModifiers)).CreateRule(note))),
-            source.Notes.SelectMany(note => BmsProfiles.CreateScoringOpportunities(note.Id, note.Kind)));
-        var rules = objects.Length == 0 ? BmsJudgementRules.For(BmsJudgementMode.SevenKey, TimingModifiers) : BmsEngineRules.ForBeatmap(objects[0].Beatmap, TimingModifiers);
-        return (chart, new SessionConfiguration("bms-ruleset-v1", BmsProfiles.CreateScore(rules.EmptyPoorBreaksCombo),
-            BmsEngineGauge.CreateDefault(objects, chart.ScorePlan, this), context => BmsProfiles.SelectCandidates(context, chart, rules.SelectionOverride ?? BmsSelection.Combo),
-            BmsProfiles.CreateCompletion(source, objects.Select(note => BmsEngineRules.GetTiming(note, false, TimingModifiers).PassiveDeadline)))
+        var sourceBeatmap = objects.FirstOrDefault()?.Beatmap;
+        var family = sourceBeatmap == null ? BmsGaugeProfileFamily.SevenKeys : BmsGaugeProfileFamilyProvider.FromLayout(sourceBeatmap.LayoutVariant);
+        return BmsProfiles.CompileGameplay(source, rulesFor(objects), timingFor, family, sourceBeatmap?.Total,
+            (sourceBeatmap as BmsBeatmap)?.PracticeFullGaugeOpportunities, collectKeySoundMarkers);
+
+        (BmsTimingProfile Timing, bool Scratch) timingFor(KeyNote key)
         {
-            KeySounds = CreateKeySoundPolicy(chart, collectKeySoundMarkers),
-        }, HoldPresentation);
+            var note = objects[key.Id];
+            return (BmsEngineRules.TimingProfileFor(note, TimingModifiers),
+                BmsLayout.IsScratchColumn(note.Column, note.Beatmap.LayoutVariant));
+        }
     }
-
-    protected virtual HoldPresentationMapping HoldPresentation => BmsProfiles.BeatorajaHoldPresentation;
-
-    protected virtual KeySoundPolicy CreateKeySoundPolicy(Chart chart, Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
-        => KeySoundPolicies.Beatoraja(chart, collectKeySoundMarkers());
 
     internal override SessionConfiguration ConfigureSession(BmsEngineChart compiled, BmsJudgementAlgorithm? algorithm, HealthConfiguration health)
     {
-        var rules = compiled.Objects.Length == 0 ? BmsJudgementRules.For(BmsJudgementMode.SevenKey, TimingModifiers) : BmsEngineRules.ForBeatmap(compiled.Objects[0].Beatmap, TimingModifiers);
-        var selection = rules.SelectionOverride ?? algorithm switch
+        var selection = algorithm switch
         {
             BmsJudgementAlgorithm.Duration => BmsSelection.Nearest,
             BmsJudgementAlgorithm.Lowest => BmsSelection.Oldest,
             BmsJudgementAlgorithm.Score => BmsSelection.Score,
             _ => BmsSelection.Combo,
         };
-        return compiled.Configuration with { Health = health, SelectCandidates = context => BmsProfiles.SelectCandidates(context, compiled.Chart, selection) };
+        return compiled.Configuration with { Health = health, SelectCandidates = rulesFor(compiled.Objects).CreateCandidateSelector(compiled.Chart, selection) };
     }
+
+    private BmsJudgementRules rulesFor(BmsHitObject[] objects) => objects.Length == 0
+        ? BmsJudgementRules.For(BmsJudgementMode.SevenKey, TimingModifiers)
+        : BmsEngineRules.ForBeatmap(objects[0].Beatmap, TimingModifiers);
 
     internal static ResultId ResultIdFor(HitResult result) => result switch
     {

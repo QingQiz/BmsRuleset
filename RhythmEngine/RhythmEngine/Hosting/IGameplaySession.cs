@@ -29,6 +29,9 @@ public sealed record SessionFrame(
     bool Completed,
     SessionOutcome Outcome)
 {
+    /// <summary>Ordered input dispatches whose transition ranges index this frame's transitions.</summary>
+    public ImmutableArray<InputDispatch> Inputs { get; init; } = [];
+
     /// <summary>Whether the frame's outcome is a clear.</summary>
     public bool Cleared => Outcome == SessionOutcome.Cleared;
 
@@ -46,10 +49,19 @@ public interface IGameplaySession
     /// <summary>Identifier of the active ruleset profile.</summary>
     string ProfileId { get; }
 
+    /// <summary>Processed song time in microseconds, or null before the first advance.</summary>
+    long? Time { get; }
+
     /// <summary>Full presentation snapshot at the current time with an empty transition list.</summary>
     SessionFrame Current { get; }
 
     SessionFrame AdvanceTo(long time, ReadOnlySpan<InputEvent> inputs = default);
+
+    /// <summary>Advances a host frame, appending any leading edges at the previously closed timestamp.</summary>
+    SessionFrame AdvanceFrame(long time, ReadOnlySpan<InputEvent> inputs = default);
+
+    /// <summary>Settles pending interactions at the supplied terminal time, in microseconds.</summary>
+    SessionFrame EndAt(long time);
 
     SessionFrame Reconstruct(long time, ReadOnlySpan<InputEvent> replayInputs);
 

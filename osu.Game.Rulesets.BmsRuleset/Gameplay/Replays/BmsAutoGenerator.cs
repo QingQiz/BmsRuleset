@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using RhythmEngine.Core;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
+using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
@@ -34,7 +36,7 @@ public class BmsAutoGenerator : AutoGenerator<BmsReplayFrame>
     {
         var active = new List<BmsAction>();
 
-        foreach (var point in GenerateActionPoints().OrderBy(p => p.Time).ThenBy(p => p.Press))
+        foreach (var point in GenerateActionPoints())
         {
             if (point.Press)
             {
@@ -53,10 +55,15 @@ public class BmsAutoGenerator : AutoGenerator<BmsReplayFrame>
     internal IEnumerable<ActionPoint> GenerateActionPoints()
     {
         var beatmap = (BmsBeatmap)Beatmap;
-        foreach (var point in compiled.Profile.GenerateAutoplayActions(beatmap, compiled))
+        var source = beatmap.HitObjects.Where(compiled.Ids.ContainsKey)
+            .Select(note => new AutoplayNoteTime(compiled.Ids[note], note.StartTime, note is BmsLongNote hold ? hold.EndTime : note.StartTime));
+        foreach (var input in compiled.Configuration.Autoplay!(compiled.Chart, source))
         {
-            if (!scratchOnly || (BmsKeyBindingConfiguration.ActionToColumn(point.Action, beatmap.LayoutVariant) is { } column && BmsLayout.IsScratchColumn(column, beatmap.LayoutVariant)))
-                yield return point;
+            var action = BmsKeyBindingConfiguration.ActionForColumn(beatmap.LayoutVariant, input.Lane);
+            if (input.Control == 1 && action is { } primary)
+                action = BmsKeyBindingConfiguration.ReverseScratchAction(primary);
+            if (action is { } mapped && (!scratchOnly || BmsLayout.IsScratchColumn(input.Lane, beatmap.LayoutVariant)))
+                yield return new ActionPoint(input.Time, mapped, input.Pressed);
         }
     }
 }

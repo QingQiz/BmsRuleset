@@ -43,6 +43,7 @@ public static partial class BmsProfiles
             context => SelectCandidates(context, compiled, options.Selection))
         {
             KeySounds = KeySoundPolicies.Beatoraja(compiled),
+            Autoplay = static (chart, times) => Autoplay.PlanInSourceOrder(chart, times, static rule => rule),
         }, descriptor) { HoldPresentation = BeatorajaHoldPresentation };
     }
 

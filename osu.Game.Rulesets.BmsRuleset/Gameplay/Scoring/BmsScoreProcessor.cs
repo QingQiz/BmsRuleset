@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using RhythmEngine.Core;
+using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Common;
 using osu.Framework.Bindables;
 using osu.Game.Beatmaps;
@@ -41,10 +42,10 @@ public partial class BmsScoreProcessor : ScoreProcessor
     internal ScoreState EngineScore { get; private set; } = new();
     private bool engineCompleted;
 
-    internal void ApplyEngineState(JudgementSession session)
+    internal void ApplyEngineState(SessionFrame frame)
     {
-        ApplyEngineScore(session.Score);
-        engineCompleted = session.Completed;
+        ApplyEngineScore(frame.Score);
+        engineCompleted = frame.Completed;
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "updateScore")]

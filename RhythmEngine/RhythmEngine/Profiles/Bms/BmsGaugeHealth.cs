@@ -7,14 +7,18 @@ namespace RhythmEngine.Profiles.Bms;
 /// <summary>Layered BMS gauges in the ruleset's 0..1 health units.</summary>
 public static class BmsGaugeHealth
 {
-    public static int FindClearedLayer(ImmutableArray<BmsGaugeProfile> profiles, ImmutableArray<HealthState> layers)
+    /// <summary>Returns the hardest cleared layer, or the final layer when none cleared.</summary>
+    public static int GetResultLayerIndex(ImmutableArray<BmsGaugeProfile> profiles, HealthState health)
+        => findClearedLayer(profiles, health.Layers) ?? health.Layers.Length - 1;
+
+    private static int? findClearedLayer(ImmutableArray<BmsGaugeProfile> profiles, ImmutableArray<HealthState> layers)
     {
         for (var i = 0; i < layers.Length; i++)
         {
             if (profiles[i].IsCleared(layers[i]))
                 return i;
         }
-        return -1;
+        return null;
     }
 
     public static HealthConfiguration Create(
@@ -22,6 +26,7 @@ public static class BmsGaugeHealth
         ImmutableArray<BmsGaugeCalculator> calculators,
         ImmutableArray<HealthState> initial)
     {
+        var profiles = calculators.Select(calculator => calculator.Profile).ToImmutableArray();
         return new HealthConfiguration(Combine(initial), context =>
         {
             var judgement = context.Event;
@@ -54,14 +59,19 @@ public static class BmsGaugeHealth
             ? SessionOutcome.Failed
             : !context.Completed
                 ? SessionOutcome.InProgress
-                : context.Health.Layers.Where((layer, i) => calculators[i].Profile.IsCleared(layer)).Any()
+                : findClearedLayer(profiles, context.Health.Layers).HasValue
                     ? SessionOutcome.Cleared
                     : SessionOutcome.Failed);
     }
 
     public static HealthState Combine(ImmutableArray<HealthState> layers)
     {
-        var active = layers.FirstOrDefault(layer => !layer.HasFailed);
-        return new HealthState(active.Value, layers.All(layer => layer.HasFailed)) { Layers = layers };
+        for (var i = 0; i < layers.Length; i++)
+        {
+            if (!layers[i].HasFailed)
+                return new HealthState(layers[i].Value, false) { Layers = layers, ActiveLayerIndex = i };
+        }
+
+        return new HealthState(0, true) { Layers = layers };
     }
 }

@@ -82,6 +82,9 @@ public readonly record struct HealthState(double Value, bool HasFailed)
 {
     /// <summary>Component gauge states in profile-defined order. Empty for a single gauge.</summary>
     public ImmutableArray<HealthState> Layers { get; init; } = [];
+
+    /// <summary>The zero-based index of the layer supplying the aggregate value, or null when no layer is active.</summary>
+    public int? ActiveLayerIndex { get; init; }
 }
 
 /// <param name="Event">Judgement being applied by the health reducer.</param>
@@ -136,6 +139,12 @@ public sealed record SessionConfiguration(
 {
     /// <summary>Optional policy for gameplay sample dispatch and per-lane sample memory.</summary>
     public KeySoundPolicy? KeySounds { get; init; }
+
+    /// <summary>Input plan for automatic play, or null when this profile supplies none.</summary>
+    public AutoplayPlan? Autoplay { get; init; }
+
+    /// <summary>Replay judgement interval in milliseconds between recorded inputs, or null for ordinary host stepping.</summary>
+    public double? ReplayFrameInterval { get; init; }
 
     /// <summary>Optional traversal order for overdue timers evaluated together at the frame time.</summary>
     internal Comparison<ChartNote>? FrameTimerOrder { get; init; }
