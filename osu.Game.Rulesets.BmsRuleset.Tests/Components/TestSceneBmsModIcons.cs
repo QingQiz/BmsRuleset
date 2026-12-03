@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
@@ -53,6 +55,7 @@ public partial class TestSceneBmsModIcons : OsuTestScene
                             createIcon(new BmsModBranchReplay()),
                             createIcon(new BmsModLr2()),
                             createIcon(new BmsModManiaProfile()),
+                            createIcon(new BmsModMalodyProfile()),
                         ],
                     },
                 ],
@@ -64,8 +67,12 @@ public partial class TestSceneBmsModIcons : OsuTestScene
     public void TestCustomModGlyphsLoad()
     {
         AddUntilStep("all mod icons loaded", () => icons.All(icon => icon.IsLoaded));
-        AddAssert("custom glyphs are selected", () => icons.All(icon =>
-            icon.ChildrenOfType<SpriteIcon>().Any(sprite => sprite.Icon.FontName == "bmsIcons")));
+        AddAssert("custom glyphs are available", () =>
+        {
+            var fontStore = Dependencies.Get<FontStore>();
+            return icons.All(icon => icon.ChildrenOfType<SpriteIcon>().Any(sprite =>
+                sprite.Icon.FontName == "bmsIcons" && fontStore.Get(sprite.Icon.FontName, sprite.Icon.Icon) is { Texture.Available: true }));
+        });
     }
 
     private ModIcon createIcon(Mod mod)

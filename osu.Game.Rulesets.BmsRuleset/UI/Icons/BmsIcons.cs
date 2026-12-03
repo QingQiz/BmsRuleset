@@ -31,5 +31,7 @@ public static class BmsIcons
 
     public static IconUsage Mania => get(0xE00A);
 
+    public static IconUsage Malody => get(0xE00B);
+
     private static IconUsage get(int codepoint) => new((char)codepoint, font_name);
 }

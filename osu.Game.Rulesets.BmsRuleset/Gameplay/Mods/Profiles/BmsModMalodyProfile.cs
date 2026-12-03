@@ -6,6 +6,7 @@ using RhythmEngine.Profiles.Common;
 using RhythmEngine.Profiles.Malody;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
@@ -19,6 +20,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
+using osu.Game.Rulesets.BmsRuleset.UI.Icons;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
@@ -70,6 +72,8 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
     public override LocalisableString Description => BmsStrings.ModMalodyProfile;
 
     public override ModType Type => ModType.Fun;
+
+    public override IconUsage? Icon => BmsIcons.Malody;
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.MalodyClient), nameof(BmsStrings.MalodyClientDescription))]
     public Bindable<BmsMalodyClient> Client { get; } = new(BmsMalodyClient.ClassicPc);

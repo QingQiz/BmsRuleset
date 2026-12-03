@@ -22,6 +22,7 @@ Action<float, float>[] glyphs =
     drawNoBad,
     drawLR2,
     drawMania,
+    drawMalody,
 ];
 
 width = glyphs.Length * glyph_size;
@@ -51,6 +52,19 @@ void drawMania(float cx, float cy)
     drawRoundedBar(cx - 20 * scale, cy - 15 * scale, 9 * scale, 30 * scale, 4.5f * scale);
     drawRoundedBar(cx - 5 * scale, cy - 29 * scale, 10 * scale, 58 * scale, 5 * scale);
     drawRoundedBar(cx + 11 * scale, cy - 15 * scale, 9 * scale, 30 * scale, 4.5f * scale);
+}
+
+void drawMalody(float cx, float cy)
+{
+    // The classic Malody logo layers the folded M over a hexagon. Gaps keep the layers readable in one colour.
+    fillContours(cx, cy,
+    [
+        [(32, 5), (45.5f, 12.8f), (42, 15.4f), (32, 9.6f), (22, 15.4f), (18.5f, 12.8f)],
+        [(7.5f, 19.2f), (10.8f, 17.3f), (11.5f, 22), (11.5f, 43.2f), (14, 44.6f), (14.5f, 49), (7.5f, 45.5f)],
+        [(56.5f, 19.2f), (53.2f, 17.3f), (52.5f, 22), (52.5f, 43.2f), (50, 44.6f), (49.5f, 49), (56.5f, 45.5f)],
+        [(32, 59), (21, 52.7f), (24.2f, 50), (32, 54.4f), (39.8f, 50), (43, 52.7f)],
+        [(12.5f, 11.5f), (32, 25), (51.5f, 11.5f), (47, 52), (37.5f, 46), (38.5f, 28.5f), (32, 33), (25.5f, 28.5f), (26.5f, 46), (17, 52)],
+    ]);
 }
 
 void drawHideScratch(float cx, float cy)
@@ -163,16 +177,21 @@ void drawLR2(float cx, float cy)
         ],
     ];
 
-    const int samples = 4;
+    fillContours(cx, cy, contours);
+}
+
+void fillContours(float cx, float cy, (float X, float Y)[][] contours)
+{
+    const int samples_per_axis = 4;
     for (var y = 0; y < glyph_size; y++)
     for (var x = 0; x < glyph_size; x++)
     {
         var covered = 0;
-        for (var sy = 0; sy < samples; sy++)
-        for (var sx = 0; sx < samples; sx++)
+        for (var sy = 0; sy < samples_per_axis; sy++)
+        for (var sx = 0; sx < samples_per_axis; sx++)
         {
-            var px = x + (sx + 0.5f) / samples;
-            var py = y + (sy + 0.5f) / samples;
+            var px = x + (sx + 0.5f) / samples_per_axis;
+            var py = y + (sy + 0.5f) / samples_per_axis;
             var inside = false;
             foreach (var contour in contours)
             {
@@ -186,7 +205,7 @@ void drawLR2(float cx, float cy)
             }
             if (inside) covered++;
         }
-        blend((int)(cx - glyph_size / 2f) + x, (int)(cy - glyph_size / 2f) + y, covered / (float)(samples * samples));
+        blend((int)(cx - glyph_size / 2f) + x, (int)(cy - glyph_size / 2f) + y, covered / (float)(samples_per_axis * samples_per_axis));
     }
 }
 
