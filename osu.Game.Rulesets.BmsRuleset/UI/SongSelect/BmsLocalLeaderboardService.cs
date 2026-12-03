@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
@@ -26,12 +28,12 @@ internal static class BmsLocalLeaderboardService
 
         if (exactMods != null)
         {
-            var types = exactMods.Where(isFilterableMod).Select(mod => mod.GetType()).ToHashSet();
+            var types = getFilterableModTypes(exactMods).ToHashSet();
             var matchesProfile = GameplayProfile.CreateModMatcher(exactMods);
             filteredScores = filteredScores.Where(score =>
             {
                 var mods = score.Mods;
-                return types.SetEquals(mods.Where(isFilterableMod).Select(mod => mod.GetType())) && matchesProfile(mods);
+                return types.SetEquals(getFilterableModTypes(mods)) && matchesProfile(mods);
             });
         }
 
@@ -66,5 +68,11 @@ internal static class BmsLocalLeaderboardService
         return LeaderboardScores.Success(selectedScores, selectedScores.Length, selectedScores.Length, null);
     }
 
-    private static bool isFilterableMod(Mod mod) => mod.Type != ModType.System && mod is not ModClassic;
+    private static IEnumerable<Type> getFilterableModTypes(Mod[] mods)
+    {
+        // With Auto Gauge the gauge tier is score attribution and can also be present in a copied selection.
+        var usesAutoGauge = mods.Any(mod => mod is BmsModAutoGauge);
+        return mods.Where(mod => mod.Type != ModType.System && mod is not ModClassic && (!usesAutoGauge || mod is not BmsModGauge))
+            .Select(mod => mod.GetType());
+    }
 }

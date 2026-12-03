@@ -4,6 +4,7 @@ using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
@@ -68,6 +69,29 @@ public class BmsLocalLeaderboardServiceTest
 
         Assert.That(noModSelected, Is.EqualTo([noModScore]));
         Assert.That(noMineSelected, Is.EqualTo([noMineScore]));
+    }
+
+    [Test]
+    public void TestExactModsFilterIgnoresAutoGaugeAttribution()
+    {
+        var autoGauge = score("target-hash", Constant.SHORT_NAME, 900_000, mods: new BmsModAutoGauge());
+        var autoGaugeHard = score("target-hash", Constant.SHORT_NAME, 950_000, mods: [new BmsModAutoGauge(), new BmsModHardGauge()]);
+        var autoGaugeMirror = score("target-hash", Constant.SHORT_NAME, 975_000, mods: [new BmsModAutoGauge(), new BmsModMirror(), new BmsModExHardGauge()]);
+        var hard = score("target-hash", Constant.SHORT_NAME, 1_000_000, mods: new BmsModHardGauge());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(select(new BmsModAutoGauge()), Is.EqualTo([autoGaugeHard, autoGauge]));
+            Assert.That(select(new BmsModAutoGauge(), new BmsModMirror()), Is.EqualTo([autoGaugeMirror]));
+            Assert.That(select(autoGaugeHard.Mods), Is.EqualTo([autoGaugeHard, autoGauge]));
+            Assert.That(select(new BmsModHardGauge()), Is.EqualTo([hard]));
+            Assert.That(autoGaugeHard.Mods, Has.One.TypeOf<BmsModHardGauge>());
+        }
+
+        return;
+
+        ScoreInfo[] select(params Mod[] mods) => BmsLocalLeaderboardService.SelectScores(
+            [autoGauge, autoGaugeHard, autoGaugeMirror, hard], "target-hash", Constant.SHORT_NAME, mods, LeaderboardSortMode.Score);
     }
 
     [TestCase(false)]
