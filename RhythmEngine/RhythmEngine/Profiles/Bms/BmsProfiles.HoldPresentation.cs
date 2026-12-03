@@ -38,7 +38,9 @@ public static partial class BmsProfiles
         var keepBody = sustain
             ? started && headPoor && context.Time < holdDeadline
             : !ended && beforeTail && (tail.Reason == HoldReasons.RELEASE || tail.Reason == HoldReasons.DROP);
-        var retired = tail.Resolved && !started && (sustain || (!headPoor && !keepBody));
+        // A short unplayed hold can reach the end of its visible body before the head miss is due.
+        var reachedTailWithoutStarting = pinUntilTail && !beforeTail && !started;
+        var retired = reachedTailWithoutStarting || (tail.Resolved && !started && (sustain || (!headPoor && !keepBody)));
         var keepSuccessfulTailHeld = tail.Resolved && tail.Result is { } grade && recovery_results.Contains(grade);
         var held = started && (sustain ? context.Held || keepSuccessfulTailHeld : !tail.Resolved && context.Held);
         var feedback = (sustain ? sustain_feedback : hold_feedback).Resolve(held, body.Reason == HoldReasons.DROP);

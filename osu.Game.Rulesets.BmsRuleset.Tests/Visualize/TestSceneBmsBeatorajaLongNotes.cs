@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
@@ -9,6 +10,7 @@ using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
+using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Tests.Visual;
@@ -63,6 +65,32 @@ public partial class TestSceneBmsBeatorajaLongNotes : BmsPlayerTestScene
         }
         frames.Add(new BmsReplayFrame(11000));
         return frames;
+    }
+
+    [Test]
+    public void UnplayedShortChargeNoteDisappearsAtTail()
+    {
+        load(BmsLayoutVariant.Bme7K, BmsLongNoteMode.ChargeNote, double.NaN, 0, null, length: 80);
+        AddStep("advance between head and tail", () => SeekReplayInFrames(3040));
+        AddStep("head remains on the judgement line", assertPinnedHead);
+        AddStep("advance to tail before head miss", () => SeekReplayInFrames(3080));
+        AddStep("tail clears the note before any judgement", () =>
+        {
+            Assert.That(Playfield.GetAliveObjectAtTime(3000)?.IsPresent, Is.Not.True);
+            Assert.That(((BmsScoreProcessor)Player.ScoreProcessor).JudgementEvents, Is.Empty);
+        });
+        AddStep("advance past the head miss window", () => SeekReplayInFrames(3300));
+        AddStep("both endpoints miss", () => assertOutcome([HitResult.Meh, HitResult.Meh], 0.08, 0));
+        AddStep("rewind between head and tail", () => SeekReplayInFrames(3040));
+        AddStep("head is restored on the judgement line", assertPinnedHead);
+
+        void assertPinnedHead()
+        {
+            var drawable = Playfield.GetAliveObjectAtTime(3000);
+            Assert.That(drawable?.IsPresent, Is.True);
+            var head = drawable!.ChildrenOfType<BmsNoteVisual>().Single();
+            Assert.That(BmsPlayfieldAssertions.TopOf(head), Is.EqualTo(Playfield.JudgementLineY()).Within(1));
+        }
     }
 
     // Fixed expectations from beatoraja 9cddf911 JudgeManager/GaugeProperty.
