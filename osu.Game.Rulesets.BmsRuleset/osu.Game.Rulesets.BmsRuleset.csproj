@@ -13,6 +13,9 @@
         <LangVersion>14</LangVersion>
         <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     </PropertyGroup>
+    <PropertyGroup Condition="'$(DEV_CAPTURE_INPUT)' == 'true'">
+        <DefineConstants>$(DefineConstants);DEV_CAPTURE_INPUT</DefineConstants>
+    </PropertyGroup>
     <ItemGroup>
         <EmbeddedResource Include="Resources\**" Exclude="Resources\**\*.resx" WithCulture="false"/>
         <EmbeddedResource Update="Resources\Localisation\BmsStrings.resx" WithCulture="false" />
