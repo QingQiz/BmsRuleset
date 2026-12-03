@@ -1,4 +1,5 @@
 using System;
+using RhythmEngine.Profiles.Common;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
@@ -38,8 +39,7 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
     private readonly BmsLongNoteVisualState visualState = new();
     private readonly Func<float, float, int> resolveBodyDirection;
 
-    private BmsLongNotePresentation presentation;
-    private BmsLongNotePresentationMapping mapPresentation = null!;
+    private HoldPresentation presentation;
     private readonly BmsLongNoteStateObserver stateObserver;
     private readonly BmsVisualTimeObserver visualTimeObserver;
     private (double Time, double Offset, BmsColumnVisualFrame Frame)? lastVisualObservation;
@@ -49,15 +49,14 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
     private bool bodyGeometryValid;
     private float preparedHeadY;
     private float preparedTailY;
-    private bool preparedHoldingBody;
-    private BmsLongNotePresentation preparedPresentation;
+    private HoldPresentation preparedPresentation;
     private float lastHeadOffset;
     private float lastBodyTailOffset;
     private float lastTailOffset;
     private float lastBodyWidth;
     private float lastVisualNoteHeight;
     private float noteHeightScale = 1;
-    private bool lastHoldingBody;
+    private bool lastPinHead;
     private bool lastReleasedFast;
     private BmsSegmentedLongNoteBody longNoteBody = null!;
     private BmsCachedSkinnableDrawable longNoteTail = null!;
@@ -102,12 +101,11 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
         ApplyVisualLayout(frame, prepareVisual(y, current, tail));
     }
 
-    private BmsVisualLayout prepareVisual(float y, in BmsLongNotePresentation current, float tail)
+    private BmsVisualLayout prepareVisual(float y, in HoldPresentation current, float tail)
     {
         preparedTailY = tail;
         preparedPresentation = current;
-        preparedHoldingBody = preparedPresentation.HoldingBody;
-        preparedHeadY = preparedHoldingBody ? visualState.ResolveHeldHeadY(y, preparedPresentation.HeadReached) : y;
+        preparedHeadY = current.PinHead ? visualState.ResolveHeldHeadY(y, current.HeadReached) : y;
         // A culled skin may change before re-entry, even when the projected endpoints are unchanged.
         bodyGeometryValid &= !VisualsSuppressed;
         return new BmsVisualLayout(y, Math.Min(preparedHeadY, preparedTailY), Math.Max(preparedHeadY, preparedTailY));
@@ -116,20 +114,20 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
     protected private override void ApplyVisual(in BmsVisualLayout layout)
     {
         base.ApplyVisual(layout);
-        updateVisualGeometry(preparedHeadY, preparedTailY, preparedHoldingBody);
+        updateVisualGeometry(preparedHeadY, preparedTailY, preparedPresentation.PinHead);
     }
 
     private float tailY(in BmsColumnVisualFrame frame)
         => frame.YAt(double.IsNaN(ln.VisualScrollPositionAtEndTime) ? ln.ScrollPositionAtEndTime : ln.VisualScrollPositionAtEndTime);
 
-    private void updateVisualGeometry(float headY, float endY, bool holdingBody)
+    private void updateVisualGeometry(float headY, float endY, bool pinHead)
     {
         const float max_piece_height = 4096;
 
         var myY = Y;
         var headOffset = headY - myY;
         var tailOffset = endY - myY;
-        var bodyTailOffset = holdingBody
+        var bodyTailOffset = pinHead
             ? visualState.VisibleBodyTailOffset(headOffset, tailOffset)
             : tailOffset;
         var visualNoteHeight = head.VisualHeight * noteHeightScale;
@@ -141,7 +139,7 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
                               || Math.Abs(lastTailOffset - tailOffset) > 0.5f
                               || Math.Abs(lastBodyWidth - longNoteBody.DrawWidth) >= 1
                               || Math.Abs(lastVisualNoteHeight - visualNoteHeight) > 0.5f
-                              || lastHoldingBody != holdingBody
+                              || lastPinHead != pinHead
                               || lastReleasedFast != releasedFast;
 
         if (!geometryChanged)
@@ -158,7 +156,7 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
         lastTailOffset = tailOffset;
         lastBodyWidth = longNoteBody.DrawWidth;
         lastVisualNoteHeight = visualNoteHeight;
-        lastHoldingBody = holdingBody;
+        lastPinHead = pinHead;
         lastReleasedFast = releasedFast;
 
         if (Math.Abs(head.Y - headOffset) > 0.5f)
@@ -196,10 +194,10 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
     private void observeVisualTime(float y, in BmsColumnVisualFrame frame)
     {
         var current = readPresentation(Time.Current);
-        observeVisualTime(y, frame, current, current.HoldingBody ? tailY(frame) : 0);
+        observeVisualTime(y, frame, current, current.PinHead ? tailY(frame) : 0);
     }
 
-    private void observeVisualTime(float y, in BmsColumnVisualFrame frame, in BmsLongNotePresentation current, float tail)
+    private void observeVisualTime(float y, in BmsColumnVisualFrame frame, in HoldPresentation current, float tail)
     {
         if (restoreHeadPin)
         {
@@ -218,7 +216,7 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
             lastVisualObservation = observation;
         }
 
-        if (current.HoldingBody)
+        if (current.PinHead)
             visualState.ObserveHeldBodyDirection(y, tail, current.HeadReached, resolveBodyDirection);
     }
 
@@ -245,11 +243,10 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
 
         if (HitObject != null)
         {
-            mapPresentation = ParentColumn!.Judgements.Profile.LongNotePresentation;
             ParentColumn!.JudgementBridge.ObserveLongNoteState(this, stateObserver);
             ParentColumn.JudgementBridge.ObserveVisualTime(this, visualTimeObserver);
             presentation = readPresentation(Time.Current);
-            restoreHeadPin = presentation.HoldingBody;
+            restoreHeadPin = presentation.PinHead;
 
             longNoteBody.SetSkinLookup(LayoutVariant, Column);
             ParentColumn.JudgementBridge.RefreshNoteRepresentation(this);
@@ -290,7 +287,7 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
         longNoteBody.ResetBody();
         lastHoldExplosionTime = Time.Current;
         presentation = readPresentation(Time.Current);
-        restoreHeadPin = presentation.HoldingBody;
+        restoreHeadPin = presentation.PinHead;
         RefreshStateTransforms();
     }
 
@@ -318,16 +315,16 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
         BmsNoteVisual.ApplyResultEffects(this, state, Time.Current);
     }
 
-    private BmsLongNotePresentation readPresentation(double time)
-        => mapPresentation(ln, ParentColumn!.Judgements.GetNote(ln), presentationContext(time));
-
-    private BmsLongNotePresentationContext presentationContext(double time)
-        => new(time, ParentColumn!.Judgements.PressedDirections > 0, ParentColumn.Judgements.GetTiming(ln));
+    private HoldPresentation readPresentation(double time)
+    {
+        var judgements = ParentColumn!.Judgements;
+        return judgements.PresentHold(ln, judgements.GetNote(ln), time, judgements.PressedDirections > 0);
+    }
 
     private void applyPresentation(NoteSnapshot snapshot, in BmsFrameContext frame)
     {
         var previous = presentation;
-        presentation = mapPresentation(ln, snapshot, new BmsLongNotePresentationContext(frame.SimulationTime, snapshot.Held, ParentColumn!.Judgements.GetTiming(ln)));
+        presentation = ParentColumn!.Judgements.PresentHold(ln, snapshot, frame.SimulationTime, snapshot.Held);
         if (previous.HoldLightActive && !presentation.HoldLightActive)
             ParentColumn.StopHoldLight(ln);
         else if (!previous.HoldLightActive && presentation.HoldLightActive)
@@ -360,7 +357,7 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
         }
     }
 
-    private void applyPresentationLifetime(in BmsLongNotePresentation current)
+    private void applyPresentationLifetime(in HoldPresentation current)
     {
         if (current.KeepAlive)
         {

@@ -12,6 +12,8 @@ internal sealed class Lr2OrajaGameplayProfile(BmsJudgementModifiers modifiers)
 {
     protected override BmsJudgementModifiers TimingModifiers => JudgementModifiers | BmsJudgementModifiers.Lr2oraja;
 
+    protected override HoldPresentationMapping HoldPresentation => BmsProfiles.Lr2HoldPresentation;
+
     internal override BmsGameplayProfile WithJudgementModifier(BmsJudgementModifiers modifier)
         => new Lr2OrajaGameplayProfile(JudgementModifiers | modifier);
 

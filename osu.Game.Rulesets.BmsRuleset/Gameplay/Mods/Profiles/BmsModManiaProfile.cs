@@ -4,7 +4,6 @@ using System.Linq;
 using RhythmEngine.Core;
 using RhythmEngine.Profiles.Common;
 using RhythmEngine.Profiles.Mania;
-using RhythmEngine.Profiles.Patterns;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Sprites;
@@ -21,7 +20,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects.Presentation;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
@@ -183,27 +181,6 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
 
         internal override INoteRule AutoplayRule(INoteRule rule) => useLazer ? ((OrderedNoteRule)rule).Inner : rule;
 
-        private static readonly HoldFeedbackPolicy hold_feedback = new(HoldFeedback.All, HoldFeedback.None, HoldFeedback.AnimateBody | HoldFeedback.HoldLight);
-
-        internal override BmsLongNotePresentation LongNotePresentation(BmsLongNote note, NoteSnapshot snapshot, in BmsLongNotePresentationContext context)
-        {
-            var head = snapshot.Parts.Single(part => part.Part == NoteParts.HEAD);
-            var tail = snapshot.Parts.Single(part => part.Part == NoteParts.TAIL);
-            var body = snapshot.Parts.Single(part => part.Part == NoteParts.BODY);
-            var broken = body.Reason == HoldReasons.DROP;
-            var feedback = hold_feedback.Resolve(body.Active && context.Held, broken);
-            // Stable leaves the dimmed remainder of a recovered hold on screen after the tail hit.
-            var keepSettledBody = !useLazer && broken && tail.Resolved && HitResultFor(tail.Result).IsHit() && context.Time < note.EndTime;
-            var keepBody = !tail.Resolved || keepSettledBody;
-            return new BmsLongNotePresentation(head.Resolved, true, keepBody,
-                !keepBody, true, keepSettledBody ? note.EndTime : note.EndTime + context.Timing.TailDeadline / 1000.0 + 100)
-            {
-                PrepareHeadPin = head.Resolved && !tail.Resolved,
-                HeadReached = context.Time >= note.StartTime,
-                KeepVisibleAfterHit = keepBody,
-            }.WithHoldFeedback(feedback, head.Resolved);
-        }
-
         internal override IEnumerable<KeyValuePair<HitResult, int>> MaximumAuxiliaryResults(ChartNote note)
             => !useLazer && ManiaProfiles.GetStableHoldTicks(note) is > 0 and var ticks ? [new(HitResult.LargeTickHit, ticks)] : [];
 
@@ -211,12 +188,12 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
             => ManiaProfiles.CreateHitWindows(new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), ClassicHitWindows: classicHitWindows), !useLazer)
                 .Entries.Single(window => window.Result == ManiaResults.GREAT).Late / 1000.0;
 
-        internal override (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+        internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                     Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
         {
             var options = new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), drainRate ?? originalHp(beatmap.BeatmapInfo), ClockRate: clockRate, ClassicHitWindows: classicHitWindows, FrameJudgements: useLazer);
             var profile = useLazer ? ManiaProfiles.CreateLazer(source, options) : ManiaProfiles.CreateStable(source, options);
-            return (profile.Chart, profile.Configuration);
+            return (profile.Chart, profile.Configuration, profile.HoldPresentation!);
         }
 
         internal override IEnumerable<BmsAutoGenerator.ActionPoint> GenerateAutoplayActions(BmsBeatmap beatmap, BmsEngineChart compiled)

@@ -13,6 +13,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
+using osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Online.Leaderboards;
@@ -96,6 +97,35 @@ public class BmsModMalodyProfileTest
         Assert.That(states[^1].Accuracy, Is.EqualTo(1));
         Assert.That(states[^1].Combo, Is.Zero);
         Assert.That(states[^1].ResultCounts[MalodyResults.HOLD_DROP], Is.EqualTo(1));
+    }
+
+    [TestCase(BmsMalodyClient.ClassicPc, false)]
+    [TestCase(BmsMalodyClient.ClassicMobile, false)]
+    [TestCase(BmsMalodyClient.VStandard, true)]
+    [TestCase(BmsMalodyClient.VPro, true)]
+    public void HoldPresentationUsesTheSelectedClient(BmsMalodyClient client, bool stopOnJudge)
+    {
+        var mod = new BmsModMalodyProfile { Client = { Value = client } };
+        var beatmap = createPlayableBeatmap([mod]);
+        var hold = beatmap.HitObjects.OfType<BmsLongNote>().Single();
+        var run = new BmsLongNoteTestContext(hold, profile: GameplayProfile.FromMods([mod]));
+        run.Press(hold.StartTime);
+
+        var drop = hold.StartTime + 400;
+        run.Release(drop);
+        var dropped = run.Presentation(false, drop);
+        Assert.That(dropped.KeepAlive, Is.True);
+        Assert.That(dropped.PinHead, Is.EqualTo(stopOnJudge));
+        Assert.That(dropped.HoldLightActive, Is.False);
+
+        run.Repress(hold.StartTime + 500);
+        var release = hold.EndTime - 40;
+        run.Release(release);
+        var settled = run.Presentation(false, release);
+        Assert.That(run.Column.GetNote(hold).Completed, Is.True);
+        Assert.That(settled.Retired, Is.EqualTo(stopOnJudge));
+        Assert.That(settled.KeepAlive, Is.EqualTo(!stopOnJudge));
+        Assert.That(settled.PinHead, Is.False);
     }
 
     [Test]

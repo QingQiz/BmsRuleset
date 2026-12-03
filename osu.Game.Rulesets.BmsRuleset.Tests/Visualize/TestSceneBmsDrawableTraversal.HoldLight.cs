@@ -10,7 +10,6 @@ using osu.Game.Rulesets.BmsRuleset.Tests.Performance;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects.Presentation;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Legacy;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
@@ -94,7 +93,6 @@ public partial class TestSceneBmsDrawableTraversal
             {
                 var referenceLastTime = double.NaN;
                 var referenceLastPulse = (double)lastPulse.GetValue(drawable)!;
-                BmsLongNotePresentationMapping mapping = column.Judgements.Profile.LongNotePresentation;
                 var expectedPulses = new List<double>();
                 var dueReads = 0;
                 var unguardedReads = 0;
@@ -112,7 +110,7 @@ public partial class TestSceneBmsDrawableTraversal
                         if (time >= note.StartTime && time <= note.EndTime)
                         {
                             unguardedReads++;
-                            var current = mapping(note, state, new BmsLongNotePresentationContext(time, column.Judgements.PressedDirections > 0, column.Judgements.GetTiming(note)));
+                            var current = column.Judgements.PresentHold(note, state, time, column.Judgements.PressedDirections > 0);
                             if (time - referenceLastPulse >= BmsLegacySkinTransformer.HIT_EXPLOSION_FADE_IN_DURATION)
                                 dueReads++;
                             // This is the original decision order, evaluated independently of the drawable.

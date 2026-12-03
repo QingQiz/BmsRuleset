@@ -1,4 +1,5 @@
 using RhythmEngine.Core;
+using RhythmEngine.Profiles.Common;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 
@@ -16,6 +17,9 @@ internal sealed class BmsJudgementView(BmsJudgementEngine engine, int index)
     internal int PressedDirections => engine.GetPressedDirections(Index);
 
     internal NoteSnapshot GetNote(BmsHitObject note) => engine.GetNote(note);
+
+    internal HoldPresentation PresentHold(BmsLongNote note, NoteSnapshot snapshot, double time, bool held)
+        => engine.PresentHold(note, snapshot, time, held);
 
     internal BmsLandmineState GetLandmineState(BmsLandmine note) => engine.GetLandmineState(note);
 }

@@ -45,7 +45,7 @@ public static class Lr2Beta3Profile
                 .. shared, .. context.Candidates.Where(c => !c.Shared && (shared.IsEmpty || Math.Abs(c.Offset) <= 200_000))
                     .OrderBy(c => c.Priority).ThenBy(c => c.StartTime).ThenBy(c => c.NoteIndex).Take(1),
             ];
-        }) { KeySounds = KeySoundPolicies.Lr2 }, descriptor);
+        }) { KeySounds = KeySoundPolicies.Lr2 }, descriptor) { HoldPresentation = BmsProfiles.Lr2HoldPresentation };
     }
 
     public static NoteTiming GetTiming(BmsRank rank, bool hold)

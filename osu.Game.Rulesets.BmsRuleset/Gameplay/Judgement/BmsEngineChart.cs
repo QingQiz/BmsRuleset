@@ -15,6 +15,7 @@ internal sealed class BmsEngineChart
     internal BmsHitObject[] Objects { get; }
 
     private readonly BmsInvisibleNote[] extraKeySoundSources;
+    private readonly HoldPresentationMapping holdPresentation;
 
     internal IReadOnlyDictionary<BmsHitObject, int> Ids { get; }
 
@@ -44,7 +45,7 @@ internal sealed class BmsEngineChart
         Ids = Objects.Select((note, id) => (note, id)).ToDictionary(pair => pair.note, pair => pair.id);
         Profile = profile ?? BmsGameplayProfile.INSTANCE;
         BmsInvisibleNote[] extraSources = [];
-        (Chart, Configuration) = Profile.Compile(Objects, new KeyChart(columnCount, Objects.Select(createKeyNote),
+        (Chart, Configuration, holdPresentation) = Profile.Compile(Objects, new KeyChart(columnCount, Objects.Select(createKeyNote),
             endTime: beatmap.PracticeEndTime is { } practiceEndTime ? Time.FromMilliseconds(practiceEndTime) : null), beatmap, collectMarkers);
         extraKeySoundSources = extraSources;
         MaximumScore = Score.MaximumScore(Chart.ScorePlan);
@@ -61,6 +62,9 @@ internal sealed class BmsEngineChart
     internal BmsHitObject KeySoundSource(int id) => id < Objects.Length ? Objects[id] : extraKeySoundSources[id - Objects.Length];
 
     internal NoteTiming TimingFor(BmsHitObject note) => ((INoteTiming)Chart.Notes[Ids[note]].Rule).Timing;
+
+    internal HoldPresentation PresentHold(BmsLongNote note, NoteSnapshot snapshot, double time, bool held)
+        => holdPresentation(note.Kind, snapshot, new HoldPresentationContext(time, note.StartTime, note.EndTime, held, TimingFor(note).TailDeadline));
 
     internal static KeyNoteKind KindFor(BmsHitObject note) => note switch
     {

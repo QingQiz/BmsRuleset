@@ -78,17 +78,17 @@ public class BmsLongNoteRuleTest
         Assert.That(run.State.LongNoteStarted, Is.True);
         var presentation = run.Presentation(true, 1701);
         var canRecover = mode == BmsLongNoteMode.HellChargeNote;
-        Assert.That(presentation.HoldingBody, Is.EqualTo(canRecover));
+        Assert.That(presentation.PinHead, Is.True);
         Assert.That(presentation.HoldLightActive && presentation.AnimateBody, Is.True);
         Assert.That(presentation.ReleasedStyle, Is.EqualTo(!canRecover));
 
         run.Rewind(1400);
         var beforeBreak = run.Presentation(true, 1400);
-        Assert.That(beforeBreak.HoldingBody, Is.True);
+        Assert.That(beforeBreak.PinHead, Is.True);
         Assert.That(beforeBreak.ReleasedStyle, Is.False);
         run.Release(1500);
         run.Repress(1699);
-        Assert.That(run.Presentation(true, 1699).HoldingBody, Is.EqualTo(canRecover));
+        Assert.That(run.Presentation(true, 1699).PinHead, Is.True);
         Assert.That(run.Presentation(true, 1699).ReleasedStyle, Is.EqualTo(!canRecover));
     }
 
@@ -131,8 +131,8 @@ public class BmsLongNoteRuleTest
         run.Release(2000 + offset);
 
         Assert.That(run.Output.SyntheticEndpoints.Single().Result, Is.EqualTo(result));
-        Assert.That(run.Presentation().HoldingBody, Is.EqualTo(heldVisual));
-        Assert.That(run.Presentation(true).HoldingBody, Is.True, "Reholding a failed HCN must still pin its remaining body.");
+        Assert.That(run.Presentation().PinHead, Is.EqualTo(heldVisual));
+        Assert.That(run.Presentation(true).PinHead, Is.True, "Reholding a failed HCN must still pin its remaining body.");
     }
 
     [Test]
@@ -143,25 +143,25 @@ public class BmsLongNoteRuleTest
         run.Release(1910);
         run.Frame(1999, 89, false);
         Assert.That(run.FinishedPublications, Is.Zero);
-        Assert.That(run.Presentation().HoldingBody, Is.True);
+        Assert.That(run.Presentation().PinHead, Is.True);
 
         run.Frame(2000, 1, false);
         Assert.That(run.FinishedPublications, Is.EqualTo(1));
-        Assert.That(run.Presentation().HoldingBody, Is.False);
+        Assert.That(run.Presentation().PinHead, Is.False);
         run.Frame(2050, 50, false);
         Assert.That(run.FinishedPublications, Is.EqualTo(1));
 
         run.Rewind(2000);
         Assert.That(run.State.LongNoteStarted, Is.False);
         run.Rewind(1999);
-        Assert.That(run.Presentation().HoldingBody, Is.True);
+        Assert.That(run.Presentation().PinHead, Is.True);
         run.Frame(2000, 1, false);
         Assert.That(run.FinishedPublications, Is.EqualTo(1));
 
         run.Rewind(1900);
         Assert.That(run.State.TailJudged, Is.False);
-        Assert.That(run.Presentation().HoldingBody, Is.False);
-        Assert.That(run.Presentation(true).HoldingBody, Is.True);
+        Assert.That(run.Presentation().PinHead, Is.False);
+        Assert.That(run.Presentation(true).PinHead, Is.True);
     }
 
     [Test]
@@ -276,7 +276,7 @@ public class BmsLongNoteRuleTest
         run.Release(1100);
 
         Assert.That(run.State.TailJudged, Is.True);
-        Assert.That(run.Presentation(true).HoldingBody, Is.EqualTo(expected));
+        Assert.That(run.Presentation(true).PinHead, Is.EqualTo(expected));
     }
 
     [Test]
@@ -620,13 +620,13 @@ public class BmsLongNoteRuleTest
     }
 
     [Test]
-    public void TestResetClearsStateAndExposesMode()
+    public void TestInitialLongNoteStateHasUnjudgedEndpoints()
     {
         var run = new BmsLongNoteTestContext(BmsLongNoteMode.LongNote);
 
         Assert.That(run.State.LongNoteStarted, Is.False);
         Assert.That(run.State.TailJudged, Is.False);
-        Assert.That(run.Presentation().KeepAfterHeadResult, Is.False);
+        Assert.That(run.State.HeadJudged, Is.False);
     }
 
     [Test]

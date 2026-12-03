@@ -16,7 +16,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects.Presentation;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Scoring;
@@ -57,7 +56,7 @@ internal abstract partial class GameplayProfile
 
     internal virtual (long Start, long End) EngineNoteTimes(KeyNoteKind kind, long start, long end) => (start, end);
 
-    internal abstract (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+    internal abstract (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                 Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers);
 
     internal virtual SessionConfiguration ConfigureSession(BmsEngineChart compiled, BmsJudgementAlgorithm? algorithm, HealthConfiguration health)
@@ -107,8 +106,6 @@ internal abstract partial class GameplayProfile
         => result.Part == NoteParts.BODY ? GameplayEventKind.Auxiliary : GameplayEventKind.Note;
 
     internal virtual bool IncludeHeadOnly(NotePartState tail) => false;
-
-    internal abstract BmsLongNotePresentation LongNotePresentation(BmsLongNote note, NoteSnapshot snapshot, in BmsLongNotePresentationContext context);
 
     internal abstract int AccuracyValue(HitResult result);
 

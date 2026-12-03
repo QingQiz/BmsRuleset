@@ -3,18 +3,17 @@ using RhythmEngine.Core;
 using RhythmEngine.Profiles.Common;
 using RhythmEngine.Profiles.Patterns;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.Scoring;
 
-namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
+namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
 
 internal readonly record struct BmsLongNoteState(
     bool HeadJudged,
     bool LongNoteStarted,
     bool TailJudged,
     HitResult HeadResult,
-    HitResult TailResult,
-    bool TailReleased = false,
-    bool BodyBroken = false)
+    HitResult TailResult)
 {
     internal static BmsLongNoteState From(BmsLongNote note, NoteSnapshot snapshot, double time, GameplayProfile profile)
     {
@@ -27,8 +26,7 @@ internal readonly record struct BmsLongNoteState(
         var started = !ended && (note.Kind == KeyNoteKind.SustainHold
             ? head.Resolved && !body.Resolved
             : head.Resolved && headResult != HitResult.Meh && (!tail.Resolved || (tailResult == HitResult.Meh && time <= note.EndTime + 50)));
-        return new BmsLongNoteState(head.Resolved, started, tail.Resolved, headResult, tailResult,
-            !ended && (tail.Reason == HoldReasons.RELEASE || tail.Reason == HoldReasons.DROP), body.Reason == HoldReasons.DROP);
+        return new BmsLongNoteState(head.Resolved, started, tail.Resolved, headResult, tailResult);
     }
 
     internal bool IsHolding => LongNoteStarted && !TailJudged;

@@ -116,8 +116,8 @@ public partial class TestSceneBmsLongNoteBodyTint : BmsPlayerTestScene
     private static Drawable noteHeadDrawableOf(DrawableBmsHitObject longNote)
         => ((BmsNoteVisual)noteHeadOf(longNote)).Drawable;
 
-    [TestCase(BmsLongNoteMode.LongNote, 0.4f, false, null)]
-    [TestCase(BmsLongNoteMode.ChargeNote, 0.4f, false, null)]
+    [TestCase(BmsLongNoteMode.LongNote, 0.4f, true, null)]
+    [TestCase(BmsLongNoteMode.ChargeNote, 0.4f, true, null)]
     [TestCase(BmsLongNoteMode.HellChargeNote, 1f, true, null)]
     [TestCase(BmsLongNoteMode.LongNote, 0.4f, false, true)]
     [TestCase(BmsLongNoteMode.LongNote, 0.4f, false, false)]
@@ -283,7 +283,8 @@ public partial class TestSceneBmsLongNoteBodyTint : BmsPlayerTestScene
             () => Is.EqualTo(useLazer.HasValue ? useLazer.Value ? "osu-lazer-mania-standardised" : "osu-stable-mania-score-v1" : "bms-ruleset-v1"));
         seek(second_start_time + duration + releaseOffset - 1);
         AddUntilStep("held long note is visible", () => Playfield.GetAliveObjectAtTime(second_start_time) != null);
-        seek(second_start_time + duration + releaseOffset + 1);
+        var afterRelease = second_start_time + duration + releaseOffset + 1;
+        seek(afterRelease);
         AddUntilStep("released body visibility matches presentation", () =>
         {
             var drawable = Playfield.GetAliveObjectAtTime(second_start_time);
@@ -291,6 +292,24 @@ public partial class TestSceneBmsLongNoteBodyTint : BmsPlayerTestScene
                 ? drawable != null && longNoteBodyOf(drawable).Alpha == alpha && longNoteTailOf(drawable).Alpha == alpha
                 : drawable == null;
         });
+
+        if (useLazer == null)
+        {
+            assertHeadAtLine();
+            seek(second_start_time + duration + 20);
+            AddAssert("settled long note retires at its tail", () => Playfield.GetAliveObjectAtTime(second_start_time) == null);
+            seek(afterRelease);
+            assertHeadAtLine();
+        }
+
+        void assertHeadAtLine()
+        {
+            AddUntilStep("settled head stays on the judgement line", () =>
+            {
+                var drawable = Playfield.GetAliveObjectAtTime(second_start_time);
+                return drawable != null && Math.Abs(BmsPlayfieldAssertions.TopOf(noteHeadOf(drawable)) - Playfield.JudgementLineY()) <= 1;
+            });
+        }
     }
 
     private void seek(double time)

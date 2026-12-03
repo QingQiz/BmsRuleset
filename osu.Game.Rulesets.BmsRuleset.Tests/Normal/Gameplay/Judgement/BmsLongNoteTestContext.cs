@@ -10,7 +10,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects.Presentation;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
@@ -175,6 +174,6 @@ internal sealed class BmsLongNoteTestContext
 
     private sealed record Operation(double Time, Action Apply, bool? Holding, double? StartTime);
 
-    internal BmsLongNotePresentation Presentation(bool held = false, double time = 0)
-        => Column.Profile.LongNotePresentation(Note, Column.GetNote(Note), new BmsLongNotePresentationContext(time, held, Column.GetTiming(Note)));
+    internal HoldPresentation Presentation(bool held = false, double time = 0)
+        => Column.PresentHold(Note, Column.GetNote(Note), time, held);
 }

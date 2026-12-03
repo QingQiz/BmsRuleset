@@ -58,7 +58,7 @@ internal sealed class Lr2Beta3GameplayProfile : BmsGameplayProfile
         return (start, kind == KeyNoteKind.Hold ? Math.Max(start + 1000, end / 1000 * 1000) : start);
     }
 
-    internal override (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+    internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                 Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
     {
         // Completion must also respect the host's unquantised chart/practice endpoint.
@@ -73,7 +73,7 @@ internal sealed class Lr2Beta3GameplayProfile : BmsGameplayProfile
         {
             Health = BmsEngineGauge.CreateDefault(objects, native.Chart.ScorePlan, this),
             IsComplete = context => context.NotesRetired && context.Time >= endTime,
-        });
+        }, native.HoldPresentation!);
     }
 
     internal override IEnumerable<BmsAutoGenerator.ActionPoint> GenerateAutoplayActions(BmsBeatmap beatmap, BmsEngineChart compiled)

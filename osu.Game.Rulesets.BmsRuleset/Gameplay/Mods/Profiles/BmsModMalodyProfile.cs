@@ -19,7 +19,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects.Presentation;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
@@ -127,7 +126,7 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
         internal override (long Start, long End) EngineNoteTimes(KeyNoteKind kind, long start, long end)
             => (start, kind == KeyNoteKind.Hold ? Math.Max(start + 1, end) : end);
 
-        internal override (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+        internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                     Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
         {
             var compiled = MalodyProfile.Create(source, options);
@@ -137,7 +136,7 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
                 IsComplete = context => context.NotesRetired && context.Time >= endTime,
                 KeySounds = KeySoundPolicy.FirstOf(KeySoundPolicies.JudgedPress(), KeySoundPolicies.HoldPress(),
                     KeySoundPolicies.PassedOrFirst(compiled.Chart, collectKeySoundMarkers())),
-            });
+            }, compiled.HoldPresentation!);
         }
 
         internal override IEnumerable<RulesetBeatmapAttribute> BeatmapAttributes(IBeatmapInfo beatmapInfo, IReadOnlyCollection<Mod> mods, BeatmapDifficulty adjustedDifficulty)
@@ -154,19 +153,6 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
 
         internal override double RatingWindowFor(BmsBeatmap beatmap)
             => Time.ToMilliseconds(headWindows.Entries.Single(window => window.Result == MalodyResults.COOL).Late);
-
-        internal override BmsLongNotePresentation LongNotePresentation(BmsLongNote note, NoteSnapshot snapshot, in BmsLongNotePresentationContext context)
-        {
-            var head = snapshot.Parts.Single(part => part.Part == NoteParts.HEAD);
-            var active = snapshot.Parts.Single(part => part.Part == NoteParts.BODY).Active && context.Held;
-            var keepBody = context.Time < note.EndTime;
-            return new BmsLongNotePresentation(head.Resolved, true, keepBody, !keepBody, true, note.EndTime)
-            {
-                PrepareHeadPin = active,
-                HeadReached = context.Time >= note.StartTime,
-                KeepVisibleAfterHit = keepBody,
-            }.WithHoldFeedback(active ? HoldFeedback.All : HoldFeedback.None, head.Resolved);
-        }
 
         internal override IEnumerable<BmsAutoGenerator.ActionPoint> GenerateAutoplayActions(BmsBeatmap beatmap, BmsEngineChart compiled)
         {

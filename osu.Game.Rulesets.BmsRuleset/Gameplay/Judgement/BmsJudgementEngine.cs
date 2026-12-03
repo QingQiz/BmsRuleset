@@ -51,6 +51,9 @@ internal sealed class BmsJudgementEngine
 
     internal GameplayProfile Profile => compiled.Profile;
 
+    internal HoldPresentation PresentHold(BmsLongNote note, NoteSnapshot snapshot, double time, bool held)
+        => compiled.PresentHold(note, snapshot, time, held);
+
     internal NoteTiming GetTiming(BmsHitObject note) => compiled.TimingFor(note);
 
     internal double EarliestInputTime => compiled.Objects.Select(note => note.StartTime + GetTiming(note).EarliestInputOffset / 1000.0).DefaultIfEmpty(0).Min();

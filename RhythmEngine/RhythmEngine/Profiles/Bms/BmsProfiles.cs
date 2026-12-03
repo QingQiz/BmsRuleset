@@ -37,7 +37,7 @@ public static partial class BmsProfiles
             context => SelectCandidates(context, compiled, options.Selection))
         {
             KeySounds = KeySoundPolicies.Beatoraja(compiled),
-        }, descriptor);
+        }, descriptor) { HoldPresentation = BeatorajaHoldPresentation };
     }
 
     private static Chart compileBeatoraja(KeyChart source, BmsRank rank)

@@ -86,7 +86,7 @@ internal partial class BmsGameplayProfile : GameplayProfile
     // Historical BMS fast/slow totals include POOR's direction, although averages exclude it.
     internal override bool CountsForFastSlow(HitResult result) => result.IsHit();
 
-    internal override (Chart Chart, SessionConfiguration Configuration) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+    internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                                                 Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
     {
         var chart = new Chart(source.LaneCount, source.Notes.Select(note => new ChartNote(note.Id, note.Lane, note.StartTime, note.EndTime,
@@ -98,8 +98,10 @@ internal partial class BmsGameplayProfile : GameplayProfile
             BmsProfiles.CreateCompletion(source, objects.Select(note => BmsEngineRules.GetTiming(note, false, TimingModifiers).PassiveDeadline)))
         {
             KeySounds = CreateKeySoundPolicy(chart, collectKeySoundMarkers),
-        });
+        }, HoldPresentation);
     }
+
+    protected virtual HoldPresentationMapping HoldPresentation => BmsProfiles.BeatorajaHoldPresentation;
 
     protected virtual KeySoundPolicy CreateKeySoundPolicy(Chart chart, Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
         => KeySoundPolicies.Beatoraja(chart, collectKeySoundMarkers());

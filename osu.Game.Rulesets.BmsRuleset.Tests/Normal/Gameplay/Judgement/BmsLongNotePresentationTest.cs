@@ -37,7 +37,7 @@ public class BmsLongNotePresentationTest
         var (run, next) = createAdjacentNotes(BmsLongNoteMode.LongNote, lr2: true);
         run.Press(1000);
         run.Release(releaseTime);
-        assertReleasedBody(run, releaseTime);
+        assertReleasedBody(run, releaseTime, pinned: false);
 
         Assert.That(run.Repress(pressTime), Is.True);
         Assert.That(run.Output.GetMainResult(next).Type, Is.EqualTo(HitResult.Perfect));
@@ -104,7 +104,7 @@ public class BmsLongNotePresentationTest
         run.Repress(pressTime);
 
         Assert.That(run.Output.GetMainResult(next).HasResult, Is.EqualTo(hitsNext));
-        Assert.That(run.Presentation(true, pressTime).HoldingBody, Is.False);
+        Assert.That(run.Presentation(true, pressTime).PinHead, Is.False);
     }
 
     private static (BmsLongNoteTestContext Run, BmsHitObject Next) createAdjacentNotes(BmsLongNoteMode mode,
@@ -135,13 +135,13 @@ public class BmsLongNotePresentationTest
         var run = new BmsLongNoteTestContext(mode);
         run.Press(1000);
         var first = run.Presentation(true, 1200);
-        Assert.That(first.HoldingBody, Is.True);
+        Assert.That(first.PinHead, Is.True);
         Assert.That(first.ReleasedStyle, Is.False);
         Assert.That(first.AnimateBody, Is.True);
         Assert.That(first.PrepareHeadPin && first.HeadReached, Is.True);
 
         var released = run.Presentation(false, 1200);
-        Assert.That(released.HoldingBody, Is.False);
+        Assert.That(released.PinHead, Is.True);
         Assert.That(released.ReleasedStyle, Is.True);
         Assert.That(released.AnimateBody || released.HoldLightActive, Is.False);
         Assert.That(run.Presentation(true, 1200), Is.EqualTo(first), "Repeated visual reads are pure, including at the same timestamp.");
@@ -159,7 +159,7 @@ public class BmsLongNotePresentationTest
         run.Press(1000);
         Assert.That(run.Output.GetMainResult(run.Note).HasResult, Is.False);
         var current = run.Presentation(true, 1100);
-        Assert.That(current.HoldingBody && current.AnimateBody && current.PrepareHeadPin, Is.True);
+        Assert.That(current.PinHead && current.AnimateBody && current.PrepareHeadPin, Is.True);
     }
 
     [TestCase(BmsLongNoteMode.LongNote, 1100, HitResult.Ok)]
@@ -180,7 +180,8 @@ public class BmsLongNotePresentationTest
         Assert.That(run.State.TailResult, Is.EqualTo(expected));
         assertReleasedBody(run, releaseTime);
         assertReleasedBody(run, 1499, held: true);
-        Assert.That(run.Presentation(false, 1500).KeepAlive, Is.False);
+        var atEnd = run.Presentation(false, 1500);
+        Assert.That(atEnd.KeepAlive || atEnd.PinHead, Is.False);
     }
 
     [TestCase(BmsLongNoteMode.LongNote)]
@@ -214,7 +215,7 @@ public class BmsLongNotePresentationTest
     }
 
     [Test]
-    public void BadHeadGradeStillAllowsReleasedBodyToScroll()
+    public void BadHeadGradeStillAllowsReleasedBodyToShrink()
     {
         var run = new BmsLongNoteTestContext(BmsLongNoteMode.LongNote);
         run.Press(1150);
@@ -225,10 +226,11 @@ public class BmsLongNotePresentationTest
         assertReleasedBody(run, 1490);
     }
 
-    private static void assertReleasedBody(BmsLongNoteTestContext run, double time, bool held = false)
+    private static void assertReleasedBody(BmsLongNoteTestContext run, double time, bool held = false, bool pinned = true)
     {
         var current = run.Presentation(held, time);
-        Assert.That(current.Retired || current.HoldingBody || current.AnimateBody || current.HoldLightActive, Is.False);
+        Assert.That(current.PinHead, Is.EqualTo(pinned));
+        Assert.That(current.Retired || current.AnimateBody || current.HoldLightActive, Is.False);
         Assert.That(current.KeepAlive && current.KeepVisibleAfterHit && current.ReleasedStyle, Is.True);
         Assert.That(current.LifetimeEnd, Is.EqualTo(run.Note.EndTime));
     }
@@ -241,12 +243,12 @@ public class BmsLongNotePresentationTest
         run.Release(1490);
         var before = run.Presentation(false, 1490);
         Assert.That(run.State.TailJudged, Is.True);
-        Assert.That(before.HoldingBody && before.AnimateBody, Is.True);
+        Assert.That(before.PinHead && before.AnimateBody, Is.True);
         Assert.That(before.ReleasedStyle || before.PrepareHeadPin || before.HoldLightActive || before.Retired, Is.False);
         run.Frame(1600, 110, false);
         var after = run.Presentation(false, 1600);
         Assert.That(after.Retired, Is.True);
-        Assert.That(after.HoldingBody || after.AnimateBody || after.ClearBodyOnRetire, Is.False);
+        Assert.That(after.PinHead || after.AnimateBody || after.ClearBodyOnRetire, Is.False);
     }
 
 }

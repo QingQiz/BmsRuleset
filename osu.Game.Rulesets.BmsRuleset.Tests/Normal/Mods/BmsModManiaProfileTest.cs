@@ -36,7 +36,6 @@ using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.Tests.Normal.BeatmapTest.Decoding;
 using osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects.Presentation;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
@@ -604,8 +603,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             play.Score.NewJudgement += result => results.Add((BmsJudgementResult)result);
             play.Press(1000);
             play.Advance(2100);
-            var presentation = play.Score.EngineChart.Profile.LongNotePresentation(note, play.Engine.GetColumn(1).GetNote(note),
-                new BmsLongNotePresentationContext(2100, true, play.Score.EngineChart.TimingFor(note)));
+            var presentation = play.Score.EngineChart.PresentHold(note, play.Engine.GetColumn(1).GetNote(note), 2100, true);
             Assert.That(presentation.KeepVisibleAfterHit, Is.True);
             if (mania)
                 Assert.That(presentation.KeepAlive, Is.True);
@@ -647,8 +645,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             var broken = play.Engine.GetColumn(1).GetNote(note);
             var brokenBody = broken.Parts.Single(part => part.Part == NoteParts.BODY);
             Assert.That(brokenBody.Active, Is.False);
-            var releasedPresentation = profile.LongNotePresentation(note, broken,
-                new BmsLongNotePresentationContext(1200, broken.Held, play.Score.EngineChart.TimingFor(note)));
+            var releasedPresentation = play.Score.EngineChart.PresentHold(note, broken, 1200, broken.Held);
             Assert.That(releasedPresentation.ReleasedStyle, Is.True);
             Assert.That(releasedPresentation.HoldLightActive || releasedPresentation.AnimateBody, Is.False);
 
@@ -657,9 +654,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             var recovered = play.Engine.GetColumn(1).GetNote(note);
             var recoveredBody = recovered.Parts.Single(part => part.Part == NoteParts.BODY);
             Assert.That(recoveredBody.Active, Is.True);
-            var recoveredPresentation = profile.LongNotePresentation(note, recovered,
-                new BmsLongNotePresentationContext(1600, recovered.Held, play.Score.EngineChart.TimingFor(note)));
-            Assert.That(recoveredPresentation.HoldingBody, Is.False);
+            var recoveredPresentation = play.Score.EngineChart.PresentHold(note, recovered, 1600, recovered.Held);
+            Assert.That(recoveredPresentation.PinHead, Is.False);
             Assert.That(recoveredPresentation.ReleasedStyle, Is.True);
             Assert.That(recoveredPresentation.HoldLightActive, Is.True);
             Assert.That(recoveredPresentation.AnimateBody, Is.True);
@@ -667,21 +663,19 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             play.Release(1700);
             play.Press(1800);
             var repeated = play.Engine.GetColumn(1).GetNote(note);
-            var repeatedPresentation = profile.LongNotePresentation(note, repeated,
-                new BmsLongNotePresentationContext(1800, repeated.Held, play.Score.EngineChart.TimingFor(note)));
-            Assert.That(repeatedPresentation.HoldingBody, Is.False);
+            var repeatedPresentation = play.Score.EngineChart.PresentHold(note, repeated, 1800, repeated.Held);
+            Assert.That(repeatedPresentation.PinHead, Is.False);
             Assert.That(repeatedPresentation.ReleasedStyle, Is.True);
 
             play.Release(1970);
             var settled = play.Engine.GetColumn(1).GetNote(note);
             Assert.That(settled.Completed, Is.True);
-            var settledPresentation = profile.LongNotePresentation(note, settled,
-                new BmsLongNotePresentationContext(1970, settled.Held, play.Score.EngineChart.TimingFor(note)));
+            var settledPresentation = play.Score.EngineChart.PresentHold(note, settled, 1970, settled.Held);
             Assert.That(settledPresentation.Retired, Is.EqualTo(useLazer));
             if (!useLazer)
             {
                 Assert.That(settledPresentation.ReleasedStyle && settledPresentation.KeepAlive && settledPresentation.KeepVisibleAfterHit, Is.True);
-                Assert.That(settledPresentation.HoldingBody || settledPresentation.AnimateBody || settledPresentation.HoldLightActive, Is.False);
+                Assert.That(settledPresentation.PinHead || settledPresentation.AnimateBody || settledPresentation.HoldLightActive, Is.False);
                 Assert.That(settledPresentation.LifetimeEnd, Is.EqualTo(note.EndTime));
             }
 
@@ -690,9 +684,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             play.Health.ResetReplayState();
             play.Press(1000);
             var restarted = play.Engine.GetColumn(1).GetNote(note);
-            var restartedPresentation = profile.LongNotePresentation(note, restarted,
-                new BmsLongNotePresentationContext(1000, restarted.Held, play.Score.EngineChart.TimingFor(note)));
-            Assert.That(restartedPresentation.HoldingBody, Is.True);
+            var restartedPresentation = play.Score.EngineChart.PresentHold(note, restarted, 1000, restarted.Held);
+            Assert.That(restartedPresentation.PinHead, Is.True);
             Assert.That(restartedPresentation.ReleasedStyle, Is.False);
         }
 
@@ -760,13 +753,12 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             var snapshot = play.Engine.GetColumn(1).GetNote(note);
             var tail = snapshot.Parts.Single(part => part.Part == NoteParts.TAIL);
             var profile = play.Score.EngineChart.Profile;
-            var presentation = profile.LongNotePresentation(note, snapshot,
-                new BmsLongNotePresentationContext(releaseTime, false, play.Score.EngineChart.TimingFor(note)));
+            var presentation = play.Score.EngineChart.PresentHold(note, snapshot, releaseTime, false);
             Assert.That(tail.Resolved, Is.EqualTo(resolved));
             Assert.That(profile.HitResultFor(tail.Result), Is.EqualTo(expected));
             Assert.That(presentation.KeepAlive && presentation.KeepVisibleAfterHit, Is.EqualTo(!resolved));
             Assert.That(presentation.Retired, Is.EqualTo(resolved));
-            Assert.That(presentation.HoldingBody, Is.False);
+            Assert.That(presentation.PinHead, Is.False);
         }
 
         [TestCase(true, 1739.75)]
@@ -810,9 +802,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             var recovered = play.Engine.GetColumn(1).GetNote(note);
             var recoveredBody = recovered.Parts.Single(part => part.Part == NoteParts.BODY);
             Assert.That(recoveredBody.Active, Is.True);
-            var recoveredPresentation = profile.LongNotePresentation(note, recovered,
-                new BmsLongNotePresentationContext(1500, recovered.Held, play.Score.EngineChart.TimingFor(note)));
-            Assert.That(recoveredPresentation.HoldingBody, Is.False);
+            var recoveredPresentation = play.Score.EngineChart.PresentHold(note, recovered, 1500, recovered.Held);
+            Assert.That(recoveredPresentation.PinHead, Is.False);
             Assert.That(recoveredPresentation.ReleasedStyle, Is.True);
             Assert.That(recoveredPresentation.HoldLightActive, Is.True);
         }

@@ -26,5 +26,8 @@ public sealed record ProfileDescriptor(
 
 public sealed record CompiledProfile(Chart Chart, SessionConfiguration Configuration, ProfileDescriptor Descriptor)
 {
+    /// <summary>Profile-specific long-note presentation mapping. Null when the profile supplies no mapping.</summary>
+    public HoldPresentationMapping? HoldPresentation { get; init; }
+
     public JudgementSession CreateSession() => new(Chart, Configuration);
 }

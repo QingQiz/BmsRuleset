@@ -40,6 +40,35 @@ public static class ManiaProfiles
 
     public static int GetStableHoldTicks(ChartNote note) => note.Rule is StableManiaHoldRule hold ? hold.MaximumTicks(note) : 0;
 
+    /// <summary>Visual feedback by hold state. A recovered hold animates and lights up with a dimmed body and a scrolling head.</summary>
+    private static readonly HoldFeedbackPolicy hold_feedback = new(HoldFeedback.All, HoldFeedback.None, HoldFeedback.AnimateBody | HoldFeedback.HoldLight);
+
+    private static HoldPresentation presentLazerHold(KeyNoteKind kind, NoteSnapshot snapshot, in HoldPresentationContext context)
+        => presentHold(snapshot, context, stable: false);
+
+    private static HoldPresentation presentStableHold(KeyNoteKind kind, NoteSnapshot snapshot, in HoldPresentationContext context)
+        => presentHold(snapshot, context, stable: true);
+
+    private static HoldPresentation presentHold(NoteSnapshot snapshot, in HoldPresentationContext context, bool stable)
+    {
+        var head = snapshot.Parts.Single(part => part.Part == NoteParts.HEAD);
+        var tail = snapshot.Parts.Single(part => part.Part == NoteParts.TAIL);
+        var body = snapshot.Parts.Single(part => part.Part == NoteParts.BODY);
+        var broken = body.Reason == HoldReasons.DROP;
+        var feedback = hold_feedback.Resolve(body.Active && context.Held, broken);
+        // Stable leaves the dimmed remainder of a recovered hold on screen after the tail hit.
+        var keepSettledBody = stable && broken && tail.Resolved && tail.Result is { } grade && grade != ManiaResults.MISS
+                              && context.Time < context.EndTime;
+        var keepBody = !tail.Resolved || keepSettledBody;
+        return new HoldPresentation(head.Resolved, keepBody, !keepBody, true,
+            keepSettledBody ? context.EndTime : context.EndTime + Time.ToMilliseconds(context.TailDeadline) + 100)
+        {
+            PrepareHeadPin = head.Resolved && !tail.Resolved,
+            HeadReached = context.Time >= context.StartTime,
+            KeepVisibleAfterHit = keepBody,
+        }.WithHoldFeedback(feedback, head.Resolved);
+    }
+
     public static CompiledProfile CreateLazer(KeyChart source, ManiaOptions? options = null) => compile(source, options ?? new ManiaOptions(), false);
 
     public static CompiledProfile CreateStable(KeyChart source, ManiaOptions? options = null) => compile(source, options ?? new ManiaOptions(), true);
@@ -75,7 +104,7 @@ public static class ManiaProfiles
             RetirementBoundaryAfterHit = stable ? null : OrderedNoteRule.RetirementBoundaryAfterHit,
             RetireNote = stable ? null : OrderedNoteRule.Retire,
             FrameTimerOrder = !stable && options.FrameJudgements ? compareDrawableOrder : null,
-        }, descriptor);
+        }, descriptor) { HoldPresentation = stable ? presentStableHold : presentLazerHold };
     }
 
     private static int compareDrawableOrder(ChartNote a, ChartNote b)

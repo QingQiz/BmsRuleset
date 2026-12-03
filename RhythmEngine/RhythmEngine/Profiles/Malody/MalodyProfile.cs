@@ -160,7 +160,35 @@ public static class MalodyProfile
                 "V's F toggle is read by Slide's load path and replay recording; P is read by the pause panel. Neither adds a Key judgement policy. Pause and physical control mapping remain host responsibilities.",
             ]);
         var health = calibration.Health ?? createHealth(options);
-        return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, createScore(options.Judge, !classic), health, ProfileSupport.Oldest), descriptor);
+        return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, createScore(options.Judge, !classic), health, ProfileSupport.Oldest), descriptor)
+        {
+            HoldPresentation = timing == null ? presentClassicHold : presentCurrentVHold,
+        };
+    }
+
+    private static HoldPresentation presentClassicHold(KeyNoteKind kind, NoteSnapshot snapshot, in HoldPresentationContext context)
+        => presentHold(snapshot, context, stopOnJudge: false);
+
+    private static HoldPresentation presentCurrentVHold(KeyNoteKind kind, NoteSnapshot snapshot, in HoldPresentationContext context)
+        => presentHold(snapshot, context, stopOnJudge: true);
+
+    private static HoldPresentation presentHold(NoteSnapshot snapshot, in HoldPresentationContext context, bool stopOnJudge)
+    {
+        var head = snapshot.Parts.Single(part => part.Part == NoteParts.HEAD);
+        var active = snapshot.Parts.Single(part => part.Part == NoteParts.BODY).Active && context.Held;
+        // V 6.7.22 defaults to StopOnJudge and removes completed notes from the display.
+        var keepBody = context.Time < context.EndTime && (!stopOnJudge || !snapshot.Completed);
+        var headReached = context.Time >= context.StartTime;
+        var feedback = active ? HoldFeedback.All : HoldFeedback.None;
+        if (stopOnJudge && headReached && keepBody)
+            feedback |= HoldFeedback.PinHead;
+
+        return new HoldPresentation(head.Resolved, keepBody, !keepBody, true, context.EndTime)
+        {
+            PrepareHeadPin = active,
+            HeadReached = headReached,
+            KeepVisibleAfterHit = keepBody,
+        }.WithHoldFeedback(feedback, head.Resolved);
     }
 
     private static Chart compileChart(KeyChart source, TimingWindows windows, MalodyOptions options, MalodyVTiming? timing)
