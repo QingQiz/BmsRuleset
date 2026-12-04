@@ -9,16 +9,14 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Course;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.IO.Import;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
-using osu.Game.Rulesets.Mods;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
@@ -36,7 +34,7 @@ public partial class TestSceneBmsCourseSelect
         var courseId = Guid.NewGuid().ToString();
         HistoricalCourseStatistics panel = null!;
         BmsCourseSession restored = null!;
-        var openings = new BmsGaugeStateSnapshot[3][];
+        var openings = new IReadOnlyList<BmsGaugeStateSnapshot>[3];
         Task<BmsResultStatisticsData?> detail = null!;
 
         AddStep("import historical course charts", () =>
@@ -81,17 +79,6 @@ public partial class TestSceneBmsCourseSelect
             for (var stage = 0; stage < stages.Length; stage++)
             {
                 session.BeginCurrentStage();
-                using var health = new BmsHealthProcessor();
-                var beatmap = beatmaps.GetWorkingBeatmap(charts[stage]).Beatmap;
-                health.ApplyBeatmap(beatmap);
-                health.Mods = session.Mods;
-                foreach (var mod in session.Mods.OfType<IApplicableToHealthProcessor>())
-                    mod.ApplyToHealthProcessor(health);
-                openings[stage] = health.Gauge().CurrentGaugeStates.ToArray();
-                for (var i = 0; i < beatmap.HitObjects.Count; i++)
-                    health.ApplyTestNonConsumingJudgement(HitResult.Meh);
-                Assert.That(health.HasPassedAtEnd(), Is.True);
-
                 var score = new Score
                 {
                     ScoreInfo = new ScoreInfo
@@ -100,15 +87,23 @@ public partial class TestSceneBmsCourseSelect
                         BeatmapInfo = charts[stage],
                         BeatmapHash = charts[stage].Hash,
                         Ruleset = charts[stage].Ruleset,
-                        Passed = true,
-                        Mods = autoGauge
-                            ? [new BmsModAutoGauge(), BmsCourseSession.CreateGaugeMod(health.Gauge().GaugeType)]
-                            : [BmsCourseSession.CreateGaugeMod(gaugeType)],
+                        Mods = [.. session.Mods],
                     },
                     Replay = { Frames = [new BmsReplayFrame(0), new BmsReplayFrame(6000)] },
                 };
+                var workingBeatmap = beatmaps.GetWorkingBeatmap(charts[stage]);
+                var beatmap = (BmsBeatmap)workingBeatmap.GetPlayableBeatmap(score.ScoreInfo.Ruleset, score.ScoreInfo.Mods);
+                var (_, gauges, _) = BmsReplaySimulation.Run(beatmap, score.Replay, score.ScoreInfo);
+                openings[stage] = session.GetGaugeStates(gauges[0].Health);
+                var end = gauges[^1];
+                score.ScoreInfo.Passed = end.Layers[end.SelectedLayer].Cleared;
+                Assert.That(score.ScoreInfo.Passed, Is.True);
+                // Older course scores recorded the resolved tier without the stage's gauge seed.
+                score.ScoreInfo.Mods = autoGauge
+                    ? [new BmsModAutoGauge(), BmsCourseSession.CreateGaugeMod(openings[stage][end.SelectedLayer].GaugeType)]
+                    : [BmsCourseSession.CreateGaugeMod(gaugeType)];
                 replays.Add(score.ScoreInfo.ID, BmsTestReplayArchive.RoundTrip(score, legacy: true));
-                session.CompleteCurrentStage(score.ScoreInfo, health.CurrentHealth);
+                session.CompleteCurrentStage(score.ScoreInfo, end.Health);
 
                 if (stage + 1 < stages.Length)
                 {
@@ -142,8 +137,8 @@ public partial class TestSceneBmsCourseSelect
             AddStep("detail starts with each surviving gauge's carried health", () =>
             {
                 var data = detail.GetAwaiter().GetResult()!;
-                Assert.That(data.Gauges, Has.Count.EqualTo(openings[stageIndex].Length));
-                for (var index = 0; index < openings[stageIndex].Length; index++)
+                Assert.That(data.Gauges, Has.Count.EqualTo(openings[stageIndex].Count));
+                for (var index = 0; index < openings[stageIndex].Count; index++)
                     Assert.That(data.Gauges[index].Points[0].Health, Is.EqualTo(openings[stageIndex][index].Health).Within(1e-6));
                 Assert.That(restored.Stages[stageIndex].Score!.Mods.OfType<BmsModGauge>().Single().InitialHealth.Value, Is.Null);
             });

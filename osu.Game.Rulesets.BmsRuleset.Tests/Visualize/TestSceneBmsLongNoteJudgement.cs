@@ -1008,7 +1008,7 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
     }
 
     [Test]
-    public void TestReleasedHeadResumesNaturalPosition()
+    public void TestReleasedChargeNoteHeadStaysOnJudgementLineUntilTail()
     {
         const int very_fast_release_case_index = 2;
         const double start_time = first_case_time + very_fast_release_case_index * case_spacing;
@@ -1022,11 +1022,13 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
             var longNote = getCaseLongNote(very_fast_release_case_index);
             return longNote?.Alpha > 0 && Math.Abs(longNoteBodyOf(longNote).Alpha - 0.4f) < 0.01f;
         });
-        AddAssert("released head has moved past judgement line", () =>
+        AddAssert("released head stays on the judgement line", () =>
         {
             var longNote = getCaseLongNote(very_fast_release_case_index);
-            return longNote != null && headBottomOf(longNote) > Playfield.JudgementLineY() + 1;
+            return longNote != null && Math.Abs(headBottomOf(longNote) - Playfield.JudgementLineY()) < 1;
         });
+        advanceTo("seek past the tail", start_time + long_note_duration + 20);
+        AddAssert("released charge note retires at the tail", () => !isCaseLongNoteAlive(very_fast_release_case_index));
     }
 
     [Test]

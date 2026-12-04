@@ -20,7 +20,6 @@ using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
 using osu.Game.Rulesets.Mods;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Tests.Beatmaps;
@@ -158,6 +157,8 @@ public partial class TestSceneBmsCourseSelect
     [TestCase(BmsGaugeType.ExHardClass, true)]
     public void TestCoursePlayersCarryHealthThroughThreeLoads(BmsGaugeType gaugeType, bool autoGauge)
     {
+        const double first_note_time = 30000;
+
         BeatmapInfo stageBeatmap = null!;
         BmsCourseSession session = null!;
         InheritanceCoursePlayer player = null!;
@@ -193,13 +194,14 @@ public partial class TestSceneBmsCourseSelect
                     session.Advance();
                 }
 
+                var noteCount = autoGauge && stageIndex < 2 ? 6 : 1;
                 var beatmap = new BmsBeatmap
                 {
                     BeatmapInfo = stageBeatmap,
                     LayoutVariant = layouts[stageIndex],
                     TotalColumns = BmsLayout.GetTotalColumns(layouts[stageIndex]),
-                    TimingMap = BmsChartParser.Parse([]).TimingMap,
-                    HitObjects = [new BmsNote { StartTime = 30000, Column = 1 }, new BmsNote { StartTime = 60000, Column = 1 }],
+                    HitObjects = Enumerable.Range(0, noteCount)
+                        .Select(note => (BmsHitObject)new BmsNote { StartTime = first_note_time + note * 250, Column = 1 }).ToList(),
                 };
                 BmsTestBeatmaps.SetupBeatmapInfo(beatmap, stageBeatmap.Ruleset);
                 Beatmap.Value = new TestWorkingBeatmap(beatmap, audioManager: Audio);
@@ -222,21 +224,18 @@ public partial class TestSceneBmsCourseSelect
                 });
             });
             AddWaitStep("allow subsequent updates", 3);
-            AddStep("damage current stage and save its result", () =>
+            AddStep("play the stage without input", () =>
             {
                 Assert.That(player.Health.Gauge().CurrentGaugeStates, Is.EqualTo(expected));
-                var tierAtStart = player.Health.Gauge().GaugeType;
-
-                if (autoGauge && stageIndex < 2)
-                {
-                    for (var bad = 0; player.Health.Gauge().GaugeType == tierAtStart && bad < 200; bad++)
-                        player.Health.ApplyTestNonConsumingJudgement(HitResult.Ok);
-                    Assert.That(player.Health.Gauge().GaugeType, Is.Not.EqualTo(tierAtStart));
-                }
-                else
-                    player.Health.ApplyTestNonConsumingJudgement(HitResult.Ok);
-
+                player.StartStageAt(first_note_time - 500);
+            });
+            AddUntilStep("engine completes the stage", () => player.GameplayState.ScoreProcessor.HasCompleted.Value || player.GameplayState.HasFailed);
+            AddStep("save the completed stage result", () =>
+            {
+                Assert.That(player.GameplayState.HasFailed, Is.False);
                 expected = player.Health.Gauge().CurrentGaugeStates.Where(state => !state.Failed).ToArray();
+                Assert.That(expected, Has.Length.EqualTo(autoGauge ? 2 - Math.Min(stageIndex, 1) : 1));
+                Assert.That(expected[0].Health, Is.LessThan(initial[stageIndex].Single(state => state.GaugeType == expected[0].GaugeType).Health));
                 saved[stageIndex] = player.CompleteStage();
                 Assert.That(session.CourseGauges().Where(state => !state.Failed), Is.EqualTo(expected));
                 player.Exit();
@@ -261,21 +260,32 @@ public partial class TestSceneBmsCourseSelect
         });
     }
 
-    private partial class InheritanceCoursePlayer(BmsCourseSession session) : BmsCoursePlayer(session)
+    private partial class InheritanceCoursePlayer : BmsCoursePlayer
     {
+        public InheritanceCoursePlayer(BmsCourseSession session)
+            : base(session)
+        {
+            // The fixture advances the course after inspecting each stage's saved score.
+            Configuration.ShowResults = false;
+        }
+
         public BmsHealthProcessor Health => (BmsHealthProcessor)GameplayState.HealthProcessor;
 
         protected override bool PauseOnFocusLost => false;
 
         public void StopClock() => GameplayClockContainer.Stop();
 
+        public void StartStageAt(double time)
+        {
+            GameplayClockContainer.Seek(time);
+            GameplayClockContainer.Start();
+        }
+
         public Score CompleteStage()
         {
             DrawableRuleset.SetRecordTarget(null);
             ScoreProcessor.PopulateScore(Score.ScoreInfo);
-            Score.ScoreInfo.Passed = Health.HasPassedAtEnd();
             Assert.That(Score.ScoreInfo.Passed, Is.True);
-            GameplayState.HasPassed = true;
             var score = Score.DeepClone();
             using var results = CreateResults(score.ScoreInfo);
             return score;
