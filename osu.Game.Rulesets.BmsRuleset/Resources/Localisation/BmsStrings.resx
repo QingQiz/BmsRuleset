@@ -456,7 +456,10 @@
   <data name="practice_count_in_off" xml:space="preserve">
     <value>Off</value>
   </data>
-  <data name="practice_count_in_seconds" xml:space="preserve">
+  <data name="practice_lead_in" xml:space="preserve">
+    <value>Lead-in</value>
+  </data>
+  <data name="practice_seconds" xml:space="preserve">
     <value>{0} s</value>
   </data>
   <data name="practice_begin" xml:space="preserve">
@@ -558,7 +561,7 @@
     <value>Skip results and repeat automatically</value>
   </data>
   <data name="practice_skip_results_description" xml:space="preserve">
-    <value>Reload each attempt, then start after Count In. Quit from the pause menu to view all completed attempts and their details.</value>
+    <value>Reload after each attempt and show Count In before playback starts. Quit from the pause menu to view completed attempts and their details.</value>
   </data>
   <data name="practice_return_to_settings" xml:space="preserve">
     <value>Practice settings</value>

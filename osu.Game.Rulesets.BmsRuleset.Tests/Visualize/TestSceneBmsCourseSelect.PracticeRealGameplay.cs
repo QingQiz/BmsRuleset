@@ -165,7 +165,8 @@ public partial class TestSceneBmsCourseSelect
             Assert.That(second, Is.Not.SameAs(first));
             Assert.That(Stack.CurrentScreen, Is.SameAs(second));
             Assert.That(second.NaturalClock.IsPaused.Value, Is.True);
-            Assert.That(second.NaturalClock.CurrentTime, Is.LessThan(session.Settings.StartTime));
+            var firstObjectTime = second.GameplayState.Beatmap.HitObjects.Where(hit => hit is not BmsInvisibleNote).Min(hit => hit.StartTime);
+            Assert.That(second.NaturalClock.CurrentTime, Is.EqualTo(firstObjectTime - session.Settings.LeadInMilliseconds * rate).Within(0.001));
             frozenTime = second.NaturalClock.CurrentTime;
             remaining = practice.Countdown.RemainingMilliseconds;
             Assert.That(remaining, Is.GreaterThan(1500));

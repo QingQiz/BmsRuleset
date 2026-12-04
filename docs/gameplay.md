@@ -13,14 +13,14 @@ Use the chart thumbnail and density overview to locate patterns; hover over dens
 
 Choose **Mods** in the footer for this practice session, including the playback rate and gauge, then choose **Start practice**.
 Choose **Practice** again or press **Escape** to close the settings.
-Selected holds continue to their tails, and notes at the start scroll into view before reaching the judgement line.
+Selected holds continue to their tails. In both practice modes, **Lead-in** sets how many seconds the chart plays before the first selected object is due. The default is 1 second.
 
 Each attempt starts with fresh combo and gauge state and has its own temporary statistics. An empty gauge lets
 you finish the range. The result screen shows gauge history and judgement statistics. Choose **Practice settings** to edit
 the range or Mods, or **Start next attempt** (Enter) to restart the range when ready.
-Enable **Skip results and repeat automatically** in practice settings to reveal **Count In** (0–5 seconds). Each completed attempt immediately reloads the range, then counts down at the beginning before play starts.
+Enable **Skip results and repeat automatically** to reveal **Count In** (0–5 seconds). The countdown is displayed before playback. With a 3-second Count In and a 1-second Lead-in, the countdown runs for 3 seconds, then the chart plays for 1 second before the first object is due.
 Press **Escape** to pause, using the same hold preference as normal gameplay. When automatic repeats are enabled, quit from the pause menu to open the aggregate result screen. Click an attempt to view its full statistics; click it again, click the summary heading, or press Escape to return to the aggregate. Press Enter to start another attempt, or choose **Practice settings** to return to the range editor.
-After focus loss, press Enter to restart a paused countdown. The last started range, result preference and Count In are remembered for each chart.
+After focus loss, press Enter to restart a paused countdown. The last started range, result preference, Lead-in and Count In are remembered for each chart.
 
 ## Input and Key Bindings
 

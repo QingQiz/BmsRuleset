@@ -68,6 +68,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
     private readonly RoundedButton endBoundaryButton;
     private readonly IconButton locateStartButton;
     private readonly IconButton locateEndButton;
+    private readonly PracticeLeadInDropdown leadInInput;
     private readonly OsuCheckbox skipResultsInput;
     private readonly Bindable<int> countInInput = new BindableInt(3) { MinValue = 0, MaxValue = 5 };
     private readonly RoundedButton[] countInButtons;
@@ -109,6 +110,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
     internal RoundedButton EndBoundaryButton => endBoundaryButton;
     internal IconButton LocateStartButton => locateStartButton;
     internal IconButton LocateEndButton => locateEndButton;
+    internal OsuDropdown<int> LeadInInput => leadInInput;
     internal IReadOnlyList<RoundedButton> CountInButtons => countInButtons;
     internal Drawable CountInGroup => countInGroup;
     internal OsuCheckbox SkipResultsInput => skipResultsInput;
@@ -303,6 +305,25 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
             ],
         });
         settingsContent.Add(rangeInputs);
+        settingsContent.Add(new Container
+        {
+            RelativeSizeAxes = Axes.X,
+            Height = 40,
+            Depth = -1,
+            Children =
+            [
+                text(BmsStrings.PracticeLeadIn, 16).With(t => { t.Anchor = t.Origin = Anchor.CentreLeft; }),
+                leadInInput = new PracticeLeadInDropdown
+                {
+                    Anchor = Anchor.CentreRight,
+                    Origin = Anchor.CentreRight,
+                    RelativeSizeAxes = Axes.X,
+                    Width = 0.7f,
+                    Items = Enumerable.Range(0, BmsPracticeSettings.MAX_LEAD_IN_SECONDS + 1),
+                    Current = new Bindable<int>(settings.LeadIn),
+                },
+            ],
+        });
         repeatInputs = new FillFlowContainer
         {
             RelativeSizeAxes = Axes.X,
@@ -316,7 +337,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
             RelativeSizeAxes = Axes.None,
             LabelText = BmsStrings.PracticeSkipResults,
         });
-        countInButtons = Enumerable.Range(0, 6).Select(value => button(value == 0 ? BmsStrings.PracticeCountInOff : BmsStrings.PracticeCountInSeconds(value),
+        countInButtons = Enumerable.Range(0, 6).Select(value => button(value == 0 ? BmsStrings.PracticeCountInOff : BmsStrings.PracticeSeconds(value),
             () => countInInput.Value = value, 40)).ToArray();
         repeatInputs.Add(countInGroup = new FillFlowContainer
         {
@@ -396,6 +417,11 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
         endInput.Current.BindValueChanged(_ => timeInputChanged(false));
         startInput.OnCommit += (_, _) => commitTimeInput(true);
         endInput.OnCommit += (_, _) => commitTimeInput(false);
+        leadInInput.Current.BindValueChanged(e =>
+        {
+            if (!inputsUpdating)
+                settings = settings with { LeadIn = e.NewValue };
+        });
         skipResultsInput.Current.BindValueChanged(e =>
         {
             updateCountInVisibility(e.NewValue, inputsUpdating ? 0 : 300);
@@ -455,6 +481,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
                     settings = initialSettings is { } initial && initial.IsValidFor(fullBeatmap) ? initial
                         : store?.Load(source.BeatmapInfo.Hash, fullBeatmap) ?? BmsPracticeSettings.CreateDefault(fullBeatmap);
                     inputsUpdating = true;
+                    leadInInput.Current.Value = settings.LeadIn;
                     skipResultsInput.Current.Value = settings.SkipResults;
                     countInInput.Value = settings.CountIn;
                     inputsUpdating = false;
@@ -698,6 +725,11 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
     private partial class PracticeSnapDropdown : OsuDropdown<int>
     {
         protected override LocalisableString GenerateItemText(int item) => item == 0 ? BmsStrings.PracticeSnapMeasure : BmsStrings.PracticeSnapDivision(item);
+    }
+
+    private partial class PracticeLeadInDropdown : OsuDropdown<int>
+    {
+        protected override LocalisableString GenerateItemText(int item) => BmsStrings.PracticeSeconds(item);
     }
 
     private partial class PracticeZoomSlider(BmsPracticeChart chart) : RoundedSliderBar<double>

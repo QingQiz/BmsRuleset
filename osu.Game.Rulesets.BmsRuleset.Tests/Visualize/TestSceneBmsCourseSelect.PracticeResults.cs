@@ -75,8 +75,10 @@ public partial class TestSceneBmsCourseSelect
         Remove(monitor, true);
     }
 
-    [Test]
-    public void TestPracticeZeroCountInRepeatsWithoutShowingResults()
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void TestPracticeZeroCountInRepeatsWithoutShowingResults(int leadIn)
     {
         RealPracticeScreen practice = null!;
         RealPracticeRoot root = null!;
@@ -94,21 +96,21 @@ public partial class TestSceneBmsCourseSelect
             var source = new TestWorkingBeatmap(beatmap, audioManager: Audio);
             Beatmap.Value = source;
             session = new BmsPracticeSession(source,
-                new BmsPracticeSettings { StartTime = 1000, EndTime = 1500, CountIn = 0, SkipResults = true }, []);
+                new BmsPracticeSettings { StartTime = 1000, EndTime = 1500, CountIn = 0, LeadIn = leadIn, SkipResults = true }, []);
             Stack.Push(root = new RealPracticeRoot());
         });
         AddUntilStep("root entered", () => Stack.CurrentScreen == root);
         AddStep("start automatic practice", () => Stack.Push(practice = new RealPracticeScreen(session)));
         AddUntilStep("first attempt starts automatically", () => session.Attempts == 1);
         AddStep("watch every repeat frame", () => monitor = monitorPracticeTransitions());
-        AddAssert("zero count-in retains note entry time", () => practice.Players[0].NaturalClock.StartTime < 900);
+        AddAssert("first attempt starts at the selected lead-in", () => practice.Players[0].NaturalClock.StartTime, () => Is.EqualTo(1000 - leadIn * 1000));
         AddUntilStep("second attempt starts automatically", () => session.Attempts >= 2);
         AddStep("verify completed tail and no result overlay", () =>
         {
             Assert.That(practice.Results[0].Statistics.Timeline.Duration, Is.EqualTo(699));
             Assert.That(session.Settings.CountIn, Is.Zero);
             Assert.That(practice.SelectedScore.Value, Is.Null);
-            Assert.That(practice.Players[1].NaturalClock.StartTime, Is.LessThan(900));
+            Assert.That(practice.Players[1].NaturalClock.StartTime, Is.EqualTo(1000 - leadIn * 1000));
             Assert.That(practice.Players[1].ChildrenOfType<BmsResultOverview>().Any(drawable => drawable.IsPresent), Is.False);
             Assert.That(practice.Players.All(player => player.ImportCount == 0), Is.True);
             assertPracticeTransitions(monitor);
@@ -301,7 +303,7 @@ public partial class TestSceneBmsCourseSelect
                 Assert.That(practice.Countdown.IsReady, Is.False);
                 Assert.That(practice.Countdown.RemainingMilliseconds, Is.Zero);
                 Assert.That(practice.Players[1].PreparedJudgements, Is.Zero);
-                Assert.That(practice.Players[1].NaturalClock.StartTime, Is.LessThan(session.Settings.StartTime - 100));
+                Assert.That(practice.Players[1].NaturalClock.StartTime, Is.EqualTo(practice.Players[0].NaturalClock.StartTime));
                 Assert.That(practice.Players[1].ChildrenOfType<BmsResultOverview>().Any(drawable => drawable.IsPresent), Is.False);
             });
             AddUntilStep("second interval returns to results", () => practice.Results.Count == 2 && Stack.CurrentScreen == practice);

@@ -211,7 +211,9 @@ public static class BmsStrings
 
     public static LocalisableString PracticeCountInOff => get("practice_count_in_off");
 
-    public static LocalisableString PracticeCountInSeconds(int seconds) => get("practice_count_in_seconds", seconds);
+    public static LocalisableString PracticeLeadIn => get("practice_lead_in");
+
+    public static LocalisableString PracticeSeconds(int seconds) => get("practice_seconds", seconds);
 
     public static LocalisableString PracticeBegin => get("practice_begin");
 

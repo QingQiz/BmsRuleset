@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
@@ -106,6 +107,19 @@ public partial class TestSceneBmsPracticeSetup : OsuManualInputManagerTestScene
         AddAssert("unmodified setup does not select internal branch mod", () => setup.ModSelection.SelectedMods.Value, () => Is.Empty);
         AddAssert("start button shown on range selection", () => setup.StartButton.Text.ToString(), () => Is.EqualTo(BmsStrings.PracticeBegin.ToString()));
         AddAssert("count-in is initially folded away", () => !setup.CountInGroup.IsPresent && setup.CountInGroup.DrawHeight == 0);
+        AddAssert("lead-in defaults to one second", () => setup.LeadInInput.Current.Value, () => Is.EqualTo(1));
+        AddStep("open lead-in choices before enabling repeats", () =>
+        {
+            var header = setup.LeadInInput.ChildrenOfType<DropdownHeader>().Single();
+            setup.ChildrenOfType<OsuScrollContainer>().Single(scroll => scroll.ChildrenOfType<OsuTextBox>().Contains(setup.StartTimeInput))
+                .ScrollIntoView(header, false);
+            clickRealChartControl(header);
+        });
+        AddUntilStep("lead-in choices are visible", () => setup.LeadInInput.ChildrenOfType<Menu.DrawableMenuItem>()
+            .Any(item => item.IsPresent && item.Item is DropdownMenuItem<int> { Value: 2 }));
+        AddStep("select two seconds of lead-in", () => clickRealChartControl(setup.LeadInInput.ChildrenOfType<Menu.DrawableMenuItem>()
+            .Single(item => item.Item is DropdownMenuItem<int> { Value: 2 })));
+        AddAssert("lead-in is set before enabling repeats", () => setup.Settings.LeadIn, () => Is.EqualTo(2));
         AddStep("enable automatic next attempts", () => setup.SkipResultsInput.Current.Value = true);
         AddUntilStep("count-in unfolds", () => setup.CountInGroup.IsPresent && setup.CountInGroup.DrawHeight > 60 && !setup.CountInGroup.Transforms.Any());
         AddStep("scroll the count-in controls into view", () => setup.ChildrenOfType<OsuScrollContainer>()
@@ -124,7 +138,7 @@ public partial class TestSceneBmsPracticeSetup : OsuManualInputManagerTestScene
             InputManager.Click(MouseButton.Left);
         });
         AddAssert("one session created immediately", () => starts == 1 && started != null);
-        AddAssert("session uses settings from same page", () => started!.Settings.SkipResults && started.Settings.CountIn == 0);
+        AddAssert("session uses settings from same page", () => started!.Settings.SkipResults && started.Settings.CountIn == 0 && started.Settings.LeadIn == 2);
         AddAssert("unmodified session has no gameplay mods", () => started!.Mods, () => Is.Empty);
         AddAssert("setup closes after start", () => setup.State.Value, () => Is.EqualTo(Visibility.Hidden));
     }

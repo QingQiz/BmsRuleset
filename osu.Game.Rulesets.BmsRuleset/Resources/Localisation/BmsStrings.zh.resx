@@ -456,7 +456,10 @@
   <data name="practice_count_in_off" xml:space="preserve">
     <value>关闭</value>
   </data>
-  <data name="practice_count_in_seconds" xml:space="preserve">
+  <data name="practice_lead_in" xml:space="preserve">
+    <value>起手预留</value>
+  </data>
+  <data name="practice_seconds" xml:space="preserve">
     <value>{0} 秒</value>
   </data>
   <data name="practice_begin" xml:space="preserve">
@@ -558,7 +561,7 @@
     <value>跳过结果并自动开始下一轮</value>
   </data>
   <data name="practice_skip_results_description" xml:space="preserve">
-    <value>每轮结束后重载谱面，在开头经过 Count In 自动开始；从暂停菜单退出可查看汇总结果和每轮详情。</value>
+    <value>每轮结束后重载谱面，预备倒计时结束后开始播放。从暂停菜单退出可查看汇总结果和每轮详情。</value>
   </data>
   <data name="practice_return_to_settings" xml:space="preserve">
     <value>返回练习设置</value>

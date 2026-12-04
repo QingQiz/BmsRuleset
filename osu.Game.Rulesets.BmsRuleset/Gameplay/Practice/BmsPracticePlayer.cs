@@ -141,15 +141,6 @@ internal partial class BmsPracticePlayer : Player
         Restart();
     }
 
-    internal void PrepareForCountdown()
-    {
-        GameplayClockContainer.Stop();
-        SetGameplayStartTime(computeStartTime());
-        PracticeRuleset.KeyBindingInputManager.UseParentInput = false;
-        GameplayClockContainer.AlwaysPresent = true;
-        GameplayClockContainer.Show();
-    }
-
     internal void ShowPreparation() => countInOverlay.ShowPreparation();
 
     internal void ShowCountdown(BmsPracticeCountdown countdown) => countInOverlay.Display(countdown);
@@ -174,20 +165,15 @@ internal partial class BmsPracticePlayer : Player
         this.Hide();
     }
 
-    private double computeStartTime()
-    {
-        var playfield = (BmsPlayfield)DrawableRuleset.Playfield;
-        var lead = BmsDrawableRuleset.ComputeScrollTime(playfield.ScrollController.ScrollSpeed)
-                   * playfield.ScrollController.ScrollRangeScale * playfield.ScrollController.PlaybackRate;
-        var earliestVisualEntry = playfield.Beatmap.HitObjects.Where(hit => hit is not BmsInvisibleNote)
-            .Select(hit => playfield.CreateNoteLifetimeEntry(hit).GetPracticeVisibilityStart())
-            .DefaultIfEmpty(session.Settings.StartTime).Min();
-        return Math.Min(session.Settings.StartTime - Math.Max(100, lead), earliestVisualEntry);
-    }
-
     protected override void StartGameplay()
     {
-        PrepareForCountdown();
+        GameplayClockContainer.Stop();
+        var firstObjectTime = GameplayState.Beatmap.HitObjects.Where(hit => hit is not BmsInvisibleNote).Min(hit => hit.StartTime);
+        var playbackRate = BmsGameplayAudioController.GetPlaybackRate(session.Mods);
+        SetGameplayStartTime(firstObjectTime - session.Settings.LeadInMilliseconds * playbackRate);
+        PracticeRuleset.KeyBindingInputManager.UseParentInput = false;
+        GameplayClockContainer.AlwaysPresent = true;
+        GameplayClockContainer.Show();
         ResetPreparationTimestamp();
         ScheduleAfterChildren(prepareGameplayFrame);
     }
@@ -203,16 +189,7 @@ internal partial class BmsPracticePlayer : Player
             return;
         }
 
-        // Skin loading can change the visible scrolling range and its required lead-in.
-        var start = computeStartTime();
-        if (Math.Abs(GameplayClockContainer.StartTime - start) >= 0.001)
-        {
-            SetGameplayStartTime(start);
-            ScheduleAfterChildren(prepareGameplayFrame);
-            return;
-        }
-
-        _ = finishPreparingSamples(start);
+        _ = finishPreparingSamples(GameplayClockContainer.StartTime);
     }
 
     private async Task finishPreparingSamples(double start)
@@ -239,28 +216,21 @@ internal partial class BmsPracticePlayer : Player
             if (samples.IsPreparationSuccessful)
                 samples.ApplyPreparedSamples();
 
-            ScheduleAfterChildren(() => completePreparation(start));
+            ScheduleAfterChildren(completePreparation);
         });
     }
 
-    private void completePreparation(double preparedStart)
+    private void completePreparation()
     {
         if (exiting || !this.IsCurrentScreen())
             return;
 
         if (!PracticeRuleset.UpdatePracticePreparation() || !prepareHudLayout())
         {
-            ScheduleAfterChildren(() => completePreparation(preparedStart));
+            ScheduleAfterChildren(completePreparation);
             return;
         }
 
-        // A skin or scrolling change during preparation can move the actual audio start.
-        if (Math.Abs(computeStartTime() - preparedStart) >= 0.001)
-        {
-            SetGameplayStartTime(computeStartTime());
-            ScheduleAfterChildren(prepareGameplayFrame);
-            return;
-        }
         if (revealWhenPrepared)
         {
             revealWhenPrepared = false;
@@ -294,7 +264,6 @@ internal partial class BmsPracticePlayer : Player
         if (attemptStarted || exiting || !this.IsCurrentScreen())
             return;
         attemptStarted = true;
-        SetGameplayStartTime(computeStartTime());
         countInOverlay.Hide();
         GameplayClockContainer.Show();
 

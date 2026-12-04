@@ -95,7 +95,7 @@ public partial class TestSceneBmsCourseSelect
             Assert.That(hold.StartTime, Is.EqualTo(1000));
             Assert.That(hold.EndTime, Is.EqualTo(4000));
             Assert.That(player.GameplayState.Beatmap.HitObjects, Has.Count.EqualTo(1));
-            Assert.That(player.ChildrenOfType<GameplayClockContainer>().Single().StartTime, Is.LessThan(session.Settings.StartTime - 100));
+            Assert.That(player.ChildrenOfType<GameplayClockContainer>().Single().StartTime, Is.EqualTo(0));
             Assert.That(player.GameplayState.ScoreProcessor.JudgedHits, Is.Zero);
             player.ChildrenOfType<GameplayClockContainer>().Single().Seek(2500);
         });
@@ -346,9 +346,9 @@ public partial class TestSceneBmsCourseSelect
         AddAssert("practice still saved no scores", () => Realm.Run(realm => realm.All<ScoreInfo>().Count()), () => Is.EqualTo(scoreCountAtTestStart));
     }
 
-    [TestCase(0.75)]
-    [TestCase(1.25)]
-    public void TestPracticePreparesBackgroundSpanningPrerollBeforeCountdown(double rate)
+    [TestCase(0.75, 1, 2)]
+    [TestCase(1.25, 3, 2)]
+    public void TestPracticePreparesBackgroundSpanningPrerollBeforeCountdown(double rate, int leadIn, int countIn)
     {
         var directory = string.Empty;
         Task import = null!;
@@ -391,31 +391,43 @@ public partial class TestSceneBmsCourseSelect
             var source = beatmaps.GetWorkingBeatmap(info);
             Beatmap.Value = source;
             session = new BmsPracticeSession(source,
-                new BmsPracticeSettings { StartTime = 21000, EndTime = 27000, SkipResults = true, CountIn = 5 },
+                new BmsPracticeSettings { StartTime = 20500, EndTime = 27000, SkipResults = true, CountIn = countIn, LeadIn = leadIn },
                 [rate < 1 ? new BmsModHalfTime { SpeedChange = { Value = rate } } : new BmsModDoubleTime { SpeedChange = { Value = rate } }]);
-            Stack.Push(practice = new PracticeIsolationScreen(session));
+            Stack.Push(practice = new PracticeIsolationScreen(session) { WindowActive = false });
         });
         AddUntilStep("countdown ready", () => practice.Countdown.IsReady);
         AddStep("verify resume is prepared before countdown", () =>
         {
-            practice.PauseCountdown();
             var player = practice.Players.Single();
             var start = player.ChildrenOfType<GameplayClockContainer>().Single().CurrentTime;
             var playback = player.PracticeRuleset.SamplePlayback;
             var controller = BmsPcmMaintenanceTest.Field<BmsPcmPlaybackSession>(playback, "playbackSession").Controller!;
-            Assert.That(start, Is.InRange(1000, 21000));
+            Assert.That(start, Is.EqualTo(21000 - leadIn * 1000 * rate).Within(0.001));
             Assert.That(controller.IsSampleReady(1, start), Is.True, "The actual preroll seek position must be buffered before count-in starts.");
             Assert.That(controller.GetSampleLength(1), Is.EqualTo(30000).Within(1));
             Assert.That(session.Attempts, Is.Zero);
             Assert.That(player.PracticeRuleset.BackgroundAudioPaused.Value, Is.True);
         });
-        AddStep("start prepared practice", () =>
+        AddStep("resume opening countdown", () =>
         {
+            practice.WindowActive = true;
             practice.ResumeCountdown();
-            practice.SkipCountdown();
+        });
+        AddUntilStep("the final half-second of count-in holds playback at the lead-in position", () =>
+        {
+            var player = practice.Players.Single();
+            var clock = player.ChildrenOfType<GameplayClockContainer>().Single();
+            return practice.Countdown.IsReady && practice.Countdown.RemainingMilliseconds <= 500
+                && clock.IsPaused.Value && Math.Abs(clock.CurrentTime - clock.StartTime) < 0.001 && player.CountInOverlay.IsPresent;
         });
         AddUntilStep("background spanning start reaches mixer", () => session.Attempts == 1
             && BmsAudioTestAccess.GetActiveVoiceCount(practice.Players.Single().PracticeRuleset.SamplePlayback) > 0);
+        AddUntilStep("the chart plays through the lead-in with the countdown hidden", () =>
+        {
+            var player = practice.Players.Single();
+            var clock = player.ChildrenOfType<GameplayClockContainer>().Single();
+            return !clock.IsPaused.Value && clock.CurrentTime > clock.StartTime && clock.CurrentTime < 21000 && !player.CountInOverlay.IsPresent;
+        });
         AddStep("exit prepared practice", () => practice.AdjustRange());
         AddUntilStep("song select restored", () => Stack.CurrentScreen == songSelect);
     }

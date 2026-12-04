@@ -385,7 +385,6 @@ internal partial class BmsPracticeScreen : BmsPracticeResultScreen
 
     private void pushPreparedPlayer(BmsPracticePlayer player, bool paused)
     {
-        player.PrepareForCountdown();
         pendingPlayer = null;
         activePlayer = player;
         this.Push(player);
