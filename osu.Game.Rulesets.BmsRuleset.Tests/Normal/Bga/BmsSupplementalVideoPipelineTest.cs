@@ -17,23 +17,6 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Bga;
 [TestFixture]
 public class BmsSupplementalVideoPipelineTest
 {
-
-    private static string locateTestSongFile(string songFolder, string fileName)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (dir != null)
-        {
-            var candidate = Path.Combine(dir.FullName, "bms_test_songs", songFolder, fileName);
-            if (File.Exists(candidate))
-                return candidate;
-
-            dir = dir.Parent;
-        }
-
-        throw new FileNotFoundException($"{songFolder}/{fileName} was not found from {AppContext.BaseDirectory}");
-    }
-
     private static void requireSupplementalNativeArtifacts()
     {
         if (!BmsSupplementalFFmpegFuncs.TryCreate(out _, out var error))
@@ -75,6 +58,10 @@ public class BmsSupplementalVideoPipelineTest
         return false;
     }
 
+    private static void waitForDecodedTime(BmsSupplementalVideoFrameSource source, double targetTime) =>
+        Assert.That(waitUntil(() => BmsVideoTestAccess.GetQueuedFrameTimes(source).Any(time => time >= targetTime), TimeSpan.FromSeconds(3)),
+            Is.True, $"Decoder did not reach {targetTime:F3} s.");
+
     private static bool waitForQueuedFrames(BmsSupplementalVideoFrameSource source, int minimumCount, TimeSpan timeout) =>
         waitUntil(() => BmsVideoTestAccess.GetQueuedFrameCount(source) >= minimumCount, timeout);
 
@@ -83,7 +70,7 @@ public class BmsSupplementalVideoPipelineTest
     {
         requireSupplementalNativeArtifacts();
 
-        var bytes = File.ReadAllBytes(locateTestSongFile("103_outlaw_ogg", "bga.mpg"));
+        var bytes = File.ReadAllBytes(Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "103_outlaw_ogg", "bga.mpg"));
         using var stream = new CountingCopyStream(bytes);
         stream.Position = stream.Length;
 
@@ -131,7 +118,7 @@ public class BmsSupplementalVideoPipelineTest
     {
         requireSupplementalNativeArtifacts();
 
-        var bytes = File.ReadAllBytes(locateTestSongFile("103_outlaw_ogg", "bga.mpg"));
+        var bytes = File.ReadAllBytes(Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "103_outlaw_ogg", "bga.mpg"));
         using var source = createFrameSource(bytes);
 
         source.Start();
@@ -141,22 +128,18 @@ public class BmsSupplementalVideoPipelineTest
 
         for (var i = 0; i < 12; i++)
         {
-            source.SetTargetTime(i / 30.0);
-            Thread.Sleep(20);
+            var targetTime = i / 30.0;
+            source.SetTargetTime(targetTime);
+            waitForDecodedTime(source, targetTime);
 
             if (!source.TryTakeLatestFrame(out var frame))
                 continue;
 
-            try
+            using (frame)
             {
-                Assert.That(frame!.Time, Is.GreaterThanOrEqualTo(lastFrameTime));
-                Assert.That(frame.Time, Is.LessThanOrEqualTo(i / 30.0));
+                Assert.That(frame.Time, Is.InRange(lastFrameTime, targetTime));
                 lastFrameTime = frame.Time;
                 uploadedFrameTimes.Add(frame.Time);
-            }
-            finally
-            {
-                frame?.Dispose();
             }
         }
 
@@ -168,7 +151,7 @@ public class BmsSupplementalVideoPipelineTest
     {
         requireSupplementalNativeArtifacts();
 
-        var bytes = File.ReadAllBytes(locateTestSongFile("Aleph-0 (by LeaF)", "_bga.mpg"));
+        var bytes = File.ReadAllBytes(Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "Aleph-0 (by LeaF)", "_bga.mpg"));
         using var source = createFrameSource(bytes);
 
         source.Start();
@@ -184,7 +167,7 @@ public class BmsSupplementalVideoPipelineTest
     {
         requireSupplementalNativeArtifacts();
 
-        var bytes = File.ReadAllBytes(locateTestSongFile("103_outlaw_ogg", "bga.mpg"));
+        var bytes = File.ReadAllBytes(Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "103_outlaw_ogg", "bga.mpg"));
         using var source = createFrameSource(bytes);
 
         source.Start();
@@ -254,7 +237,7 @@ public class BmsSupplementalVideoPipelineTest
     {
         requireSupplementalNativeArtifacts();
 
-        var bytes = File.ReadAllBytes(locateTestSongFile("103_outlaw_ogg", "bga.mpg"));
+        var bytes = File.ReadAllBytes(Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "103_outlaw_ogg", "bga.mpg"));
         using var source = createFrameSource(bytes);
 
         source.Start();
@@ -271,7 +254,7 @@ public class BmsSupplementalVideoPipelineTest
     {
         requireSupplementalNativeArtifacts();
 
-        var bytes = File.ReadAllBytes(locateTestSongFile("103_outlaw_ogg", "bga.mpg"));
+        var bytes = File.ReadAllBytes(Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "103_outlaw_ogg", "bga.mpg"));
         using var source = createFrameSource(bytes);
 
         source.SetTargetTime(5.0);
@@ -287,17 +270,21 @@ public class BmsSupplementalVideoPipelineTest
     {
         requireSupplementalNativeArtifacts();
 
-        var bytes = File.ReadAllBytes(locateTestSongFile("103_outlaw_ogg", "bga.mpg"));
+        var bytes = File.ReadAllBytes(Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "103_outlaw_ogg", "bga.mpg"));
         using var source = createFrameSource(bytes);
 
+        const double target_time = 2.0;
+        const double oldest_current_frame = 1.8;
+        source.SetTargetTime(target_time);
         source.Start();
-        source.SetTargetTime(2.0);
 
-        Assert.That(waitForQueuedFrames(source, 1, TimeSpan.FromSeconds(3)), Is.True);
-        Thread.Sleep(100);
+        waitForDecodedTime(source, target_time);
+
+        // The source can keep one old frame for immediate display while decoding towards the target.
+        Assert.That(BmsVideoTestAccess.GetQueuedFrameTimes(source).Skip(1), Is.All.GreaterThanOrEqualTo(oldest_current_frame));
         Assert.That(source.TryTakeLatestFrame(out var frame), Is.True);
-        Assert.That(frame!.Time, Is.InRange(1.8, 2.0));
-        frame.Dispose();
+        using (frame)
+            Assert.That(frame!.Time, Is.InRange(oldest_current_frame, target_time));
     }
 
     [Test]

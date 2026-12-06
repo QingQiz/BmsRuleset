@@ -69,10 +69,10 @@ internal sealed partial class BmsStageHudController : Component
             stageHud.ApplyAutomaticSize(new Vector2(0, stageHud.Height));
 
         SetNoteHeightScale(hud.NoteHeightScale.Value);
+        playfield.RefreshStageSkin();
         updateHudGeometry();
         SetHitTargetPositionOffset(hud.JudgementLineOffset.Value);
         SetLightPositionOffset(hud.LightPositionOffset.Value);
-        playfield.RefreshStageSkin();
     }
 
     internal BmsStageStyle GetStageStyle(BmsLayoutVariant layout) => stageHud?.GetStageStyle(layout) ?? new BmsStageStyle();
@@ -244,7 +244,11 @@ internal sealed partial class BmsStageHudController : Component
         if (stageHud.Size.X > 0 && stageHud.Size.Y > 0)
             return;
 
-        var stageQuad = playfield.Stage.ScreenSpaceDrawQuad;
+        var stage = playfield.Stage;
+        if (!stage.HasCurrentLayout)
+            return;
+
+        var stageQuad = stage.ScreenSpaceDrawQuad;
         var topLeft = stageHud.Parent.ToLocalSpace(stageQuad.TopLeft);
         var topRight = stageHud.Parent.ToLocalSpace(stageQuad.TopRight);
         var bottomLeft = stageHud.Parent.ToLocalSpace(stageQuad.BottomLeft);
@@ -256,7 +260,7 @@ internal sealed partial class BmsStageHudController : Component
             return;
 
         stageHud.ApplyAutomaticSize(new Vector2(
-            stageHud.Size.X > 0 ? stageHud.Size.X : nativeSize.X * fullWidth / playfield.Stage.DrawWidth,
+            stageHud.Size.X > 0 ? stageHud.Size.X : nativeSize.X * fullWidth / stage.DrawWidth,
             stageHud.Size.Y > 0 ? stageHud.Size.Y : nativeSize.Y / parentSize.Y));
     }
 

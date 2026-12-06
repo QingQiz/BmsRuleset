@@ -27,6 +27,11 @@ public sealed partial class BmsStage : CompositeDrawable
 
     internal Container ColumnArea { get; }
 
+    /// <summary>
+    /// Whether the Stage width can be measured after applying the current skin. An explicit width is available immediately.
+    /// </summary>
+    internal bool HasCurrentLayout => (AutoSizeAxes & Axes.X) == 0 || hasCompletedAutoSize;
+
     internal float FullLayoutWidth
     {
         get
@@ -72,6 +77,9 @@ public sealed partial class BmsStage : CompositeDrawable
 
     private readonly BmsPlayfield playfield;
     private float heightBeforeHudTransform;
+
+    /// <summary>Whether the column flow and Stage autosize have run since the last skin refresh.</summary>
+    private bool hasCompletedAutoSize;
 
     internal void SetHudTransform(Vector2 offset, Vector2 scale, float viewportHeight)
     {
@@ -282,6 +290,12 @@ public sealed partial class BmsStage : CompositeDrawable
         positionHitExplosionAreas();
     }
 
+    protected override void UpdateAfterAutoSize()
+    {
+        base.UpdateAfterAutoSize();
+        hasCompletedAutoSize = true;
+    }
+
     private void positionColumnLayers()
     {
         for (var i = 0; i < Columns.Length; i++)
@@ -372,6 +386,9 @@ public sealed partial class BmsStage : CompositeDrawable
 
     private void updateFromSkin()
     {
+        // Until the next layout pass, DrawWidth can still reflect overlapping or previously sized columns.
+        hasCompletedAutoSize = false;
+
         SkinHitTargetPosition = skin.GetConfig<BmsSkinConfigurationLookup, float>(new BmsSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.HitPosition))?.Value
                                 ?? HIT_TARGET_POSITION;
         SkinLightPosition = skin.GetConfig<BmsSkinConfigurationLookup, float>(new BmsSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.LightPosition))?.Value

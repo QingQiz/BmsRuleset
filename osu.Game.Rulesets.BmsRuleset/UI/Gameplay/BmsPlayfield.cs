@@ -468,6 +468,13 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         base.Update();
 
         triggerEvents();
+    }
+
+    protected override void UpdateAfterChildren()
+    {
+        base.UpdateAfterChildren();
+
+        // The HUD controller measures the Stage after the playfield has updated its columns.
         updateStageScale();
     }
 

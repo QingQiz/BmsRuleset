@@ -1,6 +1,8 @@
 #nullable enable
 
 using System;
+using System.Collections.Concurrent;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using osu.Framework.Graphics.Textures;
@@ -15,11 +17,13 @@ internal static class BmsVideoTestAccess
     internal static bool IsWorkerCompleted(BmsSupplementalVideoFrameSource source) =>
         getOptionalFieldValue<Task>(source, "worker")?.IsCompleted ?? true;
 
-    internal static int GetQueuedFrameCount(BmsSupplementalVideoFrameSource source)
-    {
-        var queue = getRequiredFieldValue<object>(source, "queuedFrames");
-        return getRequiredPropertyValue<int>(queue, "Count");
-    }
+    internal static int GetQueuedFrameCount(BmsSupplementalVideoFrameSource source) => queuedFrames(source).Count;
+
+    internal static double[] GetQueuedFrameTimes(BmsSupplementalVideoFrameSource source) =>
+        queuedFrames(source).Select(frame => frame.Time).ToArray();
+
+    private static ConcurrentQueue<BmsSupplementalVideoFrame> queuedFrames(BmsSupplementalVideoFrameSource source) =>
+        getRequiredFieldValue<ConcurrentQueue<BmsSupplementalVideoFrame>>(source, "queuedFrames");
 
     internal static BmsSupplementalVideoFrameSource? GetFrameSource(BmsSupplementalVideoDrawable drawable) =>
         getOptionalFieldValue<BmsSupplementalVideoFrameSource>(drawable, "frameSource");
@@ -45,13 +49,6 @@ internal static class BmsVideoTestAccess
 
         return value as T
                ?? throw new InvalidOperationException($"Required field '{field.DeclaringType?.FullName}.{name}' has value type '{value.GetType().FullName}', expected '{typeof(T).FullName}'.");
-    }
-
-    private static T getRequiredPropertyValue<T>(object instance, string name)
-    {
-        var property = instance.GetType().GetProperty(name, instance_flags)
-                       ?? throw new InvalidOperationException($"Required property '{instance.GetType().FullName}.{name}' was not found.");
-        return castRequiredValue<T>(property.GetValue(instance), $"property '{property.DeclaringType?.FullName}.{name}'");
     }
 
     private static T castRequiredValue<T>(object? value, string member)

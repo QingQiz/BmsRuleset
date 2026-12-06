@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
@@ -282,7 +283,11 @@ public partial class BmsEmbeddedSongDecoderTest
     [GeneratedRegex(@"^#([A-Z0-9]+)\s+(.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex commandLineRegex();
 
-    internal static string TestSongsRoot => Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "bms_test_songs"));
+    internal static string TestSongsRoot => getTestSongsRoot();
+
+    // File-based tests read the checked-out corpus even when MSBuild redirects their output.
+    private static string getTestSongsRoot([CallerFilePath] string sourceFile = "")
+        => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(sourceFile)!, "..", "bms_test_songs"));
 
     private sealed record ChartExpectation(
         IReadOnlyList<ExpectedNote> Notes,

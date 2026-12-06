@@ -19,6 +19,7 @@ using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Legacy;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
 using osu.Game.Tests.Beatmaps;
+using osuTK;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 
@@ -93,6 +94,15 @@ public partial class TestSceneBmsCourseSelect
         AddWaitStep("settle first layout", 5);
         AddStep("monitor actual HUD bounds and repeat", () =>
         {
+            // Both attempts can agree if their default Stage widths were captured before the lanes were laid out.
+            if (skin == BmsTestSkins.SkinKind.Argon && uiScale == 1.4f)
+            {
+                var playfield = (BmsPlayfield)first.PracticeRuleset.Playfield;
+                var laneWidth = playfield.Stage.Columns.Sum(column => ((Drawable)column).LayoutSize.X);
+                var expectedWidth = Vector2.Distance(playfield.ToScreenSpace(new Vector2(laneWidth, 0)), playfield.ToScreenSpace(Vector2.Zero));
+                Assert.That(playfield.Stage.ColumnArea.ScreenSpaceDrawQuad.AABBFloat.Width, Is.EqualTo(expectedWidth).Within(0.1f));
+            }
+
             var expected = practiceHudLayout(first);
             Assert.That(expected.Count, Is.GreaterThan(3));
             monitor = monitorPracticeTransitions();

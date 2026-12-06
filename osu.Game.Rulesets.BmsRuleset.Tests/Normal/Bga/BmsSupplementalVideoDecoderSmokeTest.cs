@@ -13,27 +13,10 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Bga;
 [TestFixture]
 public class BmsSupplementalVideoDecoderSmokeTest
 {
-
     private static void requireNativeArtifacts()
     {
         if (!BmsSupplementalFFmpegFuncs.TryCreate(out var _, out var error))
             Assert.Ignore(error ?? "Supplemental FFmpeg native backend is unavailable.");
-    }
-
-    private static string locateTestSongFile(string songFolder, string fileName)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (dir != null)
-        {
-            var candidate = Path.Combine(dir.FullName, "bms_test_songs", songFolder, fileName);
-            if (File.Exists(candidate))
-                return candidate;
-
-            dir = dir.Parent;
-        }
-
-        throw new FileNotFoundException($"{songFolder}/{fileName} was not found from {AppContext.BaseDirectory}");
     }
 
     [Test]
@@ -41,7 +24,7 @@ public class BmsSupplementalVideoDecoderSmokeTest
     {
         requireNativeArtifacts();
 
-        var bytes = File.ReadAllBytes(locateTestSongFile("103_outlaw_ogg", "bga.mpg"));
+        var bytes = File.ReadAllBytes(Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "103_outlaw_ogg", "bga.mpg"));
         Assert.That(BmsSupplementalVideoDecoder.TryCreate(bytes, out var decoder, out var error), Is.True, error);
 
         using var activeDecoder = decoder!;

@@ -925,9 +925,11 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
             lockedWidth = displayWidth();
             slider(BmsStrings.StageColumnWidth).Current.Value += 10;
         });
-        AddUntilStep("the locked Stage retains its width", () => Precision.AlmostEquals(displayWidth(), lockedWidth, 0.01f));
+        AddUntilStep("the locked Stage lays out the wider lane at the original width", () =>
+            stageLayoutMatchesHud() && Precision.AlmostEquals(displayWidth(), lockedWidth, 0.01f));
         AddStep("unlock the width", () => keepWidth().Current.Value = false);
-        AddUntilStep("unlocking leaves the Stage at its current size", () => Precision.AlmostEquals(displayWidth(), lockedWidth, 0.01f));
+        AddUntilStep("unlocking leaves the Stage at its current size", () =>
+            stageLayoutMatchesHud() && Precision.AlmostEquals(displayWidth(), lockedWidth, 0.01f));
         AddStep("widen one gap", () =>
         {
             unlockedScale = Playfield.Stage.Scale.X;
@@ -935,6 +937,8 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
             gap = spacing.Current.Value;
             spacing.Current.Value += 12;
         });
+        // Lane geometry and the HUD transform are applied in separate updates.
+        AddUntilStep("the Stage applies the new gap and HUD width", stageLayoutMatchesHud);
         AddStep("the unlocked Stage grows at the existing horizontal scale", () =>
         {
             unlockedWidth = displayWidth();
@@ -966,6 +970,17 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
 
         BmsStageHud hud() => Player.HUDOverlay.ChildrenOfType<BmsStageHud>().Single();
         float displayWidth() => Playfield.Stage.DrawWidth * Playfield.Stage.Scale.X;
+
+        bool stageLayoutMatchesHud()
+        {
+            var playfield = Playfield;
+            var stage = playfield.Stage;
+            var quad = hud().ScreenSpaceDrawQuad;
+            var hudWidth = Vector2.Distance(playfield.ToLocalSpace(quad.TopLeft), playfield.ToLocalSpace(quad.TopRight));
+            return Precision.AlmostEquals(stage.DrawWidth, stage.Columns.Sum(column => ((Drawable)column).LayoutSize.X), 0.01f)
+                   && Precision.AlmostEquals(displayWidth(), hudWidth, 0.01f);
+        }
+
         FormCheckBox keepWidth() => stageEditor.ChildrenOfType<FormCheckBox>().Single(control => control.Caption.Equals(BmsStrings.StageKeepTotalWidth));
         FormSliderBar<float> slider(LocalisableString label) => stageEditor.ChildrenOfType<FormSliderBar<float>>().Single(control => control.Caption.Equals(label));
     }

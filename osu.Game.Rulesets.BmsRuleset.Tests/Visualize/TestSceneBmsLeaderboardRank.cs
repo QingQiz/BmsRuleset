@@ -195,7 +195,9 @@ public partial class TestSceneBmsLeaderboardRank : OsuManualInputManagerTestScen
                 Children = rows,
             };
         });
-        AddUntilStep("rows loaded", () => rows.All(row => row.IsLoaded));
+        AddUntilStep("rows, avatars and mod icons are ready", () =>
+            rows.All(row => row.IsLoaded && row.ChildrenOfType<ClickableAvatar>().SingleOrDefault() is { IsLoaded: true }
+                && row.ChildrenOfType<ModIcon>().Count(icon => icon.IsLoaded && icon.DrawWidth > 0 && icon.DrawHeight > 0) == row.Score.Mods.Length));
         AddStep("record mod icon sizes", () => iconSizes = rows.SelectMany(row => row.ChildrenOfType<ModIcon>())
             .Select(icon => (icon, icon.ScreenSpaceDrawQuad.AABBFloat.Width, icon.ScreenSpaceDrawQuad.AABBFloat.Height)).ToArray());
         AddStep("leave rows", () => InputManager.MoveMouseTo(new Vector2(-100)));

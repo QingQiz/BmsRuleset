@@ -14,6 +14,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Video;
 using osu.Framework.Logging;
 using osu.Game.Rulesets.BmsRuleset.Media.Video.Supplemental;
+using osu.Game.Rulesets.BmsRuleset.Tests.Normal;
 using osu.Game.Rulesets.BmsRuleset.Tests.Normal.Bga;
 using osu.Game.Tests.Visual;
 
@@ -49,35 +50,10 @@ public partial class TestSceneBmsBgaVideoProbe : OsuTestScene
     private Video? video;
     private BmsSupplementalVideoDrawable? fallback;
 
-    private static string? locateBga()
-    {
-        const string rel = "bms_test_songs/Aleph-0 (by LeaF)/_bga.mpg";
-
-        if (File.Exists(rel))
-            return Path.GetFullPath(rel);
-
-        var baseDir = AppContext.BaseDirectory;
-        if (File.Exists(Path.Combine(baseDir, rel)))
-            return Path.GetFullPath(Path.Combine(baseDir, rel));
-
-        // Walk up from the test assembly's directory until the test-song tree is found.
-        var dir = new DirectoryInfo(baseDir);
-        while (dir != null)
-        {
-            var candidate = Path.Combine(dir.FullName, rel.Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(candidate))
-                return candidate;
-
-            dir = dir.Parent;
-        }
-
-        return null;
-    }
-
     [Test]
     public void TestProbeBgaVideo()
     {
-        AddStep("locate _bga.mpg", () => bgaPath = locateBga() ?? throw new FileNotFoundException("_bga.mpg not found from " + AppContext.BaseDirectory));
+        AddStep("locate _bga.mpg", () => bgaPath = Path.Combine(BmsEmbeddedSongDecoderTest.TestSongsRoot, "Aleph-0 (by LeaF)", "_bga.mpg"));
         AddStep("create Video from file", () => Child = video = new Video(bgaPath!, false));
         // The decoder runs on a background thread; wait until it reaches a terminal/running state so that
         // FFmpeg.AutoGen's avformat has been loaded via the framework's GetOrLoadLibrary hook.
