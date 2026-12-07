@@ -4,7 +4,7 @@ using osu.Game.Rulesets.Mods;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 
-internal interface IApplicableToGameplayProfile
+internal interface IApplicableToGameplayProfile : IApplicableMod
 {
     GameplayProfile ApplyToGameplayProfile(GameplayProfile profile, IEnumerable<Mod> mods);
 

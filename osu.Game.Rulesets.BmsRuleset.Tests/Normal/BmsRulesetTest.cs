@@ -19,6 +19,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
@@ -88,6 +89,21 @@ public partial class BmsRulesetTest
         var mods = ruleset.GetModsFor(ModType.Automation).ToArray();
 
         Assert.That(mods.OfType<BmsModAutoplay>().SingleOrDefault(), Is.Not.Null);
+    }
+
+    [Test]
+    public void TestJudgementWindowModsAreAvailableForSelection()
+    {
+        var noBad = ruleset.GetModsFor(ModType.DifficultyReduction).OfType<BmsModNoBad>().Single();
+        var noGood = ruleset.GetModsFor(ModType.DifficultyIncrease).OfType<BmsModNoGood>().Single();
+        var noGreat = ruleset.GetModsFor(ModType.DifficultyIncrease).OfType<BmsModNoGreat>().Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(noBad.HasImplementation, Is.True);
+            Assert.That(noGood.HasImplementation, Is.True);
+            Assert.That(noGreat.HasImplementation, Is.True);
+        });
     }
 
     [Test]
