@@ -303,11 +303,13 @@ public partial class TestSceneBmsReplayRebuild
         AddStep("hide empty inputs and untimed misses", () =>
         {
             var meter = Player.ChildrenOfType<BmsHitErrorMeter>().Single();
+            meter.SplitPressRelease.Value = true;
             meter.ShowPoor.Value = meter.ShowEmptyPoor.Value = false;
             Player.ChildrenOfType<BmsJudgementDisplay>().Single().ShowEmptyPoor.Value = false;
         });
-        AddAssert("profile miss window stays visible", () => Player.ChildrenOfType<BmsHitErrorMeter>().Single()
-            .ChildrenOfType<Box>().Single(box => box.Name == $"{HitResult.Miss} window").Alpha == 1);
+        AddAssert("profile miss windows stay visible", () => Player.ChildrenOfType<BmsHitErrorMeter>().Single()
+            .ChildrenOfType<Box>().Where(box => box.Name == $"{HitResult.Miss} window").Select(box => box.Alpha),
+            () => Is.EqualTo(new[] { 1f, 1f }));
         AddStep("play through the broken hold release", () => Player.GameplayClockContainer.Start());
         AddUntilStep("timed Mania MEH reaches the meter", () => Player.ChildrenOfType<BmsHitErrorMeter>().Single().Judgements.Lines
             .Any(line => line.Colour == ((BmsScoreProcessor)Player.ScoreProcessor).EngineChart.Profile.JudgementColour(HitResult.Meh) && line.BoundaryIsFast == null));

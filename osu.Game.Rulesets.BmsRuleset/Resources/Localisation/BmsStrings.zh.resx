@@ -139,6 +139,8 @@
   <data name="hit_error_meter_show_empty_poor_description" xml:space="preserve"><value>显示空打判定及其判定区间。</value></data>
   <data name="hit_error_meter_show_poor" xml:space="preserve"><value>显示未命中</value></data>
   <data name="hit_error_meter_show_poor_description" xml:space="preserve"><value>在判定区域两端显示不计入偏差平均值的未命中判定。</value></data>
+  <data name="hit_error_meter_split_press_release" xml:space="preserve"><value>分开显示按键和松键</value></data>
+  <data name="hit_error_meter_split_press_release_description" xml:space="preserve"><value>谱面有松键判定窗口时，在同一时间轴的上排显示按键、下排显示长条松键。</value></data>
   <data name="hit_error_meter_fade_duration" xml:space="preserve"><value>判定线淡出时间</value></data>
   <data name="hit_error_meter_fade_duration_description" xml:space="preserve"><value>判定线完成淡出所需的秒数。</value></data>
   <data name="hit_error_meter_line_thickness" xml:space="preserve"><value>判定线粗细</value></data>

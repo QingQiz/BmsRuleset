@@ -852,6 +852,10 @@ public static class BmsStrings
 
     public static LocalisableString HitErrorMeterShowPoorDescription => get("hit_error_meter_show_poor_description");
 
+    public static LocalisableString HitErrorMeterSplitPressRelease => get("hit_error_meter_split_press_release");
+
+    public static LocalisableString HitErrorMeterSplitPressReleaseDescription => get("hit_error_meter_split_press_release_description");
+
     public static LocalisableString HitErrorMeterFadeDuration => get("hit_error_meter_fade_duration");
 
     public static LocalisableString HitErrorMeterFadeDurationDescription => get("hit_error_meter_fade_duration_description");

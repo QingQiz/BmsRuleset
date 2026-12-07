@@ -139,6 +139,8 @@
   <data name="hit_error_meter_show_empty_poor_description" xml:space="preserve"><value>Shows empty-input judgements and their timing regions.</value></data>
   <data name="hit_error_meter_show_poor" xml:space="preserve"><value>Show misses</value></data>
   <data name="hit_error_meter_show_poor_description" xml:space="preserve"><value>Shows untimed misses at the outer edges of the displayed judgement regions.</value></data>
+  <data name="hit_error_meter_split_press_release" xml:space="preserve"><value>Separate presses and releases</value></data>
+  <data name="hit_error_meter_split_press_release_description" xml:space="preserve"><value>For charts with release judgement windows, show presses and hold releases in separate rows on the same timing axis.</value></data>
   <data name="hit_error_meter_fade_duration" xml:space="preserve"><value>Judgement fade duration</value></data>
   <data name="hit_error_meter_fade_duration_description" xml:space="preserve"><value>Seconds taken for judgement lines to fade out.</value></data>
   <data name="hit_error_meter_line_thickness" xml:space="preserve"><value>Judgement line thickness</value></data>

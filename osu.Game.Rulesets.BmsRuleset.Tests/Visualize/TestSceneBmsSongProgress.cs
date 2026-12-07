@@ -18,6 +18,7 @@ using osu.Game.Overlays;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
@@ -99,6 +100,43 @@ public partial class TestSceneBmsSongProgress : BmsPlayerTestScene
         AddAssert("EPOOR line is on fast side", () =>
             Player.HUDOverlay.ChildrenOfType<BmsHitErrorMeter>().Single().Judgements.Lines.Single().X
             < 0.5f);
+    }
+
+    [Test]
+    public void HidingEmptyPoorRefitsVisibleWindowsAndRemapsTimingLines()
+    {
+        BmsHitErrorMeter meter() => Player.HUDOverlay.ChildrenOfType<BmsHitErrorMeter>().Single();
+
+        AddStep("load player", LoadPlayer);
+        AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+        AddStep("stop playback and register a timed hit", () =>
+        {
+            Player.GameplayClockContainer.Stop();
+            var note = Playfield.Beatmap.HitObjects.OfType<BmsNote>().First();
+            var result = new BmsJudgementResult(note, note.CreateJudgement()) { Type = HitResult.Great };
+            result.SetTiming(note.StartTime - 20, 1);
+            ((BmsScoreProcessor)Player.ScoreProcessor).ApplyTestResult(result);
+        });
+        AddUntilStep("timed marker reaches the meter", () => meter().Judgements.Lines.Count == 1);
+        AddStep("hide empty-input windows", () => meter().ShowEmptyPoor.Value = false);
+        AddAssert("remaining timing windows expand and preserve the hit offset", () =>
+        {
+            var allWindows = BmsHitErrorMeter.CreateWindows(Playfield.EngineChart);
+            var visibleWindows = allWindows.Where(window => window.Kind != ResultTimingKind.EmptyInput).ToArray();
+            var domain = BmsHitErrorMeter.CreateDomain(visibleWindows);
+            var okWindow = visibleWindows.Single(window => window.Result == HitResult.Ok);
+            var okBar = meter().ChildrenOfType<Box>().Single(box => box.Name == $"{HitResult.Ok} window");
+            Assert.That(okBar.X, Is.EqualTo(domain.RelativePosition(okWindow.FastOffset)).Within(0.00001));
+            Assert.That(okBar.X + okBar.Width, Is.EqualTo(domain.RelativePosition(okWindow.SlowOffset)).Within(0.00001));
+            Assert.That(meter().Judgements.Lines.Single().X, Is.EqualTo(domain.RelativePosition(-20)).Within(0.00001));
+            return true;
+        });
+        AddStep("show empty-input windows", () => meter().ShowEmptyPoor.Value = true);
+        AddAssert("timed marker returns to the full-window scale", () =>
+        {
+            var domain = BmsHitErrorMeter.CreateDomain(BmsHitErrorMeter.CreateWindows(Playfield.EngineChart));
+            return Math.Abs(meter().Judgements.Lines.Single().X - domain.RelativePosition(-20)) < 0.00001;
+        });
     }
 
     [TestCase(false, 2)]
@@ -381,16 +419,22 @@ public partial class TestSceneBmsSongProgress : BmsPlayerTestScene
     {
         AddStep("load Mania player", () => LoadPlayer([new BmsModManiaProfile { UseLazer = { Value = lazer } }]));
         AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
-        AddStep("stop playback", () => Player.GameplayClockContainer.Stop());
-        AddAssert("one colour bar shows early MISS and a hit at the late edge", () =>
+        AddStep("stop playback and split timing rows", () =>
+        {
+            Player.GameplayClockContainer.Stop();
+            Player.ChildrenOfType<BmsHitErrorMeter>().Single().SplitPressRelease.Value = true;
+        });
+        AddAssert("the press colour bar shows early MISS and a hit at the late edge", () =>
         {
             var meter = Player.HUDOverlay.ChildrenOfType<BmsHitErrorMeter>().Single();
             var bar = meter.ChildrenOfType<Container>().Single(child => child.Name == "judgement windows");
             var windows = BmsHitErrorMeter.CreateWindows(Playfield.EngineChart);
             var domain = BmsHitErrorMeter.CreateDomain(windows);
-            var miss = windows.Single(window => window.Result == HitResult.Miss);
-            var meh = windows.Single(window => window.Result == HitResult.Meh);
-            var boxes = bar.Children.OfType<Box>().ToArray();
+            var pressWindows = BmsHitErrorMeter.CreateWindows(Playfield.EngineChart, BmsLongNoteEndpointKind.Head);
+            var miss = pressWindows.Single(window => window.Result == HitResult.Miss);
+            var meh = pressWindows.Single(window => window.Result == HitResult.Meh);
+            var pressBar = bar.Children.OfType<Container>().Single(child => child.Name == "press windows");
+            var boxes = pressBar.Children.OfType<Box>().ToArray();
             var early = domain.RelativePosition(miss.FastOffset + .001);
             var late = domain.RelativePosition(meh.SlowOffset - .001);
             var profile = Playfield.EngineChart.Profile;
@@ -443,6 +487,8 @@ public partial class TestSceneBmsSongProgress : BmsPlayerTestScene
             ChildrenEnumerable = meter().CreateSettingsControls()
         }));
         AddUntilStep("opacity slider is ready", () => opacity().IsLoaded);
+        AddAssert("split rows setting is off in the skin editor", () => !settings.ChildrenOfType<FormCheckBox>()
+            .Single(control => control.Caption.Equals(BmsStrings.HitErrorMeterSplitPressRelease)).Current.Value);
         AddAssert("opacity slider uses percentages", () => opacity().DisplayAsPercentage);
         AddStep("make background transparent", () => opacity().Current.Value = 0);
         AddAssert("only background becomes transparent", () =>

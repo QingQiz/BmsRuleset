@@ -75,14 +75,35 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         SettingControlType = typeof(BmsSkinFormCheckBox))]
     public Bindable<bool> ShowPoor { get; } = new BindableBool(true);
 
+    /// <summary>Whether to show separate timing rows when the chart supplies release windows. Defaults to false.</summary>
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.HitErrorMeterSplitPressRelease), nameof(BmsStrings.HitErrorMeterSplitPressReleaseDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
+    public Bindable<bool> SplitPressRelease { get; } = new BindableBool();
+
     private const float bar_height = 3;
 
     private BmsHitErrorMeterDomain domain;
     private GameplayProfile? profile;
-    private IReadOnlyList<BmsHitErrorWindow> windows = [];
-    private double fastUntimedDisplayOffset;
-    private double slowUntimedDisplayOffset;
+
+    /// <summary>Judgement windows shown in single-row mode.</summary>
+    private IReadOnlyList<BmsHitErrorWindow> singleRowWindows = [];
+
+    /// <summary>Judgement windows for taps and hold heads.</summary>
+    private IReadOnlyList<BmsHitErrorWindow> pressWindows = [];
+
+    /// <summary>Judgement windows for hold tails. Empty when the chart supplies no release windows.</summary>
+    private IReadOnlyList<BmsHitErrorWindow> releaseWindows = [];
+
+    /// <summary>Extents of the visible press or shared windows, in milliseconds.</summary>
+    private (double FastOffset, double SlowOffset) pressBoundaries;
+
+    /// <summary>Extents of the visible release windows in milliseconds when the bar has two rows.</summary>
+    private (double FastOffset, double SlowOffset) releaseBoundaries;
+
     private double floatingAverage;
+
+    /// <summary>Smoothed judgement offset in milliseconds, retained so the arrow can be remapped when visible windows change.</summary>
+    private double floatingAverageOffset;
     private bool averageUpdatePending;
     private BmsScoreProcessor? scoreProcessor;
     private IBmsGameplayEvents? gameplayEvents;
@@ -91,6 +112,10 @@ public partial class BmsHitErrorMeter : HitErrorMeter
     private Box background = null!;
     private readonly List<Box> emptyInputColourBars = [];
     private Container windowColourBar = null!;
+
+    private bool hasReleaseRow => SplitPressRelease.Value && releaseWindows.Count > 0;
+
+    private IReadOnlyList<BmsHitErrorWindow> visiblePressWindows => hasReleaseRow ? pressWindows : singleRowWindows;
 
     internal JudgementsLayer Judgements { get; private set; } = null!;
 
@@ -106,8 +131,16 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         gameplayEvents = (drawableRuleset as BmsDrawableRuleset)?.GameplayEvents;
         var engineChart = this.scoreProcessor?.EngineChart;
         profile = engineChart?.Profile;
-        windows = engineChart == null ? [] : CreateWindows(engineChart);
-        domain = CreateDomain(windows);
+        if (engineChart != null)
+        {
+            pressWindows = CreateWindows(engineChart, BmsLongNoteEndpointKind.Head);
+            releaseWindows = CreateWindows(engineChart, BmsLongNoteEndpointKind.Tail);
+        }
+
+        var allWindows = pressWindows.Concat(releaseWindows);
+        domain = CreateDomain(allWindows);
+
+        singleRowWindows = mergeWindows(allWindows);
 
         // Use legacy's time-to-width scale by default while respecting dimensions saved in user skins.
         if (Width == 0)
@@ -153,8 +186,6 @@ public partial class BmsHitErrorMeter : HitErrorMeter
                 Scale = new Vector2(1, -1),
             },
         ];
-
-        createColourBar(windowColourBar);
     }
 
     protected override void LoadComplete()
@@ -167,14 +198,8 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         if (scoreProcessor != null)
             scoreProcessor.NonConsumingJudgementRegistered += onNonConsumingJudgementRegistered;
 
-        ShowEmptyPoor.BindValueChanged(visible =>
-        {
-            foreach (var bar in emptyInputColourBars)
-                bar.Alpha = visible.NewValue ? 1 : 0;
-            (fastUntimedDisplayOffset, slowUntimedDisplayOffset) = GetUntimedDisplayOffsets(windows, visible.NewValue);
-
-            Judgements.UpdateBoundaryPositions(domain.RelativePosition(fastUntimedDisplayOffset), domain.RelativePosition(slowUntimedDisplayOffset));
-        }, true);
+        ShowEmptyPoor.BindValueChanged(_ => rebuildColourBar());
+        SplitPressRelease.BindValueChanged(_ => rebuildColourBar(), true);
         BackgroundOpacity.BindValueChanged(opacity => background.Alpha = opacity.NewValue, true);
         ColourBarHeight.BindValueChanged(height =>
         {
@@ -190,9 +215,55 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         Clear();
     }
 
-    private void createColourBar(Container target)
+    private void rebuildColourBar()
     {
-        foreach (var window in windows.OrderByDescending(window => window.SlowOffset - window.FastOffset))
+        var previousDomain = domain;
+        var showEmptyInput = ShowEmptyPoor.Value;
+        var visiblePressWindows = (hasReleaseRow ? pressWindows : singleRowWindows)
+            .Where(window => showEmptyInput || window.Kind != ResultTimingKind.EmptyInput).ToArray();
+        var visibleReleaseWindows = hasReleaseRow
+            ? releaseWindows.Where(window => showEmptyInput || window.Kind != ResultTimingKind.EmptyInput).ToArray()
+            : [];
+        domain = CreateDomain(visiblePressWindows.Concat(visibleReleaseWindows));
+
+        windowColourBar.Clear();
+        emptyInputColourBars.Clear();
+
+        if (hasReleaseRow)
+        {
+            var pressBar = new Container { Name = "press windows", RelativeSizeAxes = Axes.Both, Height = 0.5f };
+            var releaseBar = new Container { Name = "release windows", RelativeSizeAxes = Axes.Both, Height = 0.5f, Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft };
+            windowColourBar.AddRange([pressBar, releaseBar]);
+            createColourBar(pressBar, pressWindows);
+            createColourBar(releaseBar, releaseWindows);
+        }
+        else
+            createColourBar(windowColourBar, singleRowWindows);
+
+        updateVisibleWindows(previousDomain);
+    }
+
+    private void updateVisibleWindows(BmsHitErrorMeterDomain previousDomain)
+    {
+        var showEmptyInput = ShowEmptyPoor.Value;
+        foreach (var bar in emptyInputColourBars)
+            bar.Alpha = showEmptyInput ? 1 : 0;
+
+        pressBoundaries = GetUntimedDisplayOffsets(visiblePressWindows, showEmptyInput);
+        if (hasReleaseRow)
+            releaseBoundaries = GetUntimedDisplayOffsets(releaseWindows, showEmptyInput);
+
+        Judgements.UpdateBoundaryPositions(previousDomain);
+
+        floatingAverage = domain.RelativePosition(floatingAverageOffset) - 0.5;
+        averageUpdatePending = false;
+        arrow.ClearTransforms();
+        arrow.MoveToX((float)floatingAverage + 0.5f, 800, Easing.Out);
+    }
+
+    private void createColourBar(Container target, IReadOnlyList<BmsHitErrorWindow> barWindows)
+    {
+        foreach (var window in barWindows.OrderByDescending(window => window.SlowOffset - window.FastOffset))
         {
             var start = domain.RelativePosition(window.FastOffset);
             var end = domain.RelativePosition(window.SlowOffset);
@@ -222,7 +293,7 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         if (judgement is BmsLongNoteJudgementResult longNoteResult)
         {
             foreach (var endpoint in longNoteResult.EndpointResults)
-                processObservation(endpoint.TimeOffset, endpoint.Result);
+                processObservation(endpoint.TimeOffset, endpoint.Result, endpoint.Kind == BmsLongNoteEndpointKind.Tail);
 
             return;
         }
@@ -230,39 +301,36 @@ public partial class BmsHitErrorMeter : HitErrorMeter
         processObservation(judgement.TimeOffset, judgement.Type);
     }
 
-    private void processObservation(double offset, HitResult result)
+    private void processObservation(double offset, HitResult result, bool isRelease = false)
     {
         if (profile == null)
             return;
 
         var kind = profile.TimingKindFor(result);
         var fastMiss = kind == ResultTimingKind.Untimed && result == HitResult.Miss && offset < 0;
-        var displayOffset = GetDisplayOffset(offset, kind, fastUntimedDisplayOffset,
-            slowUntimedDisplayOffset, ShowPoor.Value, ShowEmptyPoor.Value);
+        var (fast, slow) = getBoundaries(isRelease);
+        var displayOffset = GetDisplayOffset(offset, kind, fast, slow, ShowPoor.Value, ShowEmptyPoor.Value);
         if (displayOffset == null)
             return;
 
-        // An early Mania MISS comes from a press with a meaningful offset. Keep its position
-        // without including misses in the moving average or attaching it to a window boundary.
-        addJudgement(fastMiss ? offset : displayOffset.Value, result, kind == ResultTimingKind.Timed,
-            kind == ResultTimingKind.Untimed && !fastMiss ? offset < 0 : null);
-    }
+        var displayedOffset = fastMiss ? offset : displayOffset.Value;
+        var relativePosition = domain.RelativePosition(displayedOffset);
+        Judgements.AddJudgement(relativePosition, profile.JudgementColour(result), kind == ResultTimingKind.Untimed && !fastMiss ? offset < 0 : null, isRelease);
 
-    private void onNonConsumingJudgementRegistered(BmsTimingObservation observation)
-        => Schedule(() => processObservation(observation.TimeOffset, observation.Result));
-
-    private void addJudgement(double timeOffset, HitResult result, bool affectMovingAverage, bool? boundaryIsFast = null)
-    {
-        var relativePosition = domain.RelativePosition(timeOffset);
-
-        Judgements.AddJudgement(relativePosition, profile!.JudgementColour(result), boundaryIsFast);
-
-        if (affectMovingAverage)
+        if (kind == ResultTimingKind.Timed)
         {
-            floatingAverage = floatingAverage * 0.8 + (relativePosition - 0.5f) * 0.2;
+            var averageOffset = Math.Clamp(displayedOffset, domain.FastOffset, domain.SlowOffset);
+            floatingAverageOffset = floatingAverageOffset * 0.8 + averageOffset * 0.2;
+            floatingAverage = domain.RelativePosition(floatingAverageOffset) - 0.5;
             averageUpdatePending = true;
         }
     }
+
+    private (double FastOffset, double SlowOffset) getBoundaries(bool isRelease)
+        => isRelease && hasReleaseRow ? releaseBoundaries : pressBoundaries;
+
+    private void onNonConsumingJudgementRegistered(BmsTimingObservation observation)
+        => Schedule(() => processObservation(observation.TimeOffset, observation.Result));
 
     protected override void Update()
     {
@@ -293,13 +361,19 @@ public partial class BmsHitErrorMeter : HitErrorMeter
             visible.Select(window => window.SlowOffset).DefaultIfEmpty(0).Max());
     }
 
-    internal static IReadOnlyList<BmsHitErrorWindow> CreateWindows(BmsEngineChart chart)
-        => chart.Objects.Where(note => note is not BmsLandmine)
+    internal static IReadOnlyList<BmsHitErrorWindow> CreateWindows(BmsEngineChart chart, BmsLongNoteEndpointKind? endpoint = null)
+        => mergeWindows(chart.Objects.Where(note => note is not BmsLandmine)
             .Select(chart.TimingFor)
             .Distinct()
-            .SelectMany(timing => timing.TailWindows is { } tail
-                ? new[] { (Windows: timing.HeadWindows, Deadline: timing.HeadDeadline), (Windows: tail, Deadline: timing.TailDeadline) }
-                : [(Windows: timing.HeadWindows, Deadline: timing.HeadDeadline)])
+            .SelectMany(timing =>
+            {
+                var tables = new List<(RhythmEngine.Core.TimingWindows Windows, long Deadline)>(2);
+                if (endpoint != BmsLongNoteEndpointKind.Tail)
+                    tables.Add((timing.HeadWindows, timing.HeadDeadline));
+                if (endpoint != BmsLongNoteEndpointKind.Head && timing.TailWindows is { } tail)
+                    tables.Add((tail, timing.TailDeadline));
+                return tables;
+            })
             .SelectMany(table => table.Windows.Entries.Select(window =>
             {
                 var result = chart.Profile.HitResultFor(window.Result);
@@ -307,13 +381,15 @@ public partial class BmsHitErrorMeter : HitErrorMeter
                 // A consuming MISS can be pressed early, but its late side expires at the passive deadline.
                 var late = result == HitResult.Miss && kind == ResultTimingKind.Untimed ? Math.Min(window.Late, table.Deadline) : window.Late;
                 return new BmsHitErrorWindow(result, kind, window.Early / 1000.0, late / 1000.0);
-            }))
-            .GroupBy(window => window.Result)
-            .Select(group => new BmsHitErrorWindow(group.Key, chart.Profile.TimingKindFor(group.Key),
+            })));
+
+    private static IReadOnlyList<BmsHitErrorWindow> mergeWindows(IEnumerable<BmsHitErrorWindow> windows)
+        => windows.GroupBy(window => window.Result)
+            .Select(group => new BmsHitErrorWindow(group.Key, group.First().Kind,
                 group.Min(window => window.FastOffset), group.Max(window => window.SlowOffset)))
             .ToArray();
 
-    internal static BmsHitErrorMeterDomain CreateDomain(IReadOnlyList<BmsHitErrorWindow> windows)
+    internal static BmsHitErrorMeterDomain CreateDomain(IEnumerable<BmsHitErrorWindow> windows)
     {
         // A standalone skin preview has no compiled chart or judgement regions.
         var extent = Math.Max(1, windows.Select(window => Math.Max(-window.FastOffset, window.SlowOffset)).DefaultIfEmpty(150).Max());
@@ -326,6 +402,7 @@ public partial class BmsHitErrorMeter : HitErrorMeter
 
         averageUpdatePending = false;
         floatingAverage = 0;
+        floatingAverageOffset = 0;
         arrow.MoveToX(domain.RelativePosition(0));
     }
 

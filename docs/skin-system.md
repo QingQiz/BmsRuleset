@@ -254,12 +254,13 @@ E-POOR. The triangle shows average timing.
 | Judgement fade duration | 0.1–20 seconds | 10 seconds |
 | Show E-POOR | E-POOR lines and grey regions | On |
 | Show POOR | POOR lines at the visible colour bar's ends | On |
+| Separate presses and releases | For charts with release judgement windows, show presses above hold releases on the same axis | Off |
 
 Resize horizontally for axis length and vertically for judgement-line height. The initial width follows the timing
 range; a width saved in the skin takes precedence.
 
 <p align="center">
-  <img src="images/skin-component-hit-error-meter.jpg" width="640" alt="Hit error meter with judgement windows, timing lines, and average timing marker">
+  <img src="images/skin-component-hit-error-meter.jpg" width="960" alt="Actual hit error meter settings beside real replay timing screenshots for BMS, OM and Malody, including OM split rows and E-POOR enabled">
 </p>
 
 ### Replay Visualizer

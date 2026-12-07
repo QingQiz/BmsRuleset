@@ -122,6 +122,7 @@ public class BmsDefaultHudTest
             Assert.That(meter.Origin, Is.EqualTo(Anchor.BottomCentre));
             Assert.That(meter.ShowEmptyPoor.Value, Is.True);
             Assert.That(meter.ShowPoor.Value, Is.True);
+            Assert.That(meter.SplitPressRelease.Value, Is.False);
             Assert.That(meter.JudgementFadeDuration.Value, Is.EqualTo(10));
             Assert.That(meter.JudgementLineThickness.Value, Is.EqualTo(3));
             Assert.That(meter.BackgroundOpacity.Value, Is.EqualTo(0.6f));
@@ -163,6 +164,7 @@ public class BmsDefaultHudTest
         };
         meter.ShowEmptyPoor.Value = false;
         meter.ShowPoor.Value = false;
+        meter.SplitPressRelease.Value = true;
         meter.JudgementFadeDuration.Value = 1.5f;
         meter.BackgroundOpacity.Value = 0.25f;
         meter.ColourBarHeight.Value = colourBarHeight;
@@ -174,7 +176,10 @@ public class BmsDefaultHudTest
         saved.Settings["centre_marker_style"] = 1;
         saved.Settings["label_style"] = 2;
         var restored = (BmsHitErrorMeter)saved.CreateInstance();
-        string[] expectedSettings = ["judgement_line_thickness", "background_opacity", "judgement_fade_duration", "show_empty_poor", "show_poor", "colour_bar_height"];
+        string[] expectedSettings = ["judgement_line_thickness", "background_opacity", "judgement_fade_duration", "show_empty_poor", "show_poor",
+            "colour_bar_height", "split_press_release"];
+        saved.Settings.Remove("split_press_release");
+        var legacy = (BmsHitErrorMeter)saved.CreateInstance();
 
         Assert.Multiple(() =>
         {
@@ -186,6 +191,8 @@ public class BmsDefaultHudTest
             Assert.That(restored.Origin, Is.EqualTo(meter.Origin));
             Assert.That(restored.ShowEmptyPoor.Value, Is.False);
             Assert.That(restored.ShowPoor.Value, Is.False);
+            Assert.That(restored.SplitPressRelease.Value, Is.True);
+            Assert.That(legacy.SplitPressRelease.Value, Is.False);
             Assert.That(restored.JudgementFadeDuration.Value, Is.EqualTo(1.5f));
             Assert.That(restored.JudgementLineThickness.Value, Is.EqualTo(8));
             Assert.That(restored.BackgroundOpacity.Value, Is.EqualTo(0.25f));

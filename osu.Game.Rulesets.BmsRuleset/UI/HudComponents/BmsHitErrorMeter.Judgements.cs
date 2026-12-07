@@ -14,7 +14,13 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 
 public partial class BmsHitErrorMeter
 {
-    internal readonly record struct JudgementLine(float X, SRGBColour Colour, bool? BoundaryIsFast, double FadeStart, double FadeEnd)
+    /// <param name="X">Horizontal position on the shared millisecond axis, from zero to one.</param>
+    /// <param name="Colour">The judgement colour before fading.</param>
+    /// <param name="BoundaryIsFast">Which visible edge an untimed line follows, or null for a fixed timing position.</param>
+    /// <param name="FadeStart">The display clock time in milliseconds when the fade starts, or NaN before the first update.</param>
+    /// <param name="FadeEnd">The display clock time in milliseconds when the fade ends, or NaN before the first update.</param>
+    /// <param name="IsRelease">Whether the line belongs to the release row when the meter has separate rows.</param>
+    internal readonly record struct JudgementLine(float X, SRGBColour Colour, bool? BoundaryIsFast, double FadeStart, double FadeEnd, bool IsRelease)
     {
         public double LifetimeEnd => FadeEnd + 1;
 
@@ -31,6 +37,7 @@ public partial class BmsHitErrorMeter
         internal IReadOnlyList<JudgementLine> Lines => lines;
 
         private float lineThickness => meter.JudgementLineThickness.Value;
+        private bool hasReleaseRow => meter.hasReleaseRow;
 
         internal double DisplayTime { get; private set; } = double.NegativeInfinity;
 
@@ -44,14 +51,19 @@ public partial class BmsHitErrorMeter
             Blending = BlendingParameters.Additive;
         }
 
-        public void AddJudgement(float x, SRGBColour colour, bool? boundaryIsFast)
-            => lines.Add(new JudgementLine(x, colour, boundaryIsFast, double.NaN, double.NaN));
+        public void AddJudgement(float x, SRGBColour colour, bool? boundaryIsFast, bool isRelease = false)
+            => lines.Add(new JudgementLine(x, colour, boundaryIsFast, double.NaN, double.NaN, isRelease));
 
-        public void UpdateBoundaryPositions(float fast, float slow)
+        public void UpdateBoundaryPositions(BmsHitErrorMeterDomain previousDomain)
         {
             for (var i = 0; i < lines.Count; i++)
             {
-                if (lines[i].BoundaryIsFast is { } isFast) lines[i] = lines[i] with { X = isFast ? fast : slow };
+                var line = lines[i];
+                var (fast, slow) = meter.getBoundaries(line.IsRelease);
+                var x = line.BoundaryIsFast is { } isFast ? meter.domain.RelativePosition(isFast ? fast : slow)
+                    : meter.domain.RelativePosition(previousDomain.FastOffset
+                                                   + line.X * (previousDomain.SlowOffset - previousDomain.FastOffset));
+                lines[i] = line with { X = x };
             }
 
             Invalidate(Invalidation.DrawNode);
@@ -134,6 +146,7 @@ public partial class BmsHitErrorMeter
                     return;
 
                 var thickness = source.lineThickness;
+                var lineHeight = source.hasReleaseRow ? height / 2 : height;
                 var parentColour = DrawColourInfo.Colour;
                 var hasGradient = !parentColour.HasSingleColour;
                 // A burst can add thousands of lines between snapshots; reserve once
@@ -147,10 +160,11 @@ public partial class BmsHitErrorMeter
                     if (!(alpha > 0.0001f))
                         continue;
 
-                    var rectangle = new RectangleF(line.X * width - thickness / 2, 0, thickness, height);
+                    var y = source.hasReleaseRow && line.IsRelease ? lineHeight : 0;
+                    var rectangle = new RectangleF(line.X * width - thickness / 2, y, thickness, lineHeight);
                     var colour = parentColour;
                     if (hasGradient)
-                        colour = colour.Interpolate(Quad.FromRectangle(new RectangleF(rectangle.X / width, 0, thickness / width, 1)));
+                        colour = colour.Interpolate(Quad.FromRectangle(new RectangleF(rectangle.X / width, y / height, thickness / width, lineHeight / height)));
                     colour.ApplyChild(ColourInfo.SingleColour(line.Colour).MultiplyAlpha(alpha));
                     Lines.Add(new LineSnapshot(Quad.FromRectangle(rectangle) * DrawInfo.Matrix, colour.TopLeft));
                     if (hasGradient)

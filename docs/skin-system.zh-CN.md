@@ -248,11 +248,12 @@ LN 尾部依次回退到头部、普通音符，头部回退到普通音符，�
 | 判定线淡出时间 | 0.1–20 秒 | 10 秒 |
 | 显示 E-POOR | 显示 E-POOR 误差线及灰色区间 | 开启 |
 | 显示 POOR | 在可见色条两端显示 POOR 误差线 | 开启 |
+| 分开显示按键和松键 | 谱面有松键判定窗口时，上排显示按键，下排显示长条松键 | 关闭 |
 
 横向拉伸调整时间轴长度，纵向拉伸调整判定线高度。初始宽度随判定范围确定，皮肤中保存的宽度优先生效。
 
 <p align="center">
-  <img src="images/skin-component-hit-error-meter.jpg" width="640" alt="显示判定窗口、击打误差线和平均时机标记的误差条">
+  <img src="images/skin-component-hit-error-meter.jpg" width="960" alt="误差条真实设置界面与 BMS、OM、Malody 回放分布截图，含 OM 分排和启用 E-POOR 的示例">
 </p>
 
 ### 回放可视化
