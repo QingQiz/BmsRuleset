@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -278,12 +279,13 @@ public partial class TestSceneBmsReplayRebuild
             return ReferenceEquals(timing.HeadWindows, chart.TimingFor(note).HeadWindows) && timing.HeadDeadline == 136500;
         });
         AddAssert("single profile health remains selected", () => ((BmsHealthProcessor)Player.HealthProcessor).CurrentHealth.Layers.IsEmpty);
-        AddUntilStep("Mania score reaches the HUD", () =>
+        AddUntilStep("Mania score reaches the HUD as a number", () =>
         {
             var graph = Player.ChildrenOfType<BmsScoreGraph>().Single();
             var score = (BmsScoreProcessor)Player.ScoreProcessor;
-            var expected = BmsStrings.ScoreGraphScore(score.EngineChart.Profile.ScoreLabel, score.EngineScore.Score).ToString();
-            return graph.ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == expected);
+            var expected = score.EngineScore.Score.ToString("0000", CultureInfo.InvariantCulture);
+            return graph.ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == expected
+                && text.Parent is Container row && row.Children.OfType<OsuSpriteText>().Any(label => label.Text.Equals(BmsStrings.ScoreGraphCurrent)));
         });
         AddAssert("HUD uses Mania judgement labels without a target", () =>
         {

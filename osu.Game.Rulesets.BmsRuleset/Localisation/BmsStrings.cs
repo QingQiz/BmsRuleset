@@ -648,7 +648,7 @@ public static class BmsStrings
 
     public static LocalisableString ScoreGraphTarget(LocalisableString rank) => get("score_graph_target", rank);
 
-    public static LocalisableString ScoreGraphScore(LocalisableString label, double score) => get("score_graph_score", label, score);
+    public static LocalisableString ScoreGraphScore(double score) => get("score_graph_score", score);
 
     public static LocalisableString ScoreGraphRank(LocalisableString rank, double score) => get("score_graph_rank", rank, score);
 

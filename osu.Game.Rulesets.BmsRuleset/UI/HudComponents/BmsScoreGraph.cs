@@ -589,10 +589,10 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
             personalBestScore = profile.DisplayScore(personalBestScore, personalBestEngineMaximum);
         var targetScore = scaleScore(targetFinalScore, clampedJudgedEvents, totalScoringEvents);
 
-        currentScoreText.Text = BmsStrings.ScoreGraphScore(profile.ScoreLabel, currentScore);
-        personalBestScoreText.Text = BmsStrings.ScoreGraphScore(profile.ScoreLabel, personalBestScore);
+        currentScoreText.Text = BmsStrings.ScoreGraphScore(currentScore);
+        personalBestScoreText.Text = BmsStrings.ScoreGraphScore(personalBestScore);
         personalBestDifferenceText.Text = BmsStrings.ScoreGraphDifference(currentScore - personalBestScore);
-        targetScoreText.Text = BmsStrings.ScoreGraphScore(profile.ScoreLabel, targetScore);
+        targetScoreText.Text = BmsStrings.ScoreGraphScore(targetScore);
         targetDifferenceText.Text = BmsStrings.ScoreGraphDifference(currentScore - targetScore);
 
         currentBar.SetScores(currentScore, currentScore, maximumScore);

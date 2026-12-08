@@ -736,7 +736,7 @@ Click to open the BMS log for the complete list and error details.</value>
     <value>MISS</value>
   </data>
   <data name="score_graph_score" xml:space="preserve">
-    <value>{0} {1:0000}</value>
+    <value>{0:0000}</value>
   </data>
   <data name="score_graph_rank" xml:space="preserve">
     <value>{0} {1:0000}</value>
