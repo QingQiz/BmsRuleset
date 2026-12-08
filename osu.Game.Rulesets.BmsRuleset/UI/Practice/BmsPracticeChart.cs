@@ -45,7 +45,6 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
     private BmsPracticeDensity? density;
     private (int Row, BmsPracticeDensityWindow Window)[] densityRows = [];
     private int densityRowCount;
-    private int snapDivisor = 16;
     private bool dirty = true;
     private Vector2 previousSize;
     private DragMode dragMode;
@@ -69,16 +68,6 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
     public float TimelineRight => chartRight;
     public float OverviewLeft => DensityLeft - OverviewColumns * (miniature_width + overview_gap);
     public float DensityLeft => DrawWidth - density_width;
-    public int SnapDivisor
-    {
-        get => snapDivisor;
-        set
-        {
-            if (snapDivisor == value) return;
-            snapDivisor = value;
-            updateGrid();
-        }
-    }
     public override bool AcceptsFocus => true;
     public LocalisableString TooltipText
     {
@@ -128,7 +117,7 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
     {
         beatmap = value;
         settings = range;
-        updateGrid();
+        grid = BmsPracticeGrid.Create(value.TimingMap);
         followingNoteIntervals.Clear();
         foreach (var column in value.HitObjects.Where(note => note is not BmsLandmine and not BmsInvisibleNote).GroupBy(note => note.Column))
         {
@@ -151,12 +140,6 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
         densityRowCount = 0;
         dirty = true;
         ViewChanged?.Invoke();
-    }
-
-    private void updateGrid()
-    {
-        grid = BmsPracticeGrid.Create(beatmap?.TimingMap, snapDivisor);
-        dirty = true;
     }
 
     public double SnapTime(double time) => Math.Clamp(grid.Snap(time), Viewport.Minimum, Viewport.Maximum);
@@ -252,17 +235,13 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
         rectangle(time_gutter, selectionTop, chartRight - time_gutter, selectionBottom - selectionTop, accent.Opacity(0.10f));
         var boundaryLabels = boundaryLabelPositions();
         var lastLabelY = float.NegativeInfinity;
-        for (var i = 0; i < grid.Lines.Length; i++)
+        var minimumSpacing = Viewport.Duration * 4 / Math.Max(1, DrawHeight - 2 * edge_margin);
+        foreach (var line in grid.VisibleLines(Viewport.Start, Viewport.End, minimumSpacing))
         {
-            var line = grid.Lines[i];
-            if (line.Time < Viewport.Start || line.Time > Viewport.End) continue;
             var y = yAt(line.Time);
-            var spacing = i + 1 < grid.Lines.Length ? Math.Abs(yAt(grid.Lines[i + 1].Time) - y) : 10;
-            var beatLine = line.Subdivision % Math.Max(1, snapDivisor / 4) == 0;
-            if (!line.IsMeasureLine && spacing < (beatLine ? 1.5f : 4)) continue;
             var lineHeight = line.IsMeasureLine ? 2 : 1;
             rectangle(time_gutter, y - lineHeight / 2f, chartRight - time_gutter, lineHeight,
-                Colour4.White.Opacity(line.IsMeasureLine ? 0.35f : beatLine ? 0.15f : 0.07f));
+                Colour4.White.Opacity(line.IsMeasureLine ? 0.35f : 0.12f));
             if (line.IsMeasureLine && Math.Abs(y - lastLabelY) >= 18
                 && !overlapsBoundaryLabel(y - 8, 13, boundaryLabels.Start) && !overlapsBoundaryLabel(y - 8, 13, boundaryLabels.End))
             {
@@ -545,15 +524,12 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
     {
         var startTime = Math.Clamp(settings.StartTime, Viewport.Minimum, Viewport.Maximum - 0.001);
         var endTime = Math.Clamp(settings.EndTime, startTime + 0.001, Viewport.Maximum);
-        if (snap && grid.SnapTimes.Length > 0)
+        if (snap && grid.HasLines)
         {
-            // Crossing a boundary stops at the final eligible grid point, rather than creating an off-grid 1ms gap.
-            var first = Array.BinarySearch(grid.SnapTimes, start ? Viewport.Minimum : startTime);
-            first = first < 0 ? ~first : first + (start ? 0 : 1);
-            var last = Array.BinarySearch(grid.SnapTimes, start ? endTime : Viewport.Maximum);
-            last = last < 0 ? ~last - 1 : last - (start ? 1 : 0);
-            if (first > last) return;
-            time = Math.Clamp(time, grid.SnapTimes[first], grid.SnapTimes[last]);
+            if (!grid.TryStep(start ? Viewport.Minimum : startTime, true, start, out var first)
+                || !grid.TryStep(start ? endTime : Viewport.Maximum, false, !start, out var last) || first > last)
+                return;
+            time = Math.Clamp(time, first, last);
         }
         settings = settings with
         {
@@ -575,13 +551,12 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
         {
             var current = start ? settings.StartTime : settings.EndTime;
             var later = e.Key == Key.Up;
-            if (!e.AltPressed && grid.SnapTimes.Length > 0)
+            if (!e.AltPressed && grid.HasLines)
             {
-                var index = Array.BinarySearch(grid.SnapTimes, current);
-                index = index < 0 ? ~index + (later ? 0 : -1) : index + (later ? 1 : -1);
-                index = Math.Clamp(index, 0, grid.SnapTimes.Length - 1);
-                var targetIndex = Math.Clamp(index + (later ? 1 : -1) * (e.ShiftPressed ? 3 : 0), 0, grid.SnapTimes.Length - 1);
-                setBoundary(grid.SnapTimes[targetIndex], start, true);
+                var target = current;
+                for (var i = 0; i < (e.ShiftPressed ? 4 : 1) && grid.TryStep(target, later, false, out var next); i++)
+                    target = next;
+                setBoundary(target, start, true);
             }
             else
                 setBoundary(current + (e.ShiftPressed ? 1 : 10) * (later ? 1 : -1), start);

@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using osu.Framework.Graphics;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
@@ -70,10 +69,10 @@ public partial class BmsPracticeChart
             }
 
             drawOverviewRange(left, miniature_width, start, end);
-            if (OverviewColumns > 1 && grid.Lines.Length > 0)
+            if (OverviewColumns > 1 && grid.HasLines)
             {
-                var measure = grid.Lines.LastOrDefault(line => line.IsMeasureLine && line.Time <= start);
-                label(BmsStrings.PracticeMeasure(measure.Measure + 1), left, DrawHeight - edge_margin + 3, palette.Light2, 11);
+                var measure = grid.MeasureAt(start);
+                label(BmsStrings.PracticeMeasure(measure + 1), left, DrawHeight - edge_margin + 3, palette.Light2, 11);
             }
         }
     }

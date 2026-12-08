@@ -3,7 +3,6 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Graphics.Sprites;
@@ -48,7 +47,7 @@ public partial class TestSceneBmsPracticeSetup
             }.Convert();
             BmsTestBeatmaps.SetupBeatmapInfo(beatmap, new BmsRuleset().RulesetInfo);
             beatmap.Metadata.Source = Path.GetDirectoryName(path)!;
-            gridTimes = BmsPracticeGrid.Create(beatmap.TimingMap, 16).Lines.Select(line => line.Time).Distinct().Order().ToArray();
+            gridTimes = BmsPracticeGrid.Create(beatmap.TimingMap).VisibleLines(0, double.PositiveInfinity, 0).Select(line => line.Time).Distinct().Order().ToArray();
             Ruleset.Value = new BmsRuleset().RulesetInfo;
             Child = new Container
             {

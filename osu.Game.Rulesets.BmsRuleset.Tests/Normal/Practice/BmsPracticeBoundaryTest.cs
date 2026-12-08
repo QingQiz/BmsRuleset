@@ -17,6 +17,26 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Practice;
 [TestFixture]
 public class BmsPracticeBoundaryTest
 {
+    [TestCase(600, 200, 0, 12)]
+    [TestCase(600, 200, 100, 24)]
+    [TestCase(601.5, 200.5, 0, 12)]
+    public void ManiaGridFitsTripletHeadsAndHoldTails(double beatLength, double start, double duration, int divisions)
+    {
+        var source = new Beatmap
+        {
+            BeatmapInfo = new BeatmapInfo(new RulesetInfo { OnlineID = 3, ShortName = "mania" }, new BeatmapDifficulty { CircleSize = 7 }),
+            HitObjects = [duration == 0 ? new ManiaNote { StartTime = start } : new ManiaHold { StartTime = start, Duration = duration }],
+        };
+        source.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = beatLength });
+        var beatmap = (BmsBeatmap)new BmsBeatmapConverter(source, new BmsRuleset()).Convert();
+        var grid = BmsPracticeGrid.Create(beatmap.TimingMap);
+        var range = new BmsPracticeSettings { StartTime = grid.Snap(start), EndTime = beatLength };
+        Assert.That(beatmap.TimingMap!.Measures[0].PracticeDivisions, Is.EqualTo(divisions));
+        Assert.That(range.StartTime, Is.EqualTo(start).Within(1e-7));
+        Assert.That(grid.Snap(start + duration), Is.EqualTo(start + duration).Within(1e-7));
+        Assert.That(BmsPracticeBeatmap.Create(beatmap, range).HitObjects.Single().StartTime, Is.EqualTo(start));
+    }
+
     [TestCase(130)]
     [TestCase(173)]
     [TestCase(180)]
@@ -33,13 +53,13 @@ public class BmsPracticeBoundaryTest
             StartTime = Math.Floor(1000 + index * (60000 / bpm) / 4),
         }).ToList();
         var beatmap = (BmsBeatmap)new BmsBeatmapConverter(source, new BmsRuleset()).Convert();
-        var grid = BmsPracticeGrid.Create(beatmap.TimingMap).Lines;
+        var grid = BmsPracticeGrid.Create(beatmap.TimingMap);
         var checkedNotes = 0;
         foreach (var note in beatmap.HitObjects.Skip(1).SkipLast(8))
         {
-            var boundary = grid.MinBy(line => Math.Abs(line.Time - note.StartTime)).Time;
-            if (Math.Abs(boundary - note.StartTime) < 1e-7)
-                continue;
+            var boundary = grid.Snap(note.StartTime);
+            // Legacy mania stores the authored note in the same millisecond cell as its projected beat.
+            Assert.That(boundary, Is.EqualTo(1000 + (checkedNotes + 1) * (60000 / bpm) / 4).Within(1e-7));
 
             checkedNotes++;
             var fromNote = new BmsPracticeSettings { StartTime = boundary, EndTime = boundary + 1000 };
@@ -148,10 +168,10 @@ public class BmsPracticeBoundaryTest
     {
         var lines = new[] { $"#BPM {bpm}", "#BPM01 157", "#00108:01" }.Concat(Enumerable.Range(0, 20).Select(measure => $"#{measure:000}11:01010101010101010101010101010101")).ToArray();
         var parsed = BmsChartParser.Parse(lines);
-        var grid = BmsPracticeGrid.Create(parsed.TimingMap).Lines;
+        var grid = BmsPracticeGrid.Create(parsed.TimingMap);
         foreach (var note in parsed.HitObjects)
         {
-            var boundary = grid.MinBy(line => Math.Abs(line.Time - note.StartTime)).Time;
+            var boundary = grid.Snap(note.StartTime);
             Assert.That(new BmsPracticeSettings { StartTime = boundary, EndTime = boundary + 1000 }.Contains(note.StartTime), Is.True,
                 $"Start {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
             Assert.That(new BmsPracticeSettings { StartTime = boundary - 1000, EndTime = boundary }.Contains(note.StartTime), Is.False,
@@ -162,26 +182,34 @@ public class BmsPracticeBoundaryTest
     [TestCaseSource(nameof(chartPaths))]
     public void RealChartGridBoundariesIncludeStartAndExcludeEnd(string path)
     {
-        var beatmap = (BmsBeatmap)new BmsBeatmapConverter(BmsBeatmapDecoder.DecodeBytes(File.ReadAllBytes(path), randomValueSelector: _ => 1), new BmsRuleset())
-        {
-            BranchRandomValueSelector = _ => 1,
-        }.Convert();
-        var grid = BmsPracticeGrid.Create(beatmap.TimingMap).Lines.Select(line => line.Time).Distinct().Order().ToArray();
+        var parsed = BmsChartParser.Parse(BmsChartParser.ReadAllLines(File.ReadAllBytes(path)), path, _ => 1);
+        var map = parsed.TimingMap;
+        var grid = BmsPracticeGrid.Create(map);
         var checkedNotes = 0;
-        foreach (var note in beatmap.HitObjects)
+        foreach (var note in parsed.HitObjects.Where(note => !note.IsMine))
         {
-            var index = Array.BinarySearch(grid, note.StartTime);
-            index = index < 0 ? Math.Min(~index, grid.Length - 1) : index;
-            if (index > 0 && Math.Abs(grid[index - 1] - note.StartTime) < Math.Abs(grid[index] - note.StartTime))
-                index--;
-            var boundary = grid[index];
-            if (Math.Abs(boundary - note.StartTime) > 1e-6)
-                continue;
-
+            var boundary = grid.Snap(note.StartTime);
+            var measure = map.Measures[note.Position.MeasureIndex];
+            var divisions = measure.PracticeDivisions;
+            Assert.That(divisions, Is.InRange(1, 128));
+            var atOrAfterBoundary = true;
+            if (divisions == 128)
+            {
+                var cell = (int)Math.Floor(note.Position.FractionFromStart * divisions);
+                var midpoint = BmsPosition.FromCell(measure.Index, 2 * cell + 1, 2 * divisions);
+                if (note.Position > midpoint)
+                    cell++;
+                var gridPosition = BmsPosition.FromCell(measure.Index, cell, divisions);
+                var expected = map.ProjectPositionToTime(gridPosition);
+                Assert.That(boundary, Is.EqualTo(expected).Within(1e-6));
+                atOrAfterBoundary = note.Position >= gridPosition;
+            }
+            else
+                Assert.That(boundary, Is.EqualTo(note.StartTime).Within(1e-6));
             checkedNotes++;
-            Assert.That(new BmsPracticeSettings { StartTime = boundary, EndTime = boundary + 1000 }.Contains(note.StartTime), Is.True,
+            Assert.That(new BmsPracticeSettings { StartTime = boundary, EndTime = double.MaxValue }.Contains(note.StartTime), Is.EqualTo(atOrAfterBoundary),
                 $"Start {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
-            Assert.That(new BmsPracticeSettings { StartTime = boundary - 1000, EndTime = boundary }.Contains(note.StartTime), Is.False,
+            Assert.That(new BmsPracticeSettings { StartTime = double.MinValue, EndTime = boundary }.Contains(note.StartTime), Is.EqualTo(!atOrAfterBoundary),
                 $"End {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
         }
         Assert.That(checkedNotes, Is.GreaterThan(0));

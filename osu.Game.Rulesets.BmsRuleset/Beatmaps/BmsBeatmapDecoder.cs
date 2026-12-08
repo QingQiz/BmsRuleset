@@ -76,7 +76,7 @@ public class BmsBeatmapDecoder(Func<int, int>? randomValueSelector = null) : Dec
     {
         output.ControlPointInfo.Clear();
 
-        foreach (var timingEvent in timingEvents.GroupBy(e => e.Tick).Select(g => g.Last()))
+        foreach (var timingEvent in timingEvents.GroupBy(e => e.Position).Select(g => g.Last()))
         {
             output.ControlPointInfo.Add(timingEvent.Time, new TimingControlPoint
             {

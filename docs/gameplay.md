@@ -7,8 +7,8 @@
 Select a chart and choose **Practice** from the footer or the chart's context menu. Choose **Set start** or **Set end**
 and click the static chart to place that boundary, or drag its line. Browse at a close zoom to set distant endpoints
 separately; the locate buttons return to either endpoint. Scroll to browse, use **Ctrl + scroll** or the zoom controls for detail,
-and choose **Fit range** to bring the selection into view. Choose a bar or note division for snapping; hold **Alt**
-to select freely. The time fields accept seconds and align to the selected grid when committed.
+and choose **Fit range** to bring the selection into view. Hold **Alt** to select freely.
+The time fields accept seconds and snap to the grid when committed.
 Use the chart thumbnail and density overview to locate patterns; hover over density for notes per second, or click and drag either overview to browse at the current zoom. Long charts split into thumbnail columns, ordered from left to right with time increasing upward in each column.
 
 Choose **Mods** in the footer for this practice session, including the playback rate and gauge, then choose **Start practice**.

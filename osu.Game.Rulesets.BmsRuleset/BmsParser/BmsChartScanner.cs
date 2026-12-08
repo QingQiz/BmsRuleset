@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using System.Text.Unicode;
 
 namespace osu.Game.Rulesets.BmsRuleset.BmsParser;
 
@@ -15,8 +16,6 @@ internal static partial class BmsChartParser
 
     private static readonly Encoding euc_kr_encoding =
         CodePagesEncodingProvider.Instance.GetEncoding(51949, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
-
-    private static readonly Encoding utf8_encoding = new UTF8Encoding(false, true);
 
     private static readonly Encoding[] unicode_encodings =
     [
@@ -370,12 +369,16 @@ internal static partial class BmsChartParser
             }
         }
 
-        if (tryDecodeText(bytes, utf8_encoding, out var utf8))
-            return utf8;
+        if (Utf8.IsValid(bytes))
+            return Encoding.UTF8.GetString(bytes);
 
         var validShiftJis = tryDecodeText(bytes, strict_shift_jis_encoding, out var shiftJis);
+        // The Korean encoding heuristic only applies when CP932 produced half-width kana.
+        if (validShiftJis && !shiftJis.AsSpan().ContainsAnyInRange('\uff61', '\uff9f'))
+            return shiftJis;
+
         if (tryDecodeText(bytes, euc_kr_encoding, out var korean)
-            && (!validShiftJis || (shiftJis.Any(c => c is >= '\uff61' and <= '\uff9f') && hasOnlyKoreanNonAsciiLetters(korean))))
+            && (!validShiftJis || hasOnlyKoreanNonAsciiLetters(korean)))
             return korean;
 
         // Retain CP932's replacement fallback for damaged legacy charts.

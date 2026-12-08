@@ -58,7 +58,6 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
     private readonly FillFlowContainer toolbar;
     private readonly FillFlowContainer viewControls;
     private readonly FillFlowContainer fitButtons;
-    private readonly Container snapRow;
     private readonly TruncatingSpriteText status;
     private readonly TruncatingSpriteText summary;
     private readonly OsuSpriteText viewDuration;
@@ -73,7 +72,6 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
     private readonly Bindable<int> countInInput = new BindableInt(3) { MinValue = 0, MaxValue = 5 };
     private readonly RoundedButton[] countInButtons;
     private readonly RoundedSliderBar<double> zoomInput;
-    private readonly PracticeSnapDropdown snapInput;
     private readonly RoundedButton startButton;
     private readonly FillFlowContainer rangeInputs;
     private readonly Container startTimeRow;
@@ -237,25 +235,6 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
                 button(BmsStrings.PracticeFitRange, () => chart.FitSelection(), 118),
             ],
         });
-        toolbar.Add(snapRow = new Container
-        {
-            Height = 40,
-            Depth = -1,
-            Children =
-            [
-                text(BmsStrings.PracticeSnap, 15).With(t => { t.Anchor = t.Origin = Anchor.CentreLeft; }),
-                snapInput = new PracticeSnapDropdown
-                {
-                    Anchor = Anchor.CentreRight,
-                    Origin = Anchor.CentreRight,
-                    RelativeSizeAxes = Axes.X,
-                    Width = 0.7f,
-                    Items = [0, 4, 8, 12, 16, 24, 32, 48, 64],
-                    Current = new Bindable<int>(16),
-                },
-            ],
-        });
-
         // Update the chart after settings have measured their animated height for this frame.
         chartArea = new Container { Name = "Practice chart area", RelativeSizeAxes = Axes.Both, Depth = -0.5f };
         panel.Add(chartArea);
@@ -408,11 +387,6 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
             }
         };
         zoomInput.Current.BindValueChanged(e => { if (!inputsUpdating) chart.SetZoom(e.NewValue); });
-        snapInput.Current.BindValueChanged(e =>
-        {
-            chart.SnapDivisor = e.NewValue;
-            updateSelection();
-        }, true);
         startInput.Current.BindValueChanged(_ => timeInputChanged(true));
         endInput.Current.BindValueChanged(_ => timeInputChanged(false));
         startInput.OnCommit += (_, _) => commitTimeInput(true);
@@ -564,7 +538,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
         if (loading) status.Text = BmsStrings.PracticeLoading;
         else if (!inputValid || !settings.IsValid || fullBeatmap != null && (settings.StartTime < bounds.StartTime || settings.EndTime > bounds.EndTime)) status.Text = BmsStrings.PracticeInvalidTime;
         else if (!startButton.Enabled.Value) status.Text = BmsStrings.PracticeInvalidRange;
-        else status.Text = BmsStrings.PracticeViewHint(snapInput.Current.Value == 0 ? BmsStrings.PracticeSnapMeasure : BmsStrings.PracticeSnapDivision(snapInput.Current.Value));
+        else status.Text = BmsStrings.PracticeViewHint;
         if (fullBeatmap != null)
         {
             summary.Text = BmsStrings.PracticeRangeSummary(BmsPracticeBeatmap.SelectedCount(fullBeatmap, settings), Math.Max(0, settings.EndTime - settings.StartTime) / rate, rate);
@@ -721,11 +695,6 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
         };
     private RoundedButton button(LocalisableString value, Action action, float width)
         => new() { Text = value, Action = action, Width = width, Height = 40, BackgroundColour = colourProvider.Background2 };
-
-    private partial class PracticeSnapDropdown : OsuDropdown<int>
-    {
-        protected override LocalisableString GenerateItemText(int item) => item == 0 ? BmsStrings.PracticeSnapMeasure : BmsStrings.PracticeSnapDivision(item);
-    }
 
     private partial class PracticeLeadInDropdown : OsuDropdown<int>
     {

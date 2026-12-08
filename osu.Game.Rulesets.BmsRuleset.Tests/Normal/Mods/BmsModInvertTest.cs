@@ -233,10 +233,8 @@ public class BmsModInvertTest
         {
             TotalColumns = 8,
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TimingMap = new BmsTimingMap(
-                192,
-                [new BmsMeasureInfo(0, 0, 192, 1)],
-                [new BmsBpmEvent(0, 120, 0)],
+            TimingMap = new BmsTimingMap([new BmsMeasureInfo(0, default, BmsPosition.FromPulse(4))],
+                [new BmsBpmEvent(default, 120, 0)],
                 []),
         };
         beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 500 });

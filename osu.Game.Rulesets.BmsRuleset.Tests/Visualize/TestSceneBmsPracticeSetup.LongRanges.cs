@@ -4,9 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
-using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -39,7 +37,6 @@ public partial class TestSceneBmsPracticeSetup
         BmsPracticeSession? started = null;
         BmsPracticeSettings selection = null!;
         RoundedSliderBar<double> zoom = null!;
-        OsuDropdown<int> snap = null!;
         Container viewport = null!;
         var starts = 0;
         var fullStart = 0d;
@@ -85,7 +82,6 @@ public partial class TestSceneBmsPracticeSetup
             fullEnd = chart.Viewport.Maximum;
             fullDuration = fullEnd - fullStart;
             zoom = setup.ChildrenOfType<RoundedSliderBar<double>>().Single();
-            snap = setup.ChildrenOfType<OsuDropdown<int>>().Single(dropdown => dropdown.Items.SequenceEqual([0, 4, 8, 12, 16, 24, 32, 48, 64]));
         });
         AddAssert("initial range covers the full song", () => selection.StartTime == fullStart && selection.EndTime == fullEnd);
         AddAssert("full song is longer than ninety seconds", () => fullDuration, () => Is.GreaterThan(90000));
@@ -105,15 +101,9 @@ public partial class TestSceneBmsPracticeSetup
         });
         AddStep("drag start into the song", () => InputManager.MoveMouseTo(realChartPosition(chart, fullStart + fullDuration * 0.17)));
         AddStep("release the start line", () => InputManager.ReleaseButton(MouseButton.Left));
-        AddAssert("long-range start snaps to the sixteenth grid", () => setup.Settings.StartTime > fullStart
-            && BmsPracticeGrid.Create(fullBeatmap.TimingMap, 16).Lines.Any(line => Math.Abs(line.Time - setup.Settings.StartTime) < 0.000001));
+        AddAssert("long-range start snaps to the automatic grid", () => setup.Settings.StartTime > fullStart
+            && Math.Abs(BmsPracticeGrid.Create(fullBeatmap.TimingMap).Snap(setup.Settings.StartTime) - setup.Settings.StartTime) < 0.000001);
         AddAssert("start drag leaves the full-chart end intact", () => setup.Settings.EndTime, () => Is.EqualTo(fullEnd));
-        AddStep("open long-range snap choices", () => clickRealChartControl(snap.ChildrenOfType<DropdownHeader>().Single()));
-        AddUntilStep("measure alignment is available", () => snap.ChildrenOfType<Menu.DrawableMenuItem>()
-            .Any(item => item.IsPresent && item.Item is DropdownMenuItem<int> { Value: 0 }));
-        AddStep("choose measure alignment for the end", () => clickRealChartControl(snap.ChildrenOfType<Menu.DrawableMenuItem>()
-            .Single(item => item.Item is DropdownMenuItem<int> { Value: 0 })));
-        AddAssert("measure snapping is active", () => chart.SnapDivisor, () => Is.Zero);
         AddStep("press the full-chart end line", () =>
         {
             selection = setup.Settings;
@@ -122,8 +112,8 @@ public partial class TestSceneBmsPracticeSetup
         });
         AddStep("drag end into the song", () => InputManager.MoveMouseTo(realChartPosition(chart, fullStart + fullDuration * 0.83)));
         AddStep("release the end line", () => InputManager.ReleaseButton(MouseButton.Left));
-        AddAssert("long-range end snaps to a measure", () => setup.Settings.EndTime < fullEnd
-            && BmsPracticeGrid.Create(fullBeatmap.TimingMap, 0).Lines.Any(line => line.IsMeasureLine && Math.Abs(line.Time - setup.Settings.EndTime) < 0.000001));
+        AddAssert("long-range end snaps to the automatic grid", () => setup.Settings.EndTime < fullEnd
+            && Math.Abs(BmsPracticeGrid.Create(fullBeatmap.TimingMap).Snap(setup.Settings.EndTime) - setup.Settings.EndTime) < 0.000001);
         AddAssert("end drag keeps the exact start", () => setup.Settings.StartTime, () => Is.EqualTo(selection.StartTime));
         AddAssert("chosen interval remains longer than sixty seconds", () => setup.Settings.EndTime - setup.Settings.StartTime, () => Is.GreaterThan(60000));
         AddAssert("long interval contains a dense real pattern", () => BmsPracticeBeatmap.SelectedCount(fullBeatmap, setup.Settings), () => Is.GreaterThan(200));

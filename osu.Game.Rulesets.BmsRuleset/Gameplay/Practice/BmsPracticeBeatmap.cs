@@ -15,13 +15,13 @@ public static class BmsPracticeBeatmap
         var start = Math.Min(0, beatmap.HitObjects.Select(note => note.StartTime).DefaultIfEmpty(0).Min());
         // EndTime is exclusive, including when the final object is a tap.
         var end = beatmap.HitObjects.Select(note => note.GetEndTime()).DefaultIfEmpty(start).Max() + 1;
-        if (beatmap.TimingMap is { TickResolution: > 0, BpmEvents.Count: > 0 } timingMap)
+        if (beatmap.TimingMap is { BpmEvents.Count: > 0 } timingMap)
         {
             // A grid-aligned exclusive endpoint must leave the final tap or hold inside its closing measure.
             foreach (var measure in timingMap.Measures)
             {
-                var closingTime = timingMap.ProjectTickToTime(measure.StartTick + measure.LengthTicks);
-                if (measure.LengthTicks > 0 && closingTime >= end)
+                var closingTime = timingMap.ProjectPositionToTime(measure.EndPosition);
+                if (closingTime >= end)
                 {
                     end = closingTime;
                     break;

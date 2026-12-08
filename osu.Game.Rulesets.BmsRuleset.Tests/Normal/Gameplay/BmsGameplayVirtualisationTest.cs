@@ -103,20 +103,18 @@ public partial class BmsGameplayVirtualisationTest
     [Test]
     public void TestSlowBpmExtendsHitObjectLifetime()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [
-                new BmsMeasureInfo(0, 0, 192, 1),
-                new BmsMeasureInfo(1, 192, 192, 1),
+        var timingMap = new BmsTimingMap([
+                new BmsMeasureInfo(0, default, BmsPosition.FromPulse(4)),
+                new BmsMeasureInfo(1, BmsPosition.FromPulse(4), BmsPosition.FromPulse(4)),
             ],
-            [new BmsBpmEvent(0, 65, 0)],
+            [new BmsBpmEvent(default, 65, 0)],
             [],
             [],
             [],
             130);
         var hitObject = new BmsHitObject
         {
-            StartTime = timingMap.ProjectTickToTime(192),
+            StartTime = timingMap.ProjectPositionToTime(BmsPosition.FromPulse(4)),
             Column = 1,
         };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
@@ -139,13 +137,11 @@ public partial class BmsGameplayVirtualisationTest
     [Test]
     public void TestFastHitObjectLifetimeStartsDuringLeadIn()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [
-                new BmsMeasureInfo(0, 0, 192, 1),
-                new BmsMeasureInfo(1, 192, 192, 1),
+        var timingMap = new BmsTimingMap([
+                new BmsMeasureInfo(0, default, BmsPosition.FromPulse(4)),
+                new BmsMeasureInfo(1, BmsPosition.FromPulse(4), BmsPosition.FromPulse(4)),
             ],
-            [new BmsBpmEvent(0, 120, 0)],
+            [new BmsBpmEvent(default, 120, 0)],
             [],
             [],
             [],
@@ -251,9 +247,8 @@ public partial class BmsGameplayVirtualisationTest
     [Test]
     public void TestReverseScrollMineDoesNotStayAliveWhileFarBelowViewport()
     {
-        var timingMap = new BmsTimingMap(192,
-            Enumerable.Range(0, 8).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1)),
-            [new BmsBpmEvent(0, 120, 0)], [], [new BmsScrollEvent(0, -1, 0)], [], 120);
+        var timingMap = new BmsTimingMap(Enumerable.Range(0, 8).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+            [new BmsBpmEvent(default, 120, 0)], [], [new BmsScrollEvent(default, -1, 0)], [], 120);
         var mine = new BmsLandmine { StartTime = 10000, Column = 1 };
         mine.ScrollPositionAtStartTime = timingMap.GetScrollPositionAtTime(mine.StartTime);
         var beatmap = attachBeatmap(new BmsBeatmap
@@ -357,12 +352,10 @@ public partial class BmsGameplayVirtualisationTest
     [Test]
     public void TestTempoTransitionExtendsHitObjectLifetimeFromActualVisibleWindow()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            Enumerable.Range(0, 8).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1)),
+        var timingMap = new BmsTimingMap(Enumerable.Range(0, 8).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
             [
-                new BmsBpmEvent(0, 65, 0),
-                new BmsBpmEvent(900, 520, 900 * (60000d / 65) / (192 / 4d), 1),
+                new BmsBpmEvent(default, 65, 0),
+                new BmsBpmEvent(BmsPosition.FromPulse(75) / 4, 520, 900 * (60000d / 65) / (192 / 4d), 1),
             ],
             [],
             [],
@@ -370,7 +363,7 @@ public partial class BmsGameplayVirtualisationTest
             130);
         var hitObject = new BmsHitObject
         {
-            StartTime = timingMap.ProjectTickToTime(960),
+            StartTime = timingMap.ProjectPositionToTime(BmsPosition.FromPulse(20)),
             Column = 1,
         };
         hitObject.ScrollPositionAtStartTime = timingMap.GetScrollPositionAtTime(hitObject.StartTime);

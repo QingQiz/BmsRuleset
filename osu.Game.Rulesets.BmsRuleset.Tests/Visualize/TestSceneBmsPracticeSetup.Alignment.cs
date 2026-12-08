@@ -42,7 +42,6 @@ public partial class TestSceneBmsPracticeSetup
         BmsPracticeSetupOverlay setup = null!;
         RoundedButton full = null!;
         RoundedButton fit = null!;
-        OsuDropdown<int> snap = null!;
         Drawable zoomRow = null!;
         Container startRow = null!;
         Container endRow = null!;
@@ -72,7 +71,6 @@ public partial class TestSceneBmsPracticeSetup
             var buttons = setup.ChildrenOfType<RoundedButton>().ToArray();
             full = buttons.Single(button => button.Text.Equals(BmsStrings.PracticeFullChart));
             fit = buttons.Single(button => button.Text.Equals(BmsStrings.PracticeFitRange));
-            snap = setup.ChildrenOfType<OsuDropdown<int>>().Single(dropdown => dropdown.Items.Contains(64));
             zoomRow = setup.ChildrenOfType<RoundedSliderBar<double>>().Single().Parent!;
             startRow = (Container)setup.StartTimeInput.Parent!;
             endRow = (Container)setup.EndTimeInput.Parent!;
@@ -80,21 +78,18 @@ public partial class TestSceneBmsPracticeSetup
         });
         AddAssert("view rows have equal total width", () =>
             aligned(zoomRow.DrawWidth, full.Parent!.DrawWidth)
-            && aligned(zoomRow.DrawWidth, snap.Parent!.DrawWidth)
             && aligned(full.Parent.ScreenSpaceDrawQuad.AABBFloat.Left, full.ScreenSpaceDrawQuad.AABBFloat.Left)
-            && aligned(full.Parent.ScreenSpaceDrawQuad.AABBFloat.Right, fit.ScreenSpaceDrawQuad.AABBFloat.Right)
-            && aligned(snap.Parent.ScreenSpaceDrawQuad.AABBFloat.Right, snap.ScreenSpaceDrawQuad.AABBFloat.Right));
+            && aligned(full.Parent.ScreenSpaceDrawQuad.AABBFloat.Right, fit.ScreenSpaceDrawQuad.AABBFloat.Right));
         AddAssert("fit buttons share the row evenly", () => aligned(full.DrawWidth, fit.DrawWidth));
         AddAssert("view groups meet their column edges", () =>
         {
             var viewGroup = zoomRow.Parent!.ScreenSpaceDrawQuad.AABBFloat;
             var fitGroup = full.Parent!.ScreenSpaceDrawQuad.AABBFloat;
-            var snapGroup = snap.Parent!.ScreenSpaceDrawQuad.AABBFloat;
             var toolbar = full.Parent!.Parent!.ScreenSpaceDrawQuad.AABBFloat;
             return width < 900
-                ? aligned(viewGroup.Left, toolbar.Left) && aligned(snapGroup.Right, toolbar.Right)
-                    && viewGroup.Right < fitGroup.Left && fitGroup.Right < snapGroup.Left
-                : aligned(viewGroup.Left, toolbar.Left) && aligned(snapGroup.Left, toolbar.Left)
+                ? aligned(viewGroup.Left, toolbar.Left) && aligned(fitGroup.Right, toolbar.Right)
+                    && viewGroup.Right < fitGroup.Left
+                : aligned(viewGroup.Left, toolbar.Left) && aligned(fitGroup.Left, toolbar.Left)
                     && aligned(fitGroup.Right, toolbar.Right);
         });
         AddAssert("time inputs share a width and the settings right edge", () =>

@@ -19,6 +19,22 @@ public class BmsImportSummaryParserTest
         Assert.Throws<OperationCanceledException>(() => BmsChartParser.ParseImportSummary("#BPM 120\n#00111:01"u8.ToArray(), cancellationToken: cancellation.Token));
     }
 
+    [Test]
+    public void ShortMeasuresAfterALargeCoordinatePreserveElapsedTime()
+    {
+        var parsed = assertMatchesFull(["#TITLE Large", "#ARTIST Fixture", "#BPM 1e24", "#00002:1e20", "#BPM01 120", "#00108:01", "#00111:01", "#00311:02"], "large.bms");
+        Assert.That(parsed.HitObjects.Select(note => note.StartTime), Is.EqualTo(new double[] { 24, 4024 }).Within(1e-8));
+    }
+
+    [TestCase("1e308")]
+    [TestCase("3e307")]
+    public void NonfiniteMeasureLengthOrCumulativeEndIsRejected(string ratio)
+    {
+        string[] lines = [$"#00002:{ratio}", $"#00102:{ratio}", "#00111:01"];
+        Assert.Throws<OverflowException>(() => BmsChartParser.Parse(lines));
+        Assert.Throws<OverflowException>(() => BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
+    }
+
     [TestCase(1, "chart.bms")]
     [TestCase(2, "chart.bms")]
     [TestCase(1, "chart.pms")]
@@ -40,13 +56,22 @@ public class BmsImportSummaryParserTest
     }
 
     [Test]
-    public void TestLongNotePairsKeepSourceOrderWhenSequencesCollide()
+    public void LnObjPairingPreservesCoincidentMinesAndPendingTaps()
+    {
+        var parsed = assertMatchesFull(["#TITLE Ties", "#ARTIST Test", "#BPM 120", "#LNOBJ ZZ",
+            "#00011:01ZZ", "#000D1:01", "#00151:0304", "#00111:02", "#001D1:01"], "ties.bms");
+        Assert.That(parsed.HitObjects.Select(note => (note.StartTime, note.Duration, note.IsMine)),
+            Is.EqualTo(new[] { (0d, 1000d, false), (0d, 0d, true), (2000d, 1000d, false), (2000d, 0d, false), (2000d, 0d, true) }));
+    }
+
+    [Test]
+    public void TestLongNotePairsPreserveDistinctPositionsOnDenseRows()
     {
         string[] lines =
         [
             "#TITLE Long note order", "#ARTIST Test", "#BPM 120",
             "#00251:04",
-            // Cell 4097 and the next row's cell 1 share both the tick and the parser sequence.
+            // The 8192-cell row places its note just after the next row's half-measure cell.
             "#00151:" + new string('0', 4097 * 2) + "01" + new string('0', 4094 * 2),
             "#00151:0502",
             "#00052:06",
@@ -54,8 +79,10 @@ public class BmsImportSummaryParserTest
         ];
 
         var parsed = assertMatchesFull(lines, "chart.bms");
-        Assert.That(parsed.HitObjects.Select(note => (note.StartTime, note.Duration, note.SampleKey, note.TailSampleKey)),
-            Is.EqualTo(new (double, double, int, int?)[] { (2000, 1000, 5, 1), (3000, 1000, 2, 4) }));
+        Assert.That(parsed.HitObjects.Select(note => note.StartTime), Is.EqualTo(new[] { 2000d, 3000.244140625 }).Within(0.000001));
+        Assert.That(parsed.HitObjects.Select(note => note.Duration), Is.EqualTo(new[] { 1000d, 999.755859375 }).Within(0.000001));
+        Assert.That(parsed.HitObjects.Select(note => (note.SampleKey, note.TailSampleKey)),
+            Is.EqualTo(new (int, int?)[] { (5, 2), (1, 4) }));
     }
 
     [Test]

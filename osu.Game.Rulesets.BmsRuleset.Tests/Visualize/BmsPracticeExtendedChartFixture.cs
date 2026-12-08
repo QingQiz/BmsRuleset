@@ -12,21 +12,26 @@ internal static class BmsPracticeExtendedChartFixture
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minimumMinutes);
         var timing = source.TimingMap ?? throw new ArgumentException("The fixture needs native timing.", nameof(source));
-        var ticks = timing.Measures[^1].StartTick + timing.Measures[^1].LengthTicks;
-        var duration = timing.ProjectTickToTime(ticks);
-        if (ticks <= 0 || duration <= source.HitObjects.Max(note => note.GetEndTime()))
+        var length = timing.Measures[^1].EndPosition;
+        var duration = timing.ProjectPositionToTime(length);
+        if (length <= default(BmsPosition) || duration <= source.HitObjects.Max(note => note.GetEndTime()))
             throw new ArgumentException("The fixture needs a closing measure after its notes.", nameof(source));
         var repetitions = (int)Math.Ceiling(minimumMinutes * 60000d / duration);
         var cycles = Enumerable.Range(0, repetitions).ToArray();
         var extended = (BmsBeatmap)source.Clone();
         extended.BeatmapInfo = source.BeatmapInfo.Clone();
         extended.BeatmapInfo.DifficultyName = $"{minimumMinutes} min repeated chart";
-        extended.TimingMap = new BmsTimingMap(timing.TickResolution,
-            cycles.SelectMany(cycle => timing.Measures.Select(measure => measure with { Index = measure.Index + cycle * timing.Measures.Count, StartTick = measure.StartTick + cycle * ticks })),
-            cycles.SelectMany(cycle => timing.BpmEvents.Select(bpm => bpm with { Tick = bpm.Tick + cycle * ticks, Time = bpm.Time + cycle * duration })),
-            cycles.SelectMany(cycle => timing.StopEvents.Select(stop => stop with { Tick = stop.Tick + cycle * ticks })),
-            cycles.SelectMany(cycle => timing.ScrollEvents.Select(scroll => scroll with { Tick = scroll.Tick + cycle * ticks })),
-            cycles.SelectMany(cycle => timing.SpeedEvents.Select(speed => speed with { Tick = speed.Tick + cycle * ticks })), timing.ScrollReferenceBpm);
+        extended.TimingMap = new BmsTimingMap(
+            cycles.SelectMany(cycle => timing.Measures.Select(measure =>
+            {
+                var index = measure.Index + cycle * timing.Measures.Count;
+                return measure.UsesMeasureCoordinates ? measure with { Index = index }
+                    : new BmsMeasureInfo(index, shift(measure.StartPosition, cycle), measure.CoordinateSpan) { PracticeDivisions = measure.PracticeDivisions };
+            })),
+            cycles.SelectMany(cycle => timing.BpmEvents.Select(bpm => bpm with { Position = shift(bpm.Position, cycle), Time = bpm.Time + cycle * duration })),
+            cycles.SelectMany(cycle => timing.StopEvents.Select(stop => stop with { Position = shift(stop.Position, cycle) })),
+            cycles.SelectMany(cycle => timing.ScrollEvents.Select(scroll => scroll with { Position = shift(scroll.Position, cycle) })),
+            cycles.SelectMany(cycle => timing.SpeedEvents.Select(speed => speed with { Position = shift(speed.Position, cycle) })), timing.ScrollReferenceBpm);
         extended.HitObjects = cycles.SelectMany(cycle => source.HitObjects.Select(note =>
         {
             var clone = note.CloneForConversion();
@@ -43,5 +48,7 @@ internal static class BmsPracticeExtendedChartFixture
         extended.BackgroundSampleEvents = cycles.SelectMany(cycle => source.BackgroundSampleEvents.Select(sample => sample with { Time = sample.Time + cycle * duration })).ToArray();
         extended.BeatmapInfo.Length = (int)(duration * repetitions);
         return extended;
+
+        BmsPosition shift(BmsPosition position, int cycle) => position + length * cycle;
     }
 }

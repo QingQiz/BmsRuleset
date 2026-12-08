@@ -147,8 +147,8 @@ public class BmsReferenceBpmTest
         ];
         foreach (var (time, position) in positions.Concat(positions.Reverse()))
             Assert.That(map.GetScrollPositionAtTime(time), Is.EqualTo(position * 120 / reference).Within(1e-8), $"time {time}");
-        Assert.That(map.ProjectTickToTime(192), Is.EqualTo(2000));
-        Assert.That(map.ProjectTickToTime(384), Is.EqualTo(3250));
+        Assert.That(map.ProjectPositionToTime(BmsPosition.FromCell(1)), Is.EqualTo(2000));
+        Assert.That(map.ProjectPositionToTime(BmsPosition.FromCell(2)), Is.EqualTo(3250));
         Assert.That(map.GetSpeedFactorAtTime(2249), Is.EqualTo(1));
         Assert.That(map.GetSpeedFactorAtTime(2250), Is.EqualTo(.75));
     }

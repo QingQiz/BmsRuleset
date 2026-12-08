@@ -11,7 +11,6 @@ namespace osu.Game.Rulesets.BmsRuleset.BmsParser;
 
 internal static partial class BmsChartParser
 {
-    private const int base_tick_resolution = 192;
     private const ushort midi_file_sample_key = ushort.MaxValue;
 
     // ── Base-62 6-bit encoding ───────────────────────────────────────────
@@ -28,11 +27,20 @@ internal static partial class BmsChartParser
     /// </summary>
     private readonly record struct RawChannelLine(int Measure, ushort Channel, string Line, int PayloadStart, int PayloadLength, int Sequence);
 
-    private readonly record struct RawCell(long Tick, ushort Channel, ushort Value, int Sequence, int Column);
+    /// <param name="Position">Exact grid position in the chart.</param>
+    /// <param name="Value">Encoded channel value, with zero representing an empty cell.</param>
+    /// <param name="Sequence">Index of the source row among retained channel rows.</param>
+    /// <param name="Column">Mapped gameplay column, or −1 before mapping.</param>
+    private readonly record struct RawCell(BmsPosition Position, ushort Value, int Sequence, int Column);
 
-    private readonly record struct LongNoteRow(int SourceIndex, int Column, long StartTick);
+    /// <param name="SourceIndex">Index of the row in the retained channel list.</param>
+    /// <param name="Column">Mapped gameplay column.</param>
+    private readonly record struct LongNoteRow(int SourceIndex, int Column);
 
-    private readonly record struct BmsExRankEvent(long Tick, double? ExRank, int Sequence);
+    /// <param name="Position">Grid position where the judgment rank changes.</param>
+    /// <param name="ExRank">Rank multiplier selected by this event.</param>
+    /// <param name="Sequence">Source row index for changes at the same position.</param>
+    private readonly record struct BmsExRankEvent(BmsPosition Position, double ExRank, int Sequence);
 
     /// <summary>Extract the high 6-bit digit (the "tens" place).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -71,45 +79,41 @@ internal static partial class BmsChartParser
                 parseLine(line, state);
         }
 
-        var tickResolution = calculateTickResolution(state);
-        var measures = calculateMeasures(state, tickResolution);
-        var measureStarts = measures.ToDictionary(m => m.Index, m => m.StartTick);
-        var timingEvents = collectTimingEvents(state, measureStarts, tickResolution);
-        var stopEvents = collectStopEvents(state, measureStarts, timingEvents);
+        calculateMeasures(state);
+        var metric = new BmsMeasureMetric(state.Measures);
+        var timingEvents = collectTimingEvents(state, metric);
+        var stopEvents = collectStopEvents(state, timingEvents);
         applyStopOffsetsToTimingEvents(timingEvents, stopEvents);
 
-        var scrollEvents = collectScrollEvents(state, measureStarts);
-        var speedEvents = collectSpeedEvents(state, measureStarts);
+        var scrollEvents = collectScrollEvents(state);
+        var speedEvents = collectSpeedEvents(state);
         var layoutVariant = BmsLayout.InferVariant(state.ChannelLines.Select(l => l.Channel), path);
         var totalColumns = BmsLayout.GetTotalColumns(layoutVariant);
 
         // Long-note endpoints and source cells can disappear during materialisation.
-        var mainBpm = BmsTimingMap.FindMainBpm(timingEvents, collectPlayableNoteTicks(state, measureStarts, totalColumns));
-        var exRankEvents = collectExRankEvents(state, measureStarts);
+        var mainBpm = BmsTimingMap.FindMainBpm(timingEvents, collectPlayableNotePositions(state, totalColumns));
+
+        var hitObjects = new List<BmsParsedHitObject>();
+        var projection = new BmsTimelineTimeConverter(timingEvents, stopEvents, metric);
+        collectHitObjects(state, totalColumns, projection, hitObjects);
 
         var timingMap = BmsTimingMap.FromSortedEvents(
-            tickResolution,
-            measures,
+            state.Measures.ToArray(),
             timingEvents,
             stopEvents,
             scrollEvents,
             speedEvents,
             mainBpm,
-            state.BaseBpm > 0 ? state.BaseBpm : null);
+            state.BaseBpm > 0 ? state.BaseBpm : null, metric: metric, projection: projection);
 
-        // Pre-size output lists to avoid AddWithResize during collection.
-        var hitObjects = new List<BmsParsedHitObject>(state.ChannelLines.Count);
-        collectHitObjects(state, totalColumns, measureStarts, timingMap, hitObjects);
-        hitObjects.Sort(default(HitObjectComparer));
-
-        var textEvents = collectTextEvents(state, measureStarts, timingMap);
-        var bga = collectBga(state, measureStarts, timingMap);
+        var textEvents = collectTextEvents(state, timingMap);
+        var bga = collectBga(state, timingMap);
 
         var bgSampleEvents = new List<BmsSampleEvent>(state.ChannelLines.Count / 10);
-        collectBackgroundSampleEvents(state, measureStarts, timingMap, bgSampleEvents);
+        collectBackgroundSampleEvents(state, timingMap, bgSampleEvents);
         collectMidiFileBackgroundSampleEvent(state, bgSampleEvents);
 
-        applyExRanks(hitObjects, exRankEvents);
+        applyExRanks(hitObjects, state);
 
         return new BmsParseResult(
             state.Title,
@@ -140,7 +144,7 @@ internal static partial class BmsChartParser
             state.Banner,
             state.DefaultExRank)
         {
-            InvisibleNotes = collectInvisibleNotes(state, totalColumns, measureStarts, timingMap),
+            InvisibleNotes = collectInvisibleNotes(state, totalColumns, projection),
             ExplicitDifficultyName = StripDifficultyDelimiters(state.Subtitle ?? string.Empty),
         };
     }
@@ -240,7 +244,7 @@ internal static partial class BmsChartParser
 
                 if (span[4] == '0' && span[5] == '2')
                 {
-                    if (plLen > 0 && tryParseDouble(line.AsSpan(plStart, plLen), out var length) && length > 0)
+                    if (plLen > 0 && tryParseMeasureLength(line.AsSpan(plStart, plLen), out var length))
                         state.MeasureLengths[measure] = length;
                 }
                 else if (plLen >= 2)
@@ -249,7 +253,7 @@ internal static partial class BmsChartParser
                     // #BASE 62 does NOT affect channel encoding — only definitions and cell values.
                     var channelKey = EncodePairCi(span[4], span[5]);
                     // Store original line ref + payload offset — zero allocation.
-                    state.ChannelLines.Add(new RawChannelLine(measure, channelKey, line, plStart, plLen, state.NextSequence++ * 4096));
+                    state.ChannelLines.Add(new RawChannelLine(measure, channelKey, line, plStart, plLen, state.ChannelLines.Count));
                 }
 
                 return;
@@ -557,7 +561,7 @@ internal static partial class BmsChartParser
     }
 
     private static void collectBackgroundSampleEvents(
-        ParseState state, IReadOnlyDictionary<int, long> measureStarts, BmsTimingMap timingMap,
+        ParseState state, BmsTimingMap timingMap,
         List<BmsSampleEvent> output)
     {
         foreach (var line in state.ChannelLines)
@@ -567,8 +571,6 @@ internal static partial class BmsChartParser
             var pairCount = line.PayloadLength / 2;
             if (pairCount == 0) continue;
 
-            var mStart = measureStarts[line.Measure];
-            var mLength = measureStarts[line.Measure + 1] - mStart;
             var payload = line.Line.AsSpan(line.PayloadStart, line.PayloadLength);
             var useBase62 = state.UseBase62;
 
@@ -578,8 +580,8 @@ internal static partial class BmsChartParser
                 var value = encodeValue(useBase62, payload[offset], payload[offset + 1]);
                 if (value == 0) continue; // 0 = "00"
 
-                var tick = mStart + mLength * i / pairCount;
-                output.Add(new BmsSampleEvent(timingMap.ProjectTickToTime(tick), value, state.WavVolume));
+                var position = BmsPosition.FromCell(line.Measure, i, pairCount);
+                output.Add(new BmsSampleEvent(timingMap.ProjectPositionToTime(position), value, state.WavVolume));
             }
         }
     }
@@ -594,7 +596,7 @@ internal static partial class BmsChartParser
         output.Add(new BmsSampleEvent(0, midi_file_sample_key, 100));
     }
 
-    private static BmsBgaTimeline collectBga(ParseState state, IReadOnlyDictionary<int, long> measureStarts, BmsTimingMap timingMap)
+    private static BmsBgaTimeline collectBga(ParseState state, BmsTimingMap timingMap)
     {
         var events = new List<BmsBgaEvent>();
         var opacityEvents = new List<BmsBgaOpacityEvent>();
@@ -603,8 +605,8 @@ internal static partial class BmsChartParser
         {
             if (tryMapBgaLayer(line.Channel, out var layer))
             {
-                foreach (var cell in expandCells(line, measureStarts, false, state.UseBase62))
-                    events.Add(new BmsBgaEvent(timingMap.ProjectTickToTime(cell.Tick), cell.Tick, cell.Value, layer, cell.Sequence));
+                foreach (var cell in new RowCells(line, false, state.UseBase62))
+                    events.Add(new BmsBgaEvent(timingMap.ProjectPositionToTime(cell.Position), cell.Position, cell.Value, layer, cell.Sequence));
 
                 continue;
             }
@@ -612,8 +614,8 @@ internal static partial class BmsChartParser
             if (!tryMapBgaOpacityLayer(line.Channel, out var opacityLayer))
                 continue;
 
-            foreach (var cell in expandCells(line, measureStarts, false, false))
-                opacityEvents.Add(new BmsBgaOpacityEvent(timingMap.ProjectTickToTime(cell.Tick), cell.Tick, opacityLayer, parseHexByte(cell.Value) / 255f, cell.Sequence));
+            foreach (var cell in new RowCells(line, false, false))
+                opacityEvents.Add(new BmsBgaOpacityEvent(timingMap.ProjectPositionToTime(cell.Position), cell.Position, opacityLayer, parseHexByte(cell.Value) / 255f, cell.Sequence));
         }
 
         // Displays consume this order directly; coincident times follow source order.
@@ -625,7 +627,7 @@ internal static partial class BmsChartParser
             cmp = a.Sequence.CompareTo(b.Sequence);
             if (cmp != 0) return cmp;
 
-            return a.Tick.CompareTo(b.Tick);
+            return a.Position.CompareTo(b.Position);
         });
         opacityEvents.Sort(static (a, b) =>
         {
@@ -635,7 +637,7 @@ internal static partial class BmsChartParser
             cmp = a.Sequence.CompareTo(b.Sequence);
             if (cmp != 0) return cmp;
 
-            return a.Tick.CompareTo(b.Tick);
+            return a.Position.CompareTo(b.Position);
         });
 
         return new BmsBgaTimeline(
@@ -647,7 +649,7 @@ internal static partial class BmsChartParser
     }
 
     private static BmsTextEvents collectTextEvents(
-        ParseState state, IReadOnlyDictionary<int, long> measureStarts, BmsTimingMap timingMap)
+        ParseState state, BmsTimingMap timingMap)
     {
         var events = new List<BmsTextEvent>();
 
@@ -655,10 +657,10 @@ internal static partial class BmsChartParser
         {
             if (line.Channel != CH_99) continue;
 
-            foreach (var cell in expandCells(line, measureStarts, false, state.UseBase62))
+            foreach (var cell in new RowCells(line, false, state.UseBase62))
             {
                 if (state.TextDefinitions.TryGetValue(cell.Value, out var text))
-                    events.Add(new BmsTextEvent(timingMap.ProjectTickToTime(cell.Tick), text));
+                    events.Add(new BmsTextEvent(timingMap.ProjectPositionToTime(cell.Position), text));
             }
         }
 
@@ -667,47 +669,35 @@ internal static partial class BmsChartParser
         return new BmsTextEvents(mistake, events.ToArray());
     }
 
-    private static int calculateTickResolution(ParseState state)
+    private static bool tryParseMeasureLength(ReadOnlySpan<char> value, out double beats)
     {
-        var resolution = base_tick_resolution;
-
-        foreach (var line in state.ChannelLines)
+        if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var ratio)
+            && double.IsFinite(ratio) && ratio > 0 && !value.Contains('\0'))
         {
-            state.CancellationToken.ThrowIfCancellationRequested();
-            var pairCount = line.PayloadLength / 2;
-            if (pairCount > 0)
-                resolution = lcmChecked(resolution, pairCount);
+            beats = 4 * ratio;
+            return true;
         }
 
-        foreach (var length in state.MeasureLengths.Values)
-            resolution = lcmChecked(resolution, denominatorFor(length));
-
-        return resolution;
+        beats = default;
+        return false;
     }
 
-    private static List<BmsMeasureInfo> calculateMeasures(ParseState state, int tickResolution)
+    private static void calculateMeasures(ParseState state)
     {
-        var result = new List<BmsMeasureInfo>();
-        long currentTick = 0;
         var finalMeasure = Math.Max(state.MaxMeasure + 1, 1);
-
+        state.Measures.EnsureCapacity(finalMeasure + 1);
         for (var measure = 0; measure <= finalMeasure; measure++)
         {
-            var length = state.MeasureLengths.GetValueOrDefault(measure, 1);
-            var lengthTicks = checked((long)Math.Round(tickResolution * length));
-
-            result.Add(new BmsMeasureInfo(measure, currentTick, lengthTicks, length));
-            currentTick += lengthTicks;
+            var length = state.MeasureLengths.GetValueOrDefault(measure, 4d);
+            state.Measures.Add(new BmsMeasureInfo(measure, length));
         }
-
-        return result;
     }
 
-    private static List<BmsBpmEvent> collectTimingEvents(ParseState state, IReadOnlyDictionary<int, long> measureStarts, int tickResolution)
+    private static BmsBpmEvent[] collectTimingEvents(ParseState state, BmsMeasureMetric metric)
     {
         var events = new List<BmsBpmEvent>
         {
-            new(0, Math.Max(state.InitialBpm, 1), 0),
+            new(default, Math.Max(state.InitialBpm, 1), 0),
         };
 
         foreach (var line in state.ChannelLines)
@@ -719,8 +709,6 @@ internal static partial class BmsChartParser
             var pairCount = line.PayloadLength / 2;
             if (pairCount == 0) continue;
 
-            var mStart = measureStarts[line.Measure];
-            var mLength = measureStarts[line.Measure + 1] - mStart;
             var payload = line.Line.AsSpan(line.PayloadStart, line.PayloadLength);
             var isHexChannel = line.Channel == CH_03;
 
@@ -736,48 +724,48 @@ internal static partial class BmsChartParser
                     : encodeValue(state.UseBase62, payload[offset], payload[offset + 1]);
                 if (value == 0) continue; // 0 = "00"
 
-                var tick = mStart + mLength * i / pairCount;
+                var position = BmsPosition.FromCell(line.Measure, i, pairCount);
                 var bpm = isHexChannel ? parseHexBpm(value) : state.BpmDefinitions.GetValueOrDefault(value);
 
                 if (bpm is not 0 and not null)
-                    events.Add(new BmsBpmEvent(tick, bpm.Value, 0, line.Sequence + i));
+                    events.Add(new BmsBpmEvent(position, bpm.Value, 0, line.Sequence));
             }
         }
 
-        var ordered = events.OrderBy(e => e.Tick).ThenBy(e => e.Sequence).ToList();
+        var ordered = events.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToArray();
         double time = 0;
-        var previousTick = ordered[0].Tick;
+        var previousPosition = ordered[0].Position;
         var previousBpm = ordered[0].Bpm;
 
-        for (var i = 0; i < ordered.Count; i++)
+        for (var i = 0; i < ordered.Length; i++)
         {
             var timingEvent = ordered[i];
 
             if (i > 0)
-                time += ticksToMilliseconds(timingEvent.Tick - previousTick, Math.Abs(previousBpm), tickResolution);
+                time += metric.BeatsBetween(previousPosition, timingEvent.Position) * (60000 / Math.Abs(previousBpm));
 
             ordered[i] = timingEvent with { Time = time };
-            previousTick = timingEvent.Tick;
+            previousPosition = timingEvent.Position;
             previousBpm = timingEvent.Bpm;
         }
 
         return ordered;
     }
 
-    private static IEnumerable<long> collectPlayableNoteTicks(ParseState state, IReadOnlyDictionary<int, long> measureStarts, int totalColumns)
+    private static IEnumerable<BmsPosition> collectPlayableNotePositions(ParseState state, int totalColumns)
     {
         foreach (var line in state.ChannelLines)
         {
             if (BmsLayout.TryMapVisibleChannel(line.Channel, totalColumns, out _)
                 || tryMapLongNoteChannel(line.Channel, totalColumns, out _))
             {
-                foreach (var cell in expandCells(line, measureStarts, false, state.UseBase62))
-                    yield return cell.Tick;
+                foreach (var cell in new RowCells(line, false, state.UseBase62))
+                    yield return cell.Position;
             }
         }
     }
 
-    private static List<BmsStopEvent> collectStopEvents(ParseState state, IReadOnlyDictionary<int, long> measureStarts, List<BmsBpmEvent> timingEvents)
+    private static BmsStopEvent[] collectStopEvents(ParseState state, BmsBpmEvent[] timingEvents)
     {
         var events = new List<BmsStopEvent>();
 
@@ -789,8 +777,6 @@ internal static partial class BmsChartParser
             var pairCount = line.PayloadLength / 2;
             if (pairCount == 0) continue;
 
-            var mStart = measureStarts[line.Measure];
-            var mLength = measureStarts[line.Measure + 1] - mStart;
             var payload = line.Line.AsSpan(line.PayloadStart, line.PayloadLength);
             var useBase62 = state.UseBase62;
 
@@ -804,18 +790,18 @@ internal static partial class BmsChartParser
                 if (!state.StopDefinitions.TryGetValue(value, out var stopValue) || stopValue <= 0)
                     continue;
 
-                var tick = mStart + mLength * i / pairCount;
-                var bpm = bpmAtTick(tick, timingEvents);
+                var position = BmsPosition.FromCell(line.Measure, i, pairCount);
+                var bpm = timingEvents[BmsTimelineTimeConverter.FindBpmIndex(timingEvents, position)].Bpm;
                 var duration = stopValue * 60000 / (bpm * 48);
 
-                events.Add(new BmsStopEvent(tick, duration, stopValue, bpm, line.Sequence + i));
+                events.Add(new BmsStopEvent(position, duration, stopValue, bpm, line.Sequence));
             }
         }
 
-        return events.OrderBy(e => e.Tick).ThenBy(e => e.Sequence).ToList();
+        return events.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToArray();
     }
 
-    private static List<BmsScrollEvent> collectScrollEvents(ParseState state, IReadOnlyDictionary<int, long> measureStarts)
+    private static BmsScrollEvent[] collectScrollEvents(ParseState state)
     {
         var events = new List<BmsScrollEvent>();
 
@@ -826,8 +812,6 @@ internal static partial class BmsChartParser
             var pairCount = line.PayloadLength / 2;
             if (pairCount == 0) continue;
 
-            var mStart = measureStarts[line.Measure];
-            var mLength = measureStarts[line.Measure + 1] - mStart;
             var payload = line.Line.AsSpan(line.PayloadStart, line.PayloadLength);
             var useBase62 = state.UseBase62;
 
@@ -840,15 +824,15 @@ internal static partial class BmsChartParser
                 if (!state.ScrollDefinitions.TryGetValue(value, out var factor))
                     continue;
 
-                var tick = mStart + mLength * i / pairCount;
-                events.Add(new BmsScrollEvent(tick, factor, line.Sequence + i));
+                var position = BmsPosition.FromCell(line.Measure, i, pairCount);
+                events.Add(new BmsScrollEvent(position, factor, line.Sequence));
             }
         }
 
-        return events.OrderBy(e => e.Tick).ThenBy(e => e.Sequence).ToList();
+        return events.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToArray();
     }
 
-    private static List<BmsSpeedEvent> collectSpeedEvents(ParseState state, IReadOnlyDictionary<int, long> measureStarts)
+    private static BmsSpeedEvent[] collectSpeedEvents(ParseState state)
     {
         var events = new List<BmsSpeedEvent>();
 
@@ -859,8 +843,6 @@ internal static partial class BmsChartParser
             var pairCount = line.PayloadLength / 2;
             if (pairCount == 0) continue;
 
-            var mStart = measureStarts[line.Measure];
-            var mLength = measureStarts[line.Measure + 1] - mStart;
             var payload = line.Line.AsSpan(line.PayloadStart, line.PayloadLength);
             var useBase62 = state.UseBase62;
 
@@ -873,15 +855,15 @@ internal static partial class BmsChartParser
                 if (!state.SpeedDefinitions.TryGetValue(value, out var factor))
                     continue;
 
-                var tick = mStart + mLength * i / pairCount;
-                events.Add(new BmsSpeedEvent(tick, factor, line.Sequence + i));
+                var position = BmsPosition.FromCell(line.Measure, i, pairCount);
+                events.Add(new BmsSpeedEvent(position, factor, line.Sequence));
             }
         }
 
-        return events.OrderBy(e => e.Tick).ThenBy(e => e.Sequence).ToList();
+        return events.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToArray();
     }
 
-    private static void applyStopOffsetsToTimingEvents(List<BmsBpmEvent> timingEvents, IReadOnlyList<BmsStopEvent> stopEvents)
+    private static void applyStopOffsetsToTimingEvents(BmsBpmEvent[] timingEvents, IReadOnlyList<BmsStopEvent> stopEvents)
     {
         if (stopEvents.Count == 0)
             return;
@@ -889,37 +871,53 @@ internal static partial class BmsChartParser
         double cumulative = 0;
         var stopIndex = 0;
 
-        for (var i = 0; i < timingEvents.Count; i++)
+        for (var i = 0; i < timingEvents.Length; i++)
         {
             var e = timingEvents[i];
-            // A STOP at the BPM's own tick belongs after that tick, so the bound is strict.
-            while (stopIndex < stopEvents.Count && stopEvents[stopIndex].Tick < e.Tick)
+            // A STOP at the BPM's own position belongs after that position, so the bound is strict.
+            while (stopIndex < stopEvents.Count && stopEvents[stopIndex].Position < e.Position)
                 cumulative += stopEvents[stopIndex++].Duration;
             timingEvents[i] = e with { Time = e.Time + cumulative };
         }
     }
 
     private static void collectHitObjects(
-        ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts, BmsTimingMap timingMap,
+        ParseState state, int totalColumns, BmsTimelineTimeConverter timingMap,
         List<BmsParsedHitObject> output)
     {
-        var (notes, longNoteRows, mines) = collectPlayableCells(state, totalColumns, measureStarts);
-        output.EnsureCapacity(notes.Count + mines.Count);
+        var (notes, longNoteRows, mines) = collectPlayableCells(state, totalColumns);
+        pairLongNoteCells(longNoteRows, state, totalColumns, decodeValues: true, add);
+        // The hold count is now known. Reserve the remaining cells without doubling the hold buffer.
+        output.Capacity = Math.Max(output.Capacity, output.Count + notes.Count + mines.Count);
 
-        pairLongNoteCells(longNoteRows, state, totalColumns, measureStarts, decodeValues: true, (start, end) =>
-            output.Add(createHitObject(start, end.Tick, true, timingMap, state.SampleDefinitions, state.WavVolume, end.Value)));
+        // Pure taps already have unique (position, column) keys for the final sort.
+        // Otherwise keep source order for LNOBJ pairing and ties with holds or mines.
+        var tapsOnly = state.LnObjValues.Count == 0 && longNoteRows.Count == 0 && mines.Count == 0;
+        if (!tapsOnly)
+            sortCells(notes);
+        var pendingNotes = collectVisibleObjects(notes, state, add);
+        foreach (var pending in pendingNotes.OrderBy(n => n.Position).ThenBy(n => n.Sequence))
+            add(pending, pending);
 
-        collectVisibleObjects(notes, state, timingMap, output);
+        void add(RawCell start, RawCell end)
+        {
+            BmsMeasureInfo.IncludePracticePosition(state.Measures, start.Position);
+            if (end.Position != start.Position)
+                BmsMeasureInfo.IncludePracticePosition(state.Measures, end.Position);
+            output.Add(createHitObject(start, end, timingMap, state.SampleDefinitions, state.WavVolume));
+        }
 
         foreach (var mine in sortCells(mines))
             output.Add(createMineHitObject(mine, timingMap, state.WavVolume));
+
+        sortHitObjects(output, tapsOnly, default(HitObjectComparer), static note => note.Position.MeasureIndex);
     }
 
     private static BmsParsedHitObject[] collectInvisibleNotes(
-        ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts, BmsTimingMap timingMap)
+        ParseState state, int totalColumns, BmsTimelineTimeConverter timingMap)
     {
-        // A hidden keysound may coexist with a visible note or LNOBJ on the same lane and tick.
-        var notes = new Dictionary<(long Tick, int Column), RawCell>();
+        // A hidden keysound may coexist with a visible note or LNOBJ on the same lane and position.
+        var notes = new Dictionary<(BmsPosition Position, int Column), RawCell>();
 
         foreach (var line in state.ChannelLines)
         {
@@ -927,58 +925,57 @@ internal static partial class BmsChartParser
                 || !BmsLayout.TryMapPlayableChannel(line.Channel, totalColumns, out var column))
                 continue;
 
-            foreach (var cell in expandCells(line, measureStarts, false, state.UseBase62))
-                notes[(cell.Tick, column)] = cell with { Column = column };
+            foreach (var cell in new RowCells(line, false, state.UseBase62))
+                notes[(cell.Position, column)] = cell with { Column = column };
         }
 
-        return notes.Values.OrderBy(n => n.Tick).ThenBy(n => n.Column)
-            .Select(n => createHitObject(n, n.Tick, false, timingMap, state.SampleDefinitions, state.WavVolume))
+        return notes.Values.OrderBy(n => n.Position).ThenBy(n => n.Column)
+            .Select(n => createHitObject(n, n, timingMap, state.SampleDefinitions, state.WavVolume))
             .ToArray();
     }
 
-    private static List<BmsExRankEvent> collectExRankEvents(
-        ParseState state, IReadOnlyDictionary<int, long> measureStarts)
+    private static void applyExRanks(List<BmsParsedHitObject> hitObjects, ParseState state)
     {
-        var events = new List<BmsExRankEvent>
-        {
-            new(long.MinValue, null, -1),
-        };
+        if (state.ExRankDefinitions.Count == 0)
+            return;
 
+        var events = new List<BmsExRankEvent>();
         foreach (var line in state.ChannelLines)
         {
             if (line.Channel != CH_A0)
                 continue;
 
-            foreach (var cell in expandCells(line, measureStarts, false, state.UseBase62))
+            foreach (var cell in new RowCells(line, false, state.UseBase62))
             {
                 if (state.ExRankDefinitions.TryGetValue(cell.Value, out var exRank))
-                    events.Add(new BmsExRankEvent(cell.Tick, exRank, cell.Sequence));
+                    events.Add(new BmsExRankEvent(cell.Position, exRank, cell.Sequence));
             }
         }
 
-        events.Sort(default(ExRankEventComparer));
-        return events;
-    }
+        if (events.Count == 0)
+            return;
 
-    private static void applyExRanks(List<BmsParsedHitObject> hitObjects, IReadOnlyList<BmsExRankEvent> exRankEvents)
-    {
-        var eventIndex = 0;
+        events.Sort(default(ExRankEventComparer));
+        var eventIndex = -1;
 
         for (var i = 0; i < hitObjects.Count; i++)
         {
             var hitObject = hitObjects[i];
 
-            while (eventIndex + 1 < exRankEvents.Count && exRankEvents[eventIndex + 1].Tick <= hitObject.Tick)
+            while (eventIndex + 1 < events.Count && events[eventIndex + 1].Position <= hitObject.Position)
                 eventIndex++;
 
-            hitObjects[i] = hitObject with { ExRank = exRankEvents[eventIndex].ExRank };
+            if (eventIndex >= 0)
+                hitObjects[i] = hitObject with { ExRank = events[eventIndex].ExRank };
         }
     }
 
     private static (List<RawCell> Notes, List<LongNoteRow> LongNoteRows, List<RawCell> Mines) collectPlayableCells(
-        ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts, bool importOnly = false)
+        ParseState state, int totalColumns, bool importOnly = false)
     {
         var notes = new List<RawCell>();
+        var seenColumns = new int[state.MaxMeasure + 1];
+        int[]? layeredColumns = null;
         var longNoteRows = new List<LongNoteRow>();
         var mines = new List<RawCell>();
 
@@ -989,64 +986,100 @@ internal static partial class BmsChartParser
 
             if (BmsLayout.TryMapVisibleChannel(line.Channel, totalColumns, out var column))
             {
-                foreach (var cell in expandCells(line, measureStarts, false, state.UseBase62, decodeValues: !importOnly || state.LnObjValues.Count > 0, cancellationToken: state.CancellationToken))
+                // A single source row has distinct positions. Only another row on this
+                // mapped lane in the same measure can replace one of its notes.
+                var lane = 1 << column;
+                if ((seenColumns[line.Measure] & lane) != 0)
+                    (layeredColumns ??= new int[seenColumns.Length])[line.Measure] |= lane;
+                seenColumns[line.Measure] |= lane;
+                foreach (var cell in new RowCells(line, false, state.UseBase62, decodeValues: !importOnly || state.LnObjValues.Count > 0, cancellationToken: state.CancellationToken))
                     notes.Add(cell with { Column = column });
                 continue;
             }
 
             if (tryMapLongNoteChannel(line.Channel, totalColumns, out column))
             {
-                longNoteRows.Add(new LongNoteRow(lineIndex, column, measureStarts[line.Measure]));
+                longNoteRows.Add(new LongNoteRow(lineIndex, column));
                 continue;
             }
 
             if (tryMapLandmineChannel(line.Channel, totalColumns, out column))
             {
                 // Mine channels keep their base-36 value semantics regardless of #BASE 62.
-                foreach (var cell in expandCells(line, measureStarts, false, false, decodeValues: !importOnly, cancellationToken: state.CancellationToken))
+                foreach (var cell in new RowCells(line, false, false, decodeValues: !importOnly, cancellationToken: state.CancellationToken))
                     mines.Add(cell with { Column = column });
             }
         }
 
+        if (layeredColumns != null)
+            mergeLayeredNotes(notes, layeredColumns, state.CancellationToken);
         return (notes, longNoteRows, mines);
     }
 
-    private static void collectVisibleObjects(
-        List<RawCell> notes, ParseState state, BmsTimingMap timingMap,
-        List<BmsParsedHitObject> output)
+    private static void mergeLayeredNotes(List<RawCell> notes, int[] layeredColumns, CancellationToken cancellationToken)
+    {
+        var slots = new Dictionary<(BmsPosition, int), int>();
+        var count = 0;
+        for (var i = 0; i < notes.Count; i++)
+        {
+            if ((i & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var note = notes[i];
+            if ((layeredColumns[note.Position.MeasureIndex] & (1 << note.Column)) != 0)
+            {
+                var key = (note.Position, note.Column);
+                if (!slots.TryAdd(key, count))
+                {
+                    // Later definitions replace the first note in place, retaining source order.
+                    notes[slots[key]] = note;
+                    continue;
+                }
+            }
+
+            if (count != i)
+                notes[count] = note;
+            count++;
+        }
+        notes.RemoveRange(count, notes.Count - count);
+    }
+
+    private static IEnumerable<RawCell> collectVisibleObjects(
+        List<RawCell> notes, ParseState state, Action<RawCell, RawCell> add)
     {
         if (state.LnObjValues.Count == 0)
         {
-            foreach (var note in sortCells(notes))
-                output.Add(createHitObject(note, note.Tick, false, timingMap, state.SampleDefinitions, state.WavVolume));
+            foreach (var note in notes)
+            {
+                state.CancellationToken.ThrowIfCancellationRequested();
+                add(note, note);
+            }
 
-            return;
+            return [];
         }
 
         var pendingByColumn = new Dictionary<int, RawCell>();
 
-        foreach (var note in sortCells(notes))
+        foreach (var note in notes)
         {
+            state.CancellationToken.ThrowIfCancellationRequested();
             if (state.LnObjValues.Contains(note.Value))
             {
-                if (pendingByColumn.Remove(note.Column, out var start) && note.Tick > start.Tick)
-                    output.Add(createHitObject(start, note.Tick, true, timingMap, state.SampleDefinitions, state.WavVolume, note.Value));
+                if (pendingByColumn.Remove(note.Column, out var start) && note.Position > start.Position)
+                    add(start, note);
 
                 continue;
             }
 
             if (pendingByColumn.TryGetValue(note.Column, out var previous))
-                output.Add(createHitObject(previous, previous.Tick, false, timingMap, state.SampleDefinitions, state.WavVolume));
+                add(previous, previous);
 
             pendingByColumn[note.Column] = note;
         }
 
-        foreach (var pending in pendingByColumn.Values.OrderBy(n => n.Tick).ThenBy(n => n.Sequence))
-            output.Add(createHitObject(pending, pending.Tick, false, timingMap, state.SampleDefinitions, state.WavVolume));
+        return pendingByColumn.Values;
     }
 
     private static void pairLongNoteCells(
-        List<LongNoteRow> rows, ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts,
+        List<LongNoteRow> rows, ParseState state, int totalColumns,
         bool decodeValues, Action<RawCell, RawCell> add)
     {
         if (rows.Count == 0)
@@ -1057,7 +1090,7 @@ internal static partial class BmsChartParser
             foreach (var channelRows in rows.GroupBy(row => state.ChannelLines[row.SourceIndex].Channel))
             {
                 RawCell? openRun = null;
-                foreach (var cell in mergeLongNoteRows(channelRows, state, measureStarts, decodeValues))
+                foreach (var cell in mergeLongNoteRows(channelRows, state, decodeValues))
                 {
                     if (cell.Value != 0)
                     {
@@ -1065,7 +1098,7 @@ internal static partial class BmsChartParser
                         continue;
                     }
 
-                    if (openRun is { } start && cell.Tick > start.Tick)
+                    if (openRun is { } start && cell.Position > start.Position)
                     {
                         add(start, cell);
                         openRun = null;
@@ -1077,12 +1110,12 @@ internal static partial class BmsChartParser
         }
 
         var openByColumn = new RawCell?[totalColumns];
-        foreach (var cell in mergeLongNoteRows(rows, state, measureStarts, decodeValues))
+        foreach (var cell in mergeLongNoteRows(rows, state, decodeValues))
         {
             if (openByColumn[cell.Column] is { } start)
             {
                 openByColumn[cell.Column] = null;
-                if (cell.Tick > start.Tick)
+                if (cell.Position > start.Position)
                     add(start, cell);
             }
             else
@@ -1093,64 +1126,48 @@ internal static partial class BmsChartParser
     }
 
     private static IEnumerable<RawCell> mergeLongNoteRows(
-        IEnumerable<LongNoteRow> rows, ParseState state, IReadOnlyDictionary<int, long> measureStarts, bool decodeValues)
+        IEnumerable<LongNoteRow> rows, ParseState state, bool decodeValues)
     {
-        var orderedRows = rows.OrderBy(row => row.StartTick).ToArray();
-        var activeRows = new PriorityQueue<(LongNoteRow Row, IEnumerator<RawCell> Cells), (long Tick, int Sequence, int SourceIndex)>();
-        var rowIndex = 0;
+        var measures = rows.GroupBy(row => state.ChannelLines[row.SourceIndex].Measure).OrderBy(group => group.Key);
+        var activeRows = new PriorityQueue<(int Column, RowCells Cells), (BmsPosition Position, int Sequence)>();
         var mergedCount = 0;
 
-        try
+        foreach (var measure in measures)
         {
-            while (rowIndex < orderedRows.Length || activeRows.Count > 0)
+            // Only rows in the same measure can interleave. Queue them all before resolving ties by source sequence.
+            foreach (var row in measure)
             {
-                var hasActiveRow = activeRows.TryPeek(out var active, out var priority);
+                var line = state.ChannelLines[row.SourceIndex];
+                var cells = new RowCells(line, state.LnType == 2, state.UseBase62, decodeValues, state.CancellationToken);
+                if (cells.MoveNext())
+                    activeRows.Enqueue((row.Column, cells), (cells.Current.Position, cells.Current.Sequence));
+            }
 
-                // A row starting on the next tick can still win on source order.
-                if (rowIndex < orderedRows.Length && (!hasActiveRow || orderedRows[rowIndex].StartTick <= priority.Tick))
-                {
-                    var row = orderedRows[rowIndex++];
-                    var cells = expandCells(state.ChannelLines[row.SourceIndex], measureStarts, state.LnType == 2, state.UseBase62,
-                        decodeValues, state.CancellationToken).GetEnumerator();
-
-                    if (cells.MoveNext())
-                        activeRows.Enqueue((row, cells), (cells.Current.Tick, cells.Current.Sequence, row.SourceIndex));
-                    else
-                        cells.Dispose();
-                    continue;
-                }
-
+            while (activeRows.TryPeek(out var active, out _))
+            {
                 if ((mergedCount++ & 255) == 0)
                     state.CancellationToken.ThrowIfCancellationRequested();
 
-                yield return active.Cells.Current with { Column = active.Row.Column };
-
+                yield return active.Cells.Current with { Column = active.Column };
                 if (active.Cells.MoveNext())
                 {
                     var next = active.Cells.Current;
-                    activeRows.DequeueEnqueue(active, (next.Tick, next.Sequence, active.Row.SourceIndex));
+                    activeRows.DequeueEnqueue(active, (next.Position, next.Sequence));
                 }
                 else
-                {
-                    activeRows.Dequeue().Cells.Dispose();
-                }
+                    activeRows.Dequeue();
             }
-        }
-        finally
-        {
-            foreach (var (cursor, _) in activeRows.UnorderedItems)
-                cursor.Cells.Dispose();
         }
     }
 
     private static BmsParsedHitObject createHitObject(
-        RawCell start, long endTick, bool isLongNote, BmsTimingMap timingMap,
+        RawCell start, RawCell end, BmsTimelineTimeConverter timingMap,
         IReadOnlyDictionary<int, BmsSampleDefinition> sampleDefinitions,
-        int wavVolume,
-        ushort tailCellValue = 0)
+        int wavVolume)
     {
-        var startTime = timingMap.ProjectTickToTime(start.Tick);
-        var endTime = endTick == start.Tick ? startTime : timingMap.ProjectTickToTime(endTick);
+        var startTime = timingMap.ProjectPositionToTime(start.Position);
+        var isLongNote = start.Position != end.Position;
+        var endTime = isLongNote ? timingMap.ProjectPositionToTime(end.Position) : startTime;
 
         // Resolve tail sample from the terminating cell's value.
         // 0 ("00") is a control value (no note), so treat it as "no tail sample".
@@ -1160,15 +1177,15 @@ internal static partial class BmsChartParser
         // For LNTYPE 1 the terminating cell has the same value as the head, which
         // would play the identical sample on release.  Skip the tail sample when
         // it matches the head's sample key to avoid the double-play.
-        ushort? tailSampleKey = tailCellValue != 0 && tailCellValue != start.Value
-            ? tailCellValue
+        ushort? tailSampleKey = end.Value != 0 && end.Value != start.Value
+            ? end.Value
             : null;
         var hasTailSample = tailSampleKey is { } key
                             && sampleDefinitions.TryGetValue(key, out var tailSample)
                             && !string.IsNullOrWhiteSpace(tailSample.Path);
 
         return new BmsParsedHitObject(
-            start.Tick,
+            start.Position,
             startTime,
             Math.Max(0, endTime - startTime),
             start.Column,
@@ -1181,12 +1198,12 @@ internal static partial class BmsChartParser
             hasTailSample ? wavVolume : 100);
     }
 
-    private static BmsParsedHitObject createMineHitObject(RawCell mine, BmsTimingMap timingMap, int wavVolume)
+    private static BmsParsedHitObject createMineHitObject(RawCell mine, BmsTimelineTimeConverter timingMap, int wavVolume)
     {
-        var startTime = timingMap.ProjectTickToTime(mine.Tick);
+        var startTime = timingMap.ProjectPositionToTime(mine.Position);
 
         return new BmsParsedHitObject(
-            mine.Tick,
+            mine.Position,
             startTime,
             0,
             mine.Column,
@@ -1198,41 +1215,44 @@ internal static partial class BmsChartParser
             wavVolume);
     }
 
-    private static IEnumerable<RawCell> expandCells(
-        RawChannelLine line, IReadOnlyDictionary<int, long> measureStarts, bool includeZeroCells, bool useBase62, bool decodeValues = true,
-        CancellationToken cancellationToken = default)
+    private struct RowCells(RawChannelLine line, bool includeZeroCells, bool useBase62, bool decodeValues = true,
+                            CancellationToken cancellationToken = default)
     {
-        var pairCount = line.PayloadLength / 2;
+        /// <summary>Number of complete two-character cells in the source row.</summary>
+        private readonly int pairCount = line.PayloadLength / 2;
 
-        if (pairCount == 0)
-            yield break;
+        /// <summary>Zero-based source cell to inspect next.</summary>
+        private int nextIndex;
 
-        var measureStart = measureStarts[line.Measure];
-        var measureLength = measureStarts[line.Measure + 1] - measureStart;
-        // Index directly into the original line string — avoids ReadOnlySpan<char>
-        // which cannot cross yield boundaries.
-        var lineStr = line.Line;
-        var plStart = line.PayloadStart;
+        /// <summary>Last cell selected by MoveNext, before gameplay column mapping.</summary>
+        public RawCell Current { get; private set; }
 
-        for (var i = 0; i < pairCount; i++)
+        public readonly RowCells GetEnumerator() => this;
+
+        public bool MoveNext()
         {
-            if ((i & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
-            var offset = i * 2;
-            var pos = plStart + offset;
+            while (nextIndex < pairCount)
+            {
+                var index = nextIndex++;
+                if ((index & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
 
-            // Fast path: ~97% of BMS cells are "00" — skip encoding entirely for these.
-            if (!includeZeroCells && lineStr[pos] == '0' && lineStr[pos + 1] == '0')
-                continue;
+                var offset = line.PayloadStart + 2 * index;
+                var high = line.Line[offset];
+                var low = line.Line[offset + 1];
+                var empty = high == '0' && low == '0';
+                if (empty && !includeZeroCells)
+                    continue;
 
-            // Import only needs occupied/empty cells unless a visible value may terminate an LNOBJ.
-            var value = decodeValues
-                ? encodeValue(useBase62, lineStr[pos], lineStr[pos + 1])
-                : (ushort)(lineStr[pos] == '0' && lineStr[pos + 1] == '0' ? 0 : 1);
+                // Import only needs occupancy unless a visible value can terminate an LNOBJ.
+                var value = decodeValues ? encodeValue(useBase62, high, low) : (ushort)(empty ? 0 : 1);
+                if (value == 0 && !includeZeroCells)
+                    continue;
 
-            if (!includeZeroCells && value == 0)
-                continue;
+                Current = new RawCell(BmsPosition.FromCell(line.Measure, index, pairCount), value, line.Sequence, -1);
+                return true;
+            }
 
-            yield return new RawCell(measureStart + measureLength * i / pairCount, line.Channel, value, line.Sequence + i, -1);
+            return false;
         }
     }
 
@@ -1292,27 +1312,6 @@ internal static partial class BmsChartParser
         return channel is CH_0B or CH_0C or CH_0D or CH_0E;
     }
 
-    private static double bpmAtTick(long tick, IReadOnlyList<BmsBpmEvent> timingEvents)
-    {
-        var lo = 0;
-        var hi = timingEvents.Count - 1;
-
-        while (lo < hi)
-        {
-            var mid = (lo + hi + 1) / 2;
-
-            if (timingEvents[mid].Tick <= tick)
-                lo = mid;
-            else
-                hi = mid - 1;
-        }
-
-        return timingEvents[lo].Bpm;
-    }
-
-    private static double ticksToMilliseconds(long ticks, double bpm, int tickResolution) =>
-        ticks * (60000 / bpm) / (tickResolution / 4d);
-
     /// <summary>Decode a hex BPM value from a 2-char encoded cell value (channel 03).</summary>
     private static double? parseHexBpm(ushort value) =>
         Hi(value) * 16 + Lo(value) is var bpm and > 0 ? bpm : null;
@@ -1359,42 +1358,6 @@ internal static partial class BmsChartParser
         return true;
     }
 
-    private static int denominatorFor(double value)
-    {
-        const double tolerance = 0.0000001;
-
-        for (var denominator = 1; denominator <= 1024; denominator++)
-        {
-            var numerator = Math.Round(value * denominator);
-
-            if (Math.Abs(value - numerator / denominator) < tolerance)
-                return denominator;
-        }
-
-        return 1;
-    }
-
-    private static int lcmChecked(int a, int b)
-    {
-        if (b == 0)
-            return a;
-
-        var result = (long)a / gcd(a, b) * b;
-        return result > 12288 ? a : (int)result;
-    }
-
-    private static int gcd(int a, int b)
-    {
-        while (b != 0)
-        {
-            var t = b;
-            b = a % b;
-            a = t;
-        }
-
-        return Math.Abs(a);
-    }
-
     // Channel constants (base-62 encoded, uppercase = traditional BMS).
     // ReSharper disable InconsistentNaming
     // ReSharper disable ShiftExpressionZeroLeftOperand
@@ -1424,6 +1387,7 @@ internal static partial class BmsChartParser
     {
         public CancellationToken CancellationToken { get; init; }
 
+        /// <summary>Lengths in quarter-note beats for measures with a #xxx02 override.</summary>
         public Dictionary<int, double> MeasureLengths { get; } = new();
 
         public Dictionary<ushort, double> BpmDefinitions { get; } = new();
@@ -1504,9 +1468,11 @@ internal static partial class BmsChartParser
         /// <summary>Positive BMS #TOTAL, or null for the default gauge recovery.</summary>
         public double? Total { get; set; }
 
+        /// <summary>Completed measure boundaries shared by all channel readers.</summary>
+        public List<BmsMeasureInfo> Measures { get; } = [];
+
         public int MaxMeasure { get; set; }
 
-        public int NextSequence { get; set; }
     }
 
     // ── Struct comparers for List<T>.Sort — zero allocation, no virtual dispatch ──
@@ -1518,7 +1484,7 @@ internal static partial class BmsChartParser
             var cmp = a.StartTime.CompareTo(b.StartTime);
             if (cmp != 0) return cmp;
 
-            cmp = a.Tick.CompareTo(b.Tick);
+            cmp = a.Position.CompareTo(b.Position);
             if (cmp != 0) return cmp;
 
             return a.Column.CompareTo(b.Column);
@@ -1529,7 +1495,7 @@ internal static partial class BmsChartParser
     {
         public int Compare(BmsExRankEvent a, BmsExRankEvent b)
         {
-            var cmp = a.Tick.CompareTo(b.Tick);
+            var cmp = a.Position.CompareTo(b.Position);
             if (cmp != 0) return cmp;
 
             return a.Sequence.CompareTo(b.Sequence);

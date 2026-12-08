@@ -817,7 +817,7 @@ public sealed partial class BmsBgaDisplay : BmsHudComponent, ISerialisableDrawab
         {
             var time = drawableRuleset.FrameStableClock.CurrentTime;
             var sequence = activeEvents.Values.Select(e => e.Sequence).DefaultIfEmpty(0).Max() + 1;
-            var evt = new BmsBgaEvent(time, 0, 0, BmsBgaLayer.Poor, sequence);
+            var evt = new BmsBgaEvent(time, default, 0, BmsBgaLayer.Poor, sequence);
             activeEvents[BmsBgaLayer.Poor] = evt;
             activateEvent(evt);
         }

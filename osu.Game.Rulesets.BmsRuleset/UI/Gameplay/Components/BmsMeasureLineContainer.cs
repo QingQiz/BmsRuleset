@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using osu.Framework.Graphics.Containers;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 
@@ -9,8 +8,6 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 public sealed partial class BmsMeasureLineContainer : Container
 {
 
-    internal readonly record struct MeasureLineInfo(double ScrollPosition, double Time);
-
     private const double past_margin = 0;
     private const double future_margin = 500;
 
@@ -18,7 +15,7 @@ public sealed partial class BmsMeasureLineContainer : Container
     private readonly Stack<BmsMeasureLine> pooledLines = new();
     private readonly List<int> removalBuffer = [];
 
-    private MeasureLineInfo[] lines = [];
+    private BmsBarLine[] lines = [];
     private bool scrollPositionsMonotonic = true;
     private int lastActiveFirst = -1;
     private int lastActiveLast = -1;
@@ -50,10 +47,7 @@ public sealed partial class BmsMeasureLineContainer : Container
             return;
         }
 
-        lines = timingMap.BarLines
-            .Select(tick => new MeasureLineInfo(timingMap.GetVisualScrollPositionAtTick(tick),
-                timingMap.ProjectTickToTime(tick)))
-            .ToArray();
+        lines = timingMap.ProjectBarLines();
 
         scrollPositionsMonotonic = isMonotonic(lines);
     }
@@ -78,7 +72,7 @@ public sealed partial class BmsMeasureLineContainer : Container
             updateRangeByScan(min, max);
     }
 
-    private static bool isMonotonic(IReadOnlyList<MeasureLineInfo> source)
+    private static bool isMonotonic(IReadOnlyList<BmsBarLine> source)
     {
         for (var i = 1; i < source.Count; i++)
         {
@@ -128,7 +122,7 @@ public sealed partial class BmsMeasureLineContainer : Container
         }
     }
 
-    private void syncActiveRange(int first, int last, Func<MeasureLineInfo, double> valueSelector)
+    private void syncActiveRange(int first, int last, Func<BmsBarLine, double> valueSelector)
     {
         // The scroll position changes every frame, but the visible measure indices usually do not.
         // Avoid walking the active dictionary and rechecking every line until a boundary moves.

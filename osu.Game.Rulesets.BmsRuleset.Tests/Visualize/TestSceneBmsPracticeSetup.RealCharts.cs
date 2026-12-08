@@ -5,7 +5,6 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
@@ -39,7 +38,6 @@ public partial class TestSceneBmsPracticeSetup
         BmsPracticeSession? started = null;
         BmsPracticeSettings selection = null!;
         RoundedSliderBar<double> zoom = null!;
-        OsuDropdown<int> snap = null!;
         var starts = 0;
         var duration = 0d;
         var target = 0d;
@@ -80,7 +78,6 @@ public partial class TestSceneBmsPracticeSetup
         {
             fullBeatmap = BmsPracticeSession.GetFullBeatmap(source, setup.SelectedMods);
             zoom = setup.ChildrenOfType<RoundedSliderBar<double>>().Single();
-            snap = setup.ChildrenOfType<OsuDropdown<int>>().Single(dropdown => dropdown.Items.SequenceEqual([0, 4, 8, 12, 16, 24, 32, 48, 64]));
             selection = setup.Settings;
             duration = setup.SelectionChart.Viewport.Duration;
         });
@@ -122,15 +119,9 @@ public partial class TestSceneBmsPracticeSetup
         AddStep("drag start upwards", () => InputManager.MoveMouseTo(realChartPosition(setup.SelectionChart, target)));
         AddStep("release start boundary", () => InputManager.ReleaseButton(MouseButton.Left));
         AddAssert("start moved to a real sixteenth-note grid line", () => setup.Settings.StartTime > selection.StartTime
-            && BmsPracticeGrid.Create(fullBeatmap.TimingMap, 16).Lines.Any(line => Math.Abs(line.Time - setup.Settings.StartTime) < 0.000001));
+            && Math.Abs(BmsPracticeGrid.Create(fullBeatmap.TimingMap).Snap(setup.Settings.StartTime) - setup.Settings.StartTime) < 0.000001);
         AddAssert("moving start preserves end", () => setup.Settings.EndTime, () => Is.EqualTo(unchangedBoundary));
 
-        AddStep("open snap choices", () => clickRealChartControl(snap.ChildrenOfType<DropdownHeader>().Single()));
-        AddUntilStep("measure choice is visible", () => snap.ChildrenOfType<Menu.DrawableMenuItem>()
-            .Any(item => item.IsPresent && item.Item is DropdownMenuItem<int> { Value: 0 }));
-        AddStep("choose measure alignment", () => clickRealChartControl(snap.ChildrenOfType<Menu.DrawableMenuItem>()
-            .Single(item => item.Item is DropdownMenuItem<int> { Value: 0 })));
-        AddAssert("measure snapping selected", () => setup.SelectionChart.SnapDivisor, () => Is.Zero);
         AddStep("press end boundary", () =>
         {
             unchangedBoundary = setup.Settings.StartTime;
@@ -140,8 +131,8 @@ public partial class TestSceneBmsPracticeSetup
         });
         AddStep("drag end downwards", () => InputManager.MoveMouseTo(realChartPosition(setup.SelectionChart, target)));
         AddStep("release end boundary", () => InputManager.ReleaseButton(MouseButton.Left));
-        AddAssert("end moved to a real measure line", () => setup.Settings.EndTime < selection.EndTime
-            && BmsPracticeGrid.Create(fullBeatmap.TimingMap, 0).Lines.Any(line => line.IsMeasureLine && Math.Abs(line.Time - setup.Settings.EndTime) < 0.000001));
+        AddAssert("end moved to a real grid line", () => setup.Settings.EndTime < selection.EndTime
+            && Math.Abs(BmsPracticeGrid.Create(fullBeatmap.TimingMap).Snap(setup.Settings.EndTime) - setup.Settings.EndTime) < 0.000001);
         AddAssert("moving end preserves start", () => setup.Settings.StartTime, () => Is.EqualTo(unchangedBoundary));
 
         AddStep("remember range and resize", () =>

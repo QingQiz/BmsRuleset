@@ -71,8 +71,8 @@ public partial class BmsGameplayVirtualisationTest
     [TestCase(true)]
     public void ReverseScrollMarkersRetainEarlierVisibleIntervals(bool invisible)
     {
-        var map = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [],
-            [new BmsScrollEvent(768, -1, 0), new BmsScrollEvent(1536, 1, 1)], [], 120);
+        var map = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [],
+            [new BmsScrollEvent(BmsPosition.FromPulse(16), -1, 0), new BmsScrollEvent(BmsPosition.FromPulse(32), 1, 1)], [], 120);
         BmsHitObject marker = invisible ? new BmsInvisibleNote() : new BmsLandmine();
         marker.StartTime = 24000;
         marker.Column = 1;
@@ -107,7 +107,7 @@ public partial class BmsGameplayVirtualisationTest
     [TestCase(1)]
     public void MarkerIndexMatchesViewportAcrossSpeedAndScrollModes(double speed)
     {
-        var map = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [], [], [new BmsSpeedEvent(0, speed, 0)], 120);
+        var map = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [], [], [new BmsSpeedEvent(default, speed, 0)], 120);
         var controller = new BmsGameplayScrollController(map);
         var container = new BmsColumnHitObjectContainer(controller, () => 124.8f) { RelativeSizeAxes = Axes.None, Height = 768 };
         var entries = Enumerable.Range(0, 200).Reverse().Select(i =>
@@ -175,7 +175,7 @@ public partial class BmsGameplayVirtualisationTest
     [NonParallelizable]
     public void MonotonicLifetimeSearchDoesNotScanTheEntireSong(double time)
     {
-        var map = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [], 120);
+        var map = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [], 120);
         var note = new BmsNote { StartTime = time, Column = 1, ScrollPositionAtStartTime = time };
         var beatmap = attachBeatmap(new BmsBeatmap
         {

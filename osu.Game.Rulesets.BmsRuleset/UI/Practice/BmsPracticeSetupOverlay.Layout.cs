@@ -43,9 +43,9 @@ public partial class BmsPracticeSetupOverlay
         heading.MaxWidth = subtitle.MaxWidth = Math.Max(1, viewPanel.Width);
 
         toolbar.Direction = sideBySide ? FillDirection.Vertical : FillDirection.Full;
-        var viewColumns = sideBySide ? 1 : viewPanel.Width >= 600 ? 3 : 2;
+        var viewColumns = sideBySide ? 1 : 2;
         var viewControlWidth = (viewPanel.Width - control_spacing * (viewColumns - 1)) / viewColumns;
-        viewControls.Width = fitButtons.Width = snapRow.Width = viewControlWidth;
+        viewControls.Width = fitButtons.Width = viewControlWidth;
         zoomInput.Width = Math.Max(1, viewControlWidth - 84);
         foreach (var fitButton in fitButtons.Children)
             fitButton.Width = (viewControlWidth - fitButtons.Spacing.X) / 2;

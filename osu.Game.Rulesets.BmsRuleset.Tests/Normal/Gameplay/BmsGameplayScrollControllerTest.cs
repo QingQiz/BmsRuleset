@@ -118,10 +118,8 @@ public class BmsGameplayScrollControllerTest
     [Test]
     public void TestLongNoteTailVisualOffsetUsesReverseScrollMapping()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 120, 0), new BmsBpmEvent(384, -120, 4000)],
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 120, 0), new BmsBpmEvent(BmsPosition.FromPulse(8), -120, 4000)],
             [],
             [],
             []);
@@ -253,11 +251,11 @@ public class BmsGameplayScrollControllerTest
     [TestCase(-0.5)]
     public void TestChartSpeedChangesRewindAndConstantScrollUpdateGeometry(double speedFactor)
     {
-        var map = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [], [],
-            [new BmsSpeedEvent(0, 1, 0), new BmsSpeedEvent(192, speedFactor, 1)]);
+        var map = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [], [],
+            [new BmsSpeedEvent(default, 1, 0), new BmsSpeedEvent(BmsPosition.FromPulse(4), speedFactor, 1)]);
         var controller = new BmsGameplayScrollController(map);
         controller.SetConfiguredScrollSpeed(12);
-        var boundary = map.ProjectTickToTime(192);
+        var boundary = map.ProjectPositionToTime(BmsPosition.FromPulse(4));
 
         controller.Update(boundary - 1);
         Assert.That(controller.ScrollSpeedMultiplier, Is.EqualTo(1.5));

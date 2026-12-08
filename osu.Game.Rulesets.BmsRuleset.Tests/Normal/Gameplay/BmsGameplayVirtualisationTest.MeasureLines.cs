@@ -21,8 +21,8 @@ public partial class BmsGameplayVirtualisationTest
     [TestCase(true)]
     public void TestMeasureLineHidesAfterTimeDuringStopAndReturnsOnRewind(bool constantScroll)
     {
-        var map = new BmsTimingMap(192, [new BmsMeasureInfo(0, 0, 192, 1)],
-            [new BmsBpmEvent(0, 120, 1000)], [new BmsStopEvent(0, 2000, 192, 120, 0)]);
+        var map = new BmsTimingMap([new BmsMeasureInfo(0, default, BmsPosition.FromPulse(4))],
+            [new BmsBpmEvent(default, 120, 1000)], [new BmsStopEvent(default, 2000, 192, 120, 0)]);
         var scroll = new BmsGameplayScrollController(map) { ConstantScrollActive = constantScroll };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
@@ -39,7 +39,7 @@ public partial class BmsGameplayVirtualisationTest
         var line = new BmsMeasureLine();
         parent.Add(line);
         typeof(Drawable).GetProperty(nameof(Drawable.Parent))!.SetValue(line, parent);
-        line.Apply(new BmsMeasureLineContainer.MeasureLineInfo(0, 1000), scroll, stage);
+        line.Apply(new BmsBarLine(0, 1000), scroll, stage);
         var update = typeof(BmsMeasureLine).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
         foreach (var time in new[] { 999d, 1000, 1001, 1500, 1000, 999 })

@@ -72,11 +72,11 @@ internal sealed class BmsScrollVisibility
 
         foreach (var note in beatmap.InvisibleNotes)
             yield return note.StartTime;
-        foreach (var tick in map.BarLines)
-            yield return map.ProjectTickToTime(tick);
+        foreach (var line in map.BarLines)
+            yield return map.ProjectPositionToTime(line);
 
         var bpm = map.ScrollReferenceBpm;
-        foreach (var change in map.BpmEvents.GroupBy(e => e.Tick).Select(g => g.Last()))
+        foreach (var change in map.BpmEvents.GroupBy(e => e.Position).Select(g => g.Last()))
         {
             if (change.Bpm == bpm)
                 continue;
@@ -88,20 +88,20 @@ internal sealed class BmsScrollVisibility
         foreach (var stop in map.StopEvents)
         {
             if (stop.Duration > 0)
-                yield return map.ProjectTickToTime(stop.Tick);
+                yield return map.ProjectPositionToTime(stop.Position);
         }
 
         var scroll = 1d;
-        foreach (var change in map.ScrollEvents.GroupBy(e => e.Tick).Select(g => g.Last()))
+        foreach (var change in map.ScrollEvents.GroupBy(e => e.Position).Select(g => g.Last()))
         {
             if (change.Factor == scroll)
                 continue;
 
             scroll = change.Factor;
-            yield return map.ProjectTickToTime(change.Tick);
+            yield return map.ProjectPositionToTime(change.Position);
         }
 
         foreach (var speed in map.SpeedEvents)
-            yield return map.ProjectTickToTime(speed.Tick);
+            yield return map.ProjectPositionToTime(speed.Position);
     }
 }

@@ -6,7 +6,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 
 public sealed record BmsPracticeSettings
 {
-    private const double boundary_epsilon = 1e-7;
+    /// <summary>Tolerance in milliseconds for projection noise at a practice boundary.</summary>
+    internal const double BOUNDARY_EPSILON = 1e-7;
 
     /// <summary>The largest selectable lead-in in seconds.</summary>
     internal const int MAX_LEAD_IN_SECONDS = 5;
@@ -36,9 +37,9 @@ public sealed record BmsPracticeSettings
         // Integer timestamps can lose the grid's fractional millisecond.
         // Compare them in the same millisecond cells while preserving fractional authoring.
         if (millisecondPrecision && time == Math.Truncate(time))
-            return time >= Math.Floor(StartTime + boundary_epsilon) && time < Math.Floor(EndTime + boundary_epsilon);
+            return time >= Math.Floor(StartTime + BOUNDARY_EPSILON) && time < Math.Floor(EndTime + BOUNDARY_EPSILON);
 
-        return time >= StartTime - boundary_epsilon && time < EndTime - boundary_epsilon;
+        return time >= StartTime - BOUNDARY_EPSILON && time < EndTime - BOUNDARY_EPSILON;
     }
 
     [JsonIgnore]

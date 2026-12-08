@@ -30,19 +30,20 @@ internal static class BmsonParser
 
         var info = root.GetProperty("info");
         var initialBpm = positive(number(info, "init_bpm"), "init_bpm");
-        var resolution = Math.Abs(number(info, "resolution", 240));
-        if (resolution == 0)
-            resolution = 240;
-        if (resolution != Math.Truncate(resolution) || resolution > int.MaxValue / 4)
-            throw new InvalidDataException($"Invalid BMSON resolution {info.GetProperty("resolution").GetRawText()}; expected an integer with absolute value no greater than {int.MaxValue / 4}.");
+        var sourceRate = Math.Abs(number(info, "resolution", 240));
+        if (sourceRate == 0)
+            sourceRate = 240;
+        if (sourceRate != Math.Truncate(sourceRate) || sourceRate > int.MaxValue)
+            throw new InvalidDataException($"Invalid BMSON resolution {info.GetProperty("resolution").GetRawText()}; expected an integer with absolute value no greater than {int.MaxValue}.");
 
-        var tickResolution = checked((int)resolution * 4);
+        var pulsesPerBeat = (int)sourceRate;
+        var pulsesPerBar = 4L * pulsesPerBeat;
         var modeHint = text(info, "mode_hint", "beat-7k");
         var layout = BmsLayout.ParseModeHint(modeHint) ?? throw new InvalidDataException($"Unsupported BMSON mode_hint: {modeHint}.");
         var longNoteMode = readLongNoteMode(info, "ln_type", BmsLongNoteMode.LongNote);
 
-        var (bpmEvents, stopEvents) = readTiming(root, initialBpm, tickResolution, cancellationToken);
-        var timing = new BmsTickTimeConverter(tickResolution, bpmEvents, stopEvents);
+        var (bpmEvents, stopEvents) = readTiming(root, initialBpm, pulsesPerBeat, cancellationToken);
+        var timing = new BmsTimelineTimeConverter(bpmEvents, stopEvents);
         var sampleDefinitions = new Dictionary<int, BmsSampleDefinition>();
         var objects = new Dictionary<(int Column, long Pulse), (long EndPulse, BmsLongNoteMode Mode, List<int> Samples)>();
         var background = new List<BmsSampleEvent>();
@@ -60,25 +61,35 @@ internal static class BmsonParser
         {
             cancellationToken.ThrowIfCancellationRequested();
             var samplePath = resource(channel, "name");
-            var groups = array(channel, "notes", true).Select(readNote).GroupBy(note => note.Pulse).OrderBy(group => group.Key).ToArray();
+            // Stable ordering keeps notes at the same pulse in their authored order.
+            var notes = array(channel, "notes", true).Select(readNote).OrderBy(note => note.Pulse).ToArray();
             double sourceOffset = 0;
+            var nextTime = notes.Length > 0 ? timing.ProjectPositionToTime(fromPulse(notes[0].Pulse)) : 0;
 
-            for (var i = 0; i < groups.Length; i++)
+            for (var first = 0; first < notes.Length;)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var group = groups[i];
-                var time = timing.ProjectTickToTime(group.Key);
-                if (group.Any(note => !note.Continue))
-                    sourceOffset = 0;
-                double? endOffset = i + 1 < groups.Length
-                    ? sourceOffset + timing.ProjectTickToTime(groups[i + 1].Key) - time
-                    : null;
+                var time = nextTime;
+                var end = first;
+                do
+                {
+                    if (!notes[end].Continue)
+                        sourceOffset = 0;
+                    end++;
+                } while (end < notes.Length && notes[end].Pulse == notes[first].Pulse);
+
+                double? endOffset = null;
+                if (end < notes.Length)
+                {
+                    nextTime = timing.ProjectPositionToTime(fromPulse(notes[end].Pulse));
+                    endOffset = sourceOffset + nextTime - time;
+                }
                 var sampleId = checked(nextSampleId++);
                 sampleDefinitions.Add(sampleId, new BmsSampleDefinition(samplePath, sourceOffset, endOffset, ResumeInPreview: true));
 
                 var hasPlayableNote = false;
 
-                foreach (var note in group)
+                foreach (var note in notes.AsSpan(first, end - first))
                 {
                     var endPulse = checked(note.Pulse + note.Length);
                     lastPulse = Math.Max(lastPulse, endPulse);
@@ -118,17 +129,19 @@ internal static class BmsonParser
                 if (!hasPlayableNote)
                     background.Add(new BmsSampleEvent(time, sampleId, 100));
                 sourceOffset = endOffset ?? sourceOffset;
+                first = end;
             }
         }
 
-        var parsedObjects = new List<BmsParsedHitObject>(objects.Count);
+        var hitObjects = new List<BmsParsedHitObject>(objects.Count);
 
         foreach (var (key, note) in objects)
         {
-            var time = timing.ProjectTickToTime(key.Pulse);
+            var position = fromPulse(key.Pulse);
+            var time = timing.ProjectPositionToTime(position);
             var isLongNote = note.EndPulse > key.Pulse;
             var tailSamples = isLongNote && releases.Remove((key.Column, note.EndPulse), out var samples) ? samples : null;
-            parsedObjects.Add(new BmsParsedHitObject(key.Pulse, time, timing.ProjectTickToTime(note.EndPulse) - time,
+            hitObjects.Add(new BmsParsedHitObject(position, time, isLongNote ? timing.ProjectPositionToTime(fromPulse(note.EndPulse)) - time : 0,
                 key.Column, note.Samples[0], isLongNote, false, 0, tailSamples?[0])
             {
                 LongNoteMode = note.Mode,
@@ -142,41 +155,54 @@ internal static class BmsonParser
 
         readAuxiliaryChannels("key_channels", false);
         readAuxiliaryChannels("mine_channels", true);
-        var hitObjects = parsedObjects.OrderBy(note => note.Tick).ThenBy(note => note.Column).ToArray();
+        // Equal keys are rejected as overlapping below, so valid notes have a unique order.
+        hitObjects.Sort(static (a, b) =>
+        {
+            var order = a.Position.CompareTo(b.Position);
+            return order != 0 ? order : a.Column.CompareTo(b.Column);
+        });
 
         foreach (var column in hitObjects.GroupBy(note => note.Column))
         {
             double previousEnd = -1;
-            long previousPulse = -1;
+            var previousPulse = fromPulse(-1);
 
             foreach (var note in column)
             {
-                if (note.Tick == previousPulse || note.StartTime < previousEnd)
+                if (note.Position == previousPulse || note.StartTime < previousEnd)
                     throw new InvalidDataException($"Overlapping BMSON long notes in column {note.Column}.");
 
                 previousEnd = note.StartTime + note.Duration;
-                previousPulse = note.Tick;
+                previousPulse = note.Position;
             }
         }
 
-        var bga = readBga(root, timing, hitObjects.Where(note => !note.IsMine).Select(note => note.StartTime).DefaultIfEmpty(0).Min(), cancellationToken);
-        lastPulse = Math.Max(lastPulse, bga.Events.Select(evt => evt.Tick).DefaultIfEmpty(0).Max());
+        var bga = readBga(root, pulsesPerBeat, timing, hitObjects.Where(note => !note.IsMine).Select(note => note.StartTime).DefaultIfEmpty(0).Min(), ref lastPulse, cancellationToken);
         var explicitLines = root.TryGetProperty("lines", out var lines) && lines.ValueKind != JsonValueKind.Null;
         var barLines = explicitLines
             ? array(root, "lines").Select(line => pulse(line, "y")).Distinct().Order().ToArray()
-            : regularLines(lastPulse, tickResolution);
+            : regularLines(lastPulse, pulsesPerBar);
         var measureStarts = explicitLines
-            ? barLines.Length > 0 ? barLines.Prepend(0).Distinct().ToArray() : regularLines(lastPulse, tickResolution)
+            ? barLines.Length > 0 ? barLines.Prepend(0).Distinct().ToArray() : regularLines(lastPulse, pulsesPerBar)
             : barLines;
         var measures = measureStarts.Select((start, index) =>
         {
-            var length = index + 1 < measureStarts.Length ? measureStarts[index + 1] - start : tickResolution;
-            return new BmsMeasureInfo(index, start, length, length / (double)tickResolution);
-        }).ToArray();
-        var mainBpm = BmsTimingMap.FindMainBpm(bpmEvents, hitObjects.Where(note => !note.IsMine).Select(note => note.Tick));
-        var scrollEvents = array(root, "scroll_events").Select((evt, index) => new BmsScrollEvent(pulse(evt, "y"), number(evt, "rate", 1), index))
-            .OrderBy(evt => evt.Tick).ThenBy(evt => evt.Sequence).ToArray();
-        var timingMap = BmsTimingMap.FromSortedEvents(tickResolution, measures, bpmEvents, stopEvents, scrollEvents, [], mainBpm, barLines: barLines);
+            // Explicit lines can stop before the notes. Keep the remaining notes inside the
+            // last practice measure without inventing additional visible bar lines.
+            var length = index + 1 < measureStarts.Length ? measureStarts[index + 1] - start : Math.Max(pulsesPerBar, lastPulse - start);
+            return new BmsMeasureInfo(index, fromPulse(start), fromPulse(length));
+        }).ToList();
+        foreach (var (key, note) in objects)
+        {
+            BmsMeasureInfo.IncludePracticePosition(measures, fromPulse(key.Pulse));
+            if (note.EndPulse != key.Pulse)
+                BmsMeasureInfo.IncludePracticePosition(measures, fromPulse(note.EndPulse));
+        }
+        var mainBpm = BmsTimingMap.FindMainBpm(bpmEvents, hitObjects.Where(note => !note.IsMine).Select(note => note.Position));
+        var scrollEvents = array(root, "scroll_events").Select((evt, index) => new BmsScrollEvent(fromPulse(pulse(evt, "y")), number(evt, "rate", 1), index))
+            .OrderBy(evt => evt.Position).ThenBy(evt => evt.Sequence).ToArray();
+        var timingMap = BmsTimingMap.FromSortedEvents(measures.ToArray(), bpmEvents, stopEvents, scrollEvents, [], mainBpm,
+            barLines: barLines.Select(fromPulse).ToArray(), projection: timing);
         double? total = legacy
             ? info.TryGetProperty("total", out var legacyTotal) && legacyTotal.ValueKind != JsonValueKind.Null
                 ? Math.Abs(number(info, "total"))
@@ -196,8 +222,10 @@ internal static class BmsonParser
             StageFile: resource(info, "eyecatch_image"), BackBmp: resource(info, "back_image"), Banner: resource(info, "banner_image"), DefaultExRank: exRank)
         {
             ExplicitDifficultyName = text(info, "chart_name"),
-            InvisibleNotes = invisible.Values.OrderBy(note => note.Tick).ThenBy(note => note.Column).ToArray(),
+            InvisibleNotes = invisible.Values.OrderBy(note => note.Position).ThenBy(note => note.Column).ToArray(),
         };
+
+        BmsPosition fromPulse(long pulse) => BmsPosition.FromPulse(pulse) / pulsesPerBeat;
 
         void readAuxiliaryChannels(string field, bool mine)
         {
@@ -218,10 +246,11 @@ internal static class BmsonParser
                         throw new InvalidDataException(
                             $"BMSON {field}.damage must be non-negative; received {note.GetProperty("damage").GetRawText()} at x={lane}, y={position}, sample=\"{samplePath}\".");
 
-                    var parsed = new BmsParsedHitObject(position, timing.ProjectTickToTime(position), 0, column, sampleId,
+                    var sourcePosition = fromPulse(position);
+                    var parsed = new BmsParsedHitObject(sourcePosition, timing.ProjectPositionToTime(sourcePosition), 0, column, sampleId,
                         false, mine, damage, null);
                     if (mine)
-                        parsedObjects.Add(parsed);
+                        hitObjects.Add(parsed);
                     else
                         invisible[(column, position)] = parsed;
                     lastPulse = Math.Max(lastPulse, position);
@@ -243,43 +272,44 @@ internal static class BmsonParser
     }
 
     private static (BmsBpmEvent[] Bpms, BmsStopEvent[] Stops) readTiming(
-        JsonElement root, double initialBpm, int resolution, CancellationToken cancellationToken)
+        JsonElement root, double initialBpm, int pulsesPerBeat, CancellationToken cancellationToken)
     {
         var bpms = array(root, "bpm_events").Select(evt => (Pulse: pulse(evt, "y"), Bpm: positive(number(evt, "bpm"), "bpm")))
             .GroupBy(evt => evt.Pulse).ToDictionary(group => group.Key, group => group.Last().Bpm);
         var stops = array(root, "stop_events").Select(evt => (Pulse: pulse(evt, "y"), Duration: pulse(evt, "duration")))
             .GroupBy(evt => evt.Pulse).ToDictionary(group => group.Key, group => group.Sum(evt => evt.Duration));
-        var bpmEvents = new List<BmsBpmEvent> { new(0, initialBpm, 0) };
+        var bpmEvents = new List<BmsBpmEvent> { new(default, initialBpm, 0) };
         var stopEvents = new List<BmsStopEvent>();
         var bpm = initialBpm;
         double time = 0;
-        long previousPulse = 0;
+        var previousPosition = default(BmsPosition);
 
-        foreach (var position in bpms.Keys.Concat(stops.Keys).Distinct().Order())
+        foreach (var sourcePulse in bpms.Keys.Concat(stops.Keys).Distinct().Order())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            time += (position - previousPulse) * 240000d / bpm / resolution;
+            var position = BmsPosition.FromPulse(sourcePulse) / pulsesPerBeat;
+            time += (position - previousPosition).ToDouble() * (60000 / bpm);
 
-            if (bpms.TryGetValue(position, out var nextBpm))
+            if (bpms.TryGetValue(sourcePulse, out var nextBpm))
             {
                 bpm = nextBpm;
                 bpmEvents.Add(new BmsBpmEvent(position, bpm, time, bpmEvents.Count));
             }
 
-            if (stops.TryGetValue(position, out var stop))
+            if (stops.TryGetValue(sourcePulse, out var stop))
             {
-                var duration = stop * 240000d / bpm / resolution;
+                var duration = (BmsPosition.FromPulse(stop) / pulsesPerBeat).ToDouble() * (60000 / bpm);
                 stopEvents.Add(new BmsStopEvent(position, duration, stop, bpm, stopEvents.Count));
                 time += duration;
             }
 
-            previousPulse = position;
+            previousPosition = position;
         }
 
         return (bpmEvents.ToArray(), stopEvents.ToArray());
     }
 
-    private static BmsBgaTimeline readBga(JsonElement root, BmsTickTimeConverter timing, double firstNoteTime, CancellationToken cancellationToken)
+    private static BmsBgaTimeline readBga(JsonElement root, int pulsesPerBeat, BmsTimelineTimeConverter timing, double firstNoteTime, ref long lastPulse, CancellationToken cancellationToken)
     {
         var definitions = new Dictionary<int, string>();
         var ids = new Dictionary<long, int>();
@@ -337,7 +367,9 @@ internal static class BmsonParser
                     else
                         key = resolveId(sourceIds[0]);
 
-                    events.Add(new BmsBgaEvent(timing.ProjectTickToTime(position), position, key, layer, events.Count) { Animation = animation });
+                    lastPulse = Math.Max(lastPulse, position);
+                    var sourcePosition = BmsPosition.FromPulse(position) / pulsesPerBeat;
+                    events.Add(new BmsBgaEvent(timing.ProjectPositionToTime(sourcePosition), sourcePosition, key, layer, events.Count) { Animation = animation });
                 }
             }
 
@@ -357,7 +389,7 @@ internal static class BmsonParser
 
             var key = definitions.Count + 1;
             definitions[key] = path;
-            events.Add(new BmsBgaEvent(double.MinValue, 0, key, layer, events.Count) { EndTime = until });
+            events.Add(new BmsBgaEvent(double.MinValue, default, key, layer, events.Count) { EndTime = until });
         }
 
         return new BmsBgaTimeline(definitions, new Dictionary<int, BmsBgaDefinition>(), events.OrderBy(evt => evt.Time).ThenBy(evt => evt.Sequence).ToArray(), [], BmsPoorBgaMode.Replace);
@@ -402,10 +434,10 @@ internal static class BmsonParser
         _ => throw new InvalidDataException($"Unsupported BMSON lane x={lane} at y={position} for {layout} ({BmsLayout.GetTotalColumns(layout)} columns), sample=\"{samplePath}\"."),
     };
 
-    private static long[] regularLines(long lastPulse, int resolution)
+    private static long[] regularLines(long lastPulse, long pulsesPerBar)
     {
-        var count = checked((int)(lastPulse / resolution + 2));
-        return Enumerable.Range(0, count).Select(index => (long)index * resolution).ToArray();
+        var count = checked((int)(lastPulse / pulsesPerBar + 2));
+        return Enumerable.Range(0, count).Select(index => (long)index * pulsesPerBar).ToArray();
     }
 
     private static IEnumerable<JsonElement> array(JsonElement parent, string name, bool required = false)

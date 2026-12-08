@@ -111,8 +111,7 @@ gauge recovery. Legacy 0.21 retains its absolute TOTAL value. Judgement percenta
 **Not parsed:** dynamic option change (`A6`).
 
 > `#xxx02` sets measure length: `1` = 4/4, `0.5` = half, `2` = double. At a fixed BPM,
-> duration (ms) = `#xxx02 × 240000 / BPM`. The smallest accurately represented value is `1/1024`;
-> smaller values may round to 0 ticks and collapse the measure's events to one position.
+> duration (ms) = `#xxx02 × 240000 / BPM`. Decimal measure lengths retain the positions of notes and timing changes within the measure.
 
 **Channels ignored:**
 

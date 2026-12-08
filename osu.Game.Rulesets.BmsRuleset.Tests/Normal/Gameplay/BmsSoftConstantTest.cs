@@ -53,7 +53,7 @@ public class BmsSoftConstantTest
     [Test]
     public void TestSlowNotesAppearHalfwayWithoutChangingScroll()
     {
-        var map = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 60, 0)], [], [], [], 120);
+        var map = new BmsTimingMap([], [new BmsBpmEvent(default, 60, 0)], [], [], [], 120);
         var controller = createController(map);
         controller.Update(4499);
         Assert.That(controller.GetSoftConstantAlpha(5000), Is.Zero);
@@ -66,8 +66,8 @@ public class BmsSoftConstantTest
     [Test]
     public void TestChartSpeedIsPreservedAndDoesNotChangeAppearanceTime()
     {
-        var map = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [], [],
-            [new BmsSpeedEvent(0, 0.5, 0)]);
+        var map = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [], [],
+            [new BmsSpeedEvent(default, 0.5, 0)]);
         var controller = createController(map);
         controller.SoftConstantFadeIn.Value = 100;
         controller.Update(4450);

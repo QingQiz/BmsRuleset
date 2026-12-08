@@ -109,11 +109,9 @@ public static partial class BmsTestBeatmaps
 
     private static BmsTimingMap createTimingMap(double endTime, double bpm)
     {
-        const int tick_resolution = 192;
         var measureCount = (int)Math.Floor(Math.Max(0, endTime) / (240000 / bpm)) + 2;
-        return new BmsTimingMap(tick_resolution,
-            Enumerable.Range(0, measureCount).Select(index => new BmsMeasureInfo(index, (long)index * tick_resolution, tick_resolution, 1)),
-            [new BmsBpmEvent(0, bpm, 0)], [], [], []);
+        return new BmsTimingMap(Enumerable.Range(0, measureCount).Select(index => new BmsMeasureInfo(index, BmsPosition.FromPulse(index * 4), BmsPosition.FromPulse(4))),
+            [new BmsBpmEvent(default, bpm, 0)], [], [], []);
     }
 
     /// <summary>

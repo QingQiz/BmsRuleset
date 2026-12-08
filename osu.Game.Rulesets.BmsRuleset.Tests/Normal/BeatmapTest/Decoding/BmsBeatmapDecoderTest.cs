@@ -16,6 +16,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
 
@@ -507,8 +508,7 @@ public class BmsBeatmapDecoderTest
     public void TestBaseBpmScrollDistance()
     {
         // Verify scroll distance at #BASEBPM 200 vs standard #BPM 120.
-        // A measure (192 ticks) at base BPM 200 → scroll = 192 * 60000/200 / (192/4) = 192 * 300 / 48 = 1200
-        // A measure (192 ticks) at base BPM 120 → scroll = 192 * 60000/120 / (192/4) = 192 * 500 / 48 = 2000
+
         var beatmap = decode("""
                              #BPM 120
                              #BASEBPM 200
@@ -518,9 +518,8 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var timingMap = converted.TimingMap!;
 
-        var scrollDistance = timingMap.GetScrollPositionAtTick(192) - timingMap.GetScrollPositionAtTick(0);
+        var scrollDistance = timingMap.GetScrollPositionAtBeat(4) - timingMap.GetScrollPositionAtBeat(0);
 
-        // With base BPM 200, 192 ticks → 1200 scroll units
         Assert.That(scrollDistance, Is.EqualTo(1200).Within(0.001));
     }
 
@@ -597,10 +596,10 @@ public class BmsBeatmapDecoderTest
         Assert.That(definition.DestinationX, Is.EqualTo(12));
         Assert.That(definition.DestinationY, Is.EqualTo(16));
 
-        Assert.That(beatmap.Bga.Events.Select(e => (e.Layer, e.DefinitionKey, e.Tick)), Is.EqualTo([
-            (BmsBgaLayer.Base, BmsChartParser.Enc("02"), 192L),
-            (BmsBgaLayer.Layer1, BmsChartParser.Enc("01"), 288L),
-            (BmsBgaLayer.Layer2, BmsChartParser.Enc("02"), 288L),
+        Assert.That(beatmap.Bga.Events.Select(e => (e.Layer, e.DefinitionKey, e.Position)), Is.EqualTo([
+            (BmsBgaLayer.Base, BmsChartParser.Enc("02"), BmsPosition.FromCell(1)),
+            (BmsBgaLayer.Layer1, BmsChartParser.Enc("01"), BmsPosition.FromCell(1, 1, 2)),
+            (BmsBgaLayer.Layer2, BmsChartParser.Enc("02"), BmsPosition.FromCell(1, 1, 2)),
         ]));
     }
 
@@ -637,11 +636,11 @@ public class BmsBeatmapDecoderTest
                                           """);
 
         Assert.That(beatmap.Bga.Events, Is.Empty);
-        Assert.That(beatmap.Bga.OpacityEvents.Select(e => (e.Layer, e.Opacity, e.Tick)), Is.EqualTo([
-            (BmsBgaLayer.Base, 1f, 192L),
-            (BmsBgaLayer.Layer1, 128 / 255f, 192L),
-            (BmsBgaLayer.Layer2, 64 / 255f, 192L),
-            (BmsBgaLayer.Poor, 32 / 255f, 192L),
+        Assert.That(beatmap.Bga.OpacityEvents.Select(e => (e.Layer, e.Opacity, e.Position)), Is.EqualTo([
+            (BmsBgaLayer.Base, 1f, BmsPosition.FromCell(1)),
+            (BmsBgaLayer.Layer1, 128 / 255f, BmsPosition.FromCell(1)),
+            (BmsBgaLayer.Layer2, 64 / 255f, BmsPosition.FromCell(1)),
+            (BmsBgaLayer.Poor, 32 / 255f, BmsPosition.FromCell(1)),
         ]));
     }
 
@@ -710,8 +709,6 @@ public class BmsBeatmapDecoderTest
         Assert.That(timingMap.SpeedEvents[0].Factor, Is.EqualTo(1.0));
         Assert.That(timingMap.SpeedEvents[1].Factor, Is.EqualTo(10.0));
 
-        // #001SP:01 at measure 1 (tick 192, time 2000ms).
-        // #009SP:02 at measure 9 (tick 1728, time 18000ms).
         Assert.That(timingMap.GetSpeedFactorAtTime(1000), Is.EqualTo(1.0).Within(0.001));
         Assert.That(timingMap.GetSpeedFactorAtTime(10000), Is.EqualTo(1.0).Within(0.001));
         Assert.That(timingMap.GetSpeedFactorAtTime(19000), Is.EqualTo(10.0).Within(0.001));
@@ -1235,16 +1232,14 @@ public class BmsBeatmapDecoderTest
     public void TestGetScrollPositionAtTimeContinuousAtScrollBoundary()
     {
         // Verify GetScrollPositionAtTime has NO discontinuity at SCROLL boundaries.
-        // SCROLL 0.5 from tick 0, changes to 2.0 at tick 4800 (time ~18461.5 ms at BPM 130).
-        var timingMap = new BmsTimingMap(
-            480,
+
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 130, 0)],
             [],
-            [new BmsBpmEvent(0, 130, 0)],
-            [],
-            [new BmsScrollEvent(0, 0.5, 0), new BmsScrollEvent(4800, 2.0, 0)],
+            [new BmsScrollEvent(default, 0.5, 0), new BmsScrollEvent(BmsPosition.FromPulse(40), 2.0, 0)],
             []);
 
-        var boundaryTime = timingMap.ProjectTickToTime(4800);
+        var boundaryTime = timingMap.ProjectPositionToTime(BmsPosition.FromPulse(40));
 
         // Just before and just after the boundary — scroll position must be continuous.
         var justBefore = timingMap.GetScrollPositionAtTime(boundaryTime - 0.001);
@@ -1317,17 +1312,15 @@ public class BmsBeatmapDecoderTest
     public void TestInterMeasureTimeIntervalsAreConsistent()
     {
         // Verify that the time between consecutive measures is correct
-        // at constant BPM 120 with TickResolution=192 (each measure = 4 beats = 2000ms).
-        var timingMap = new BmsTimingMap(
-            192,
-            Enumerable.Range(0, 10).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1.0)),
-            [new BmsBpmEvent(0, 120, 0)],
+
+        var timingMap = new BmsTimingMap(Enumerable.Range(0, 10).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+            [new BmsBpmEvent(default, 120, 0)],
             []);
 
         for (var i = 1; i < 10; i++)
         {
-            var prevMeasureTime = timingMap.ProjectTickToTime((i - 1) * 192);
-            var currMeasureTime = timingMap.ProjectTickToTime(i * 192);
+            var prevMeasureTime = timingMap.ProjectPositionToTime(BmsPosition.FromPulse((i - 1) * 4));
+            var currMeasureTime = timingMap.ProjectPositionToTime(BmsPosition.FromPulse(i * 4));
             var interval = currMeasureTime - prevMeasureTime;
 
             Assert.That(interval, Is.EqualTo(2000).Within(0.001),
@@ -1339,27 +1332,22 @@ public class BmsBeatmapDecoderTest
     public void TestInterMeasureTimeIntervalsUnaffectedByScroll()
     {
         // SCROLL changes must NOT affect inter-measure time intervals.
-        // Timing (ProjectTickToTime) ignores SCROLL entirely.
-        var timingMapWithScroll = new BmsTimingMap(
-            192,
-            Enumerable.Range(0, 5).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1.0)),
-            [new BmsBpmEvent(0, 120, 0)],
+        var timingMapWithScroll = new BmsTimingMap(Enumerable.Range(0, 5).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+            [new BmsBpmEvent(default, 120, 0)],
             [],
-            [new BmsScrollEvent(0, 0.5, 0), new BmsScrollEvent(384, 2.0, 0)],
+            [new BmsScrollEvent(default, 0.5, 0), new BmsScrollEvent(BmsPosition.FromPulse(8), 2.0, 0)],
             []);
 
-        var timingMapNoScroll = new BmsTimingMap(
-            192,
-            Enumerable.Range(0, 5).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1.0)),
-            [new BmsBpmEvent(0, 120, 0)],
+        var timingMapNoScroll = new BmsTimingMap(Enumerable.Range(0, 5).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+            [new BmsBpmEvent(default, 120, 0)],
             []);
 
         for (var i = 0; i < 4; i++)
         {
-            var timeWithScroll = timingMapWithScroll.ProjectTickToTime((i + 1) * 192)
-                                 - timingMapWithScroll.ProjectTickToTime(i * 192);
-            var timeNoScroll = timingMapNoScroll.ProjectTickToTime((i + 1) * 192)
-                               - timingMapNoScroll.ProjectTickToTime(i * 192);
+            var timeWithScroll = timingMapWithScroll.ProjectPositionToTime(BmsPosition.FromPulse((i + 1) * 4))
+                                 - timingMapWithScroll.ProjectPositionToTime(BmsPosition.FromPulse(i * 4));
+            var timeNoScroll = timingMapNoScroll.ProjectPositionToTime(BmsPosition.FromPulse((i + 1) * 4))
+                               - timingMapNoScroll.ProjectPositionToTime(BmsPosition.FromPulse(i * 4));
 
             Assert.That(timeWithScroll, Is.EqualTo(timeNoScroll).Within(0.001),
                 $"Measure {i} → {i + 1}: SCROLL must not affect time interval (with={timeWithScroll:F3}, without={timeNoScroll:F3})");
@@ -1369,27 +1357,18 @@ public class BmsBeatmapDecoderTest
     [Test]
     public void TestInterMeasureTimeIntervalsWithBpmChange()
     {
-        // BPM changes from 120 to 240 at tick 384 (start of measure 2).
-        // TickRes=192, measure=192 ticks.
-        // Measure 0 (tick 0-192):   2000ms at BPM 120
-        // Measure 1 (tick 192-384): 2000ms at BPM 120
-        // Measure 2 (tick 384-576): 1000ms at BPM 240
-        // Measure 3 (tick 576-768): 1000ms at BPM 240
-        //
-        // BPM event at tick 384: time = 0 + (384-0)*60000/120/48 = 4000 ms
-        const double tick384_time = 4000d;
-        var timingMap = new BmsTimingMap(
-            192,
-            Enumerable.Range(0, 5).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1.0)),
-            [new BmsBpmEvent(0, 120, 0), new BmsBpmEvent(384, 240, tick384_time)],
+
+        const double second_bar_time = 4000d;
+        var timingMap = new BmsTimingMap(Enumerable.Range(0, 5).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+            [new BmsBpmEvent(default, 120, 0), new BmsBpmEvent(BmsPosition.FromPulse(8), 240, second_bar_time)],
             []);
 
         var intervals = new[] { 2000d, 2000, 1000, 1000 };
 
         for (var i = 0; i < 4; i++)
         {
-            var prevTime = timingMap.ProjectTickToTime(i * 192);
-            var currTime = timingMap.ProjectTickToTime((i + 1) * 192);
+            var prevTime = timingMap.ProjectPositionToTime(BmsPosition.FromPulse(i * 4));
+            var currTime = timingMap.ProjectPositionToTime(BmsPosition.FromPulse((i + 1) * 4));
             var interval = currTime - prevTime;
 
             Assert.That(interval, Is.EqualTo(intervals[i]).Within(0.001),
@@ -1400,56 +1379,43 @@ public class BmsBeatmapDecoderTest
     [Test]
     public void TestInterMeasureTimeIntervalsWithStop()
     {
-        // STOP at tick 192 (measure boundary) with duration 2000ms freeze.
-        // The STOP takes effect after tick 192 is reached, so ProjectTickToTime(192)
-        // does NOT include it, but ProjectTickToTime(193) does.
-        // At constant BPM 120: ProjectTickToTime(192) = 2000ms (play time, no stop)
-        //                     ProjectTickToTime(193) = 2000 + 10.417 + 2000 = 4010.417ms
-        var timingMap = new BmsTimingMap(
-            192,
-            [
-                new BmsMeasureInfo(0, 0, 192, 1.0),
-                new BmsMeasureInfo(1, 192, 192, 1.0),
+
+        var timingMap = new BmsTimingMap([
+                new BmsMeasureInfo(0, default, BmsPosition.FromPulse(4)),
+                new BmsMeasureInfo(1, BmsPosition.FromPulse(4), BmsPosition.FromPulse(4)),
             ],
-            [new BmsBpmEvent(0, 120, 0)],
-            [new BmsStopEvent(192, 2000, 192, 120, 0)]);
+            [new BmsBpmEvent(default, 120, 0)],
+            [new BmsStopEvent(BmsPosition.FromPulse(4), 2000, 192, 120, 0)]);
 
-        // Time from tick 0 to tick 192: 2000ms play, STOP not included (at the boundary)
-        var measure0Time = timingMap.ProjectTickToTime(192) - timingMap.ProjectTickToTime(0);
+        var measure0Time = timingMap.ProjectPositionToTime(BmsPosition.FromPulse(4)) - timingMap.ProjectPositionToTime(default);
         Assert.That(measure0Time, Is.EqualTo(2000).Within(0.001),
-            $"Tick 0 → 192: expected 2000 ms (STOP is at tick 192, not before), got {measure0Time:F3} ms");
+            $"First measure: expected 2000 ms (STOP is at beat 4, not before), got {measure0Time:F3} ms");
 
-        // Time from tick 192 to tick 384 (includes the 2000ms STOP):
-        // play: (384-192) * 60000/120 / 48 = 2000ms, plus STOP: 2000ms = 4000ms total
-        var measure1Time = timingMap.ProjectTickToTime(384) - timingMap.ProjectTickToTime(192);
+        var measure1Time = timingMap.ProjectPositionToTime(BmsPosition.FromPulse(8)) - timingMap.ProjectPositionToTime(BmsPosition.FromPulse(4));
         Assert.That(measure1Time, Is.EqualTo(4000).Within(0.001),
-            $"Tick 192 → 384 with STOP: expected 4000 ms (2000 play + 2000 stop), got {measure1Time:F3} ms");
+            $"Second measure with STOP: expected 4000 ms (2000 play + 2000 stop), got {measure1Time:F3} ms");
     }
 
     [Test]
     public void TestInterMeasureTimeIntervalsWithVariableLengthRatios()
     {
-        // Measure 1 has 0.5× length (96 ticks at BPM 120 = 1000 ms).
-        // Other measures have 1.0× length (192 ticks at BPM 120 = 2000 ms).
-        var timingMap = new BmsTimingMap(
-            192,
-            [
-                new BmsMeasureInfo(0, 0, 192, 1.0),
-                new BmsMeasureInfo(1, 192, 96, 0.5),
-                new BmsMeasureInfo(2, 288, 192, 1.0),
-                new BmsMeasureInfo(3, 480, 192, 1.0),
+
+        var timingMap = new BmsTimingMap([
+                new BmsMeasureInfo(0, default, BmsPosition.FromPulse(4)),
+                new BmsMeasureInfo(1, BmsPosition.FromPulse(4), BmsPosition.FromPulse(2)),
+                new BmsMeasureInfo(2, BmsPosition.FromPulse(6), BmsPosition.FromPulse(4)),
+                new BmsMeasureInfo(3, BmsPosition.FromPulse(10), BmsPosition.FromPulse(4)),
             ],
-            [new BmsBpmEvent(0, 120, 0)],
+            [new BmsBpmEvent(default, 120, 0)],
             []);
 
-        // Measure 0: 192 ticks at BPM 120 = 2000ms
-        Assert.That(timingMap.ProjectTickToTime(192) - timingMap.ProjectTickToTime(0),
+        Assert.That(timingMap.ProjectPositionToTime(BmsPosition.FromPulse(4)) - timingMap.ProjectPositionToTime(default),
             Is.EqualTo(2000).Within(0.001));
-        // Measure 1: 96 ticks at BPM 120 = 1000ms
-        Assert.That(timingMap.ProjectTickToTime(288) - timingMap.ProjectTickToTime(192),
+
+        Assert.That(timingMap.ProjectPositionToTime(BmsPosition.FromPulse(6)) - timingMap.ProjectPositionToTime(BmsPosition.FromPulse(4)),
             Is.EqualTo(1000).Within(0.001));
-        // Measure 2: 192 ticks at BPM 120 = 2000ms
-        Assert.That(timingMap.ProjectTickToTime(480) - timingMap.ProjectTickToTime(288),
+
+        Assert.That(timingMap.ProjectPositionToTime(BmsPosition.FromPulse(10)) - timingMap.ProjectPositionToTime(BmsPosition.FromPulse(6)),
             Is.EqualTo(2000).Within(0.001));
     }
 
@@ -1748,7 +1714,7 @@ public class BmsBeatmapDecoderTest
 
         Assert.Multiple(() =>
         {
-            Assert.That(midiEvent.Time, Is.EqualTo(converted.TimingMap!.ProjectTickToTime(0)));
+            Assert.That(midiEvent.Time, Is.EqualTo(converted.TimingMap!.ProjectPositionToTime(default)));
             Assert.That(converted.SampleDefinitions[midiEvent.SampleKey].Path, Is.EqualTo("audio/midi-bgm.ogg"));
         });
     }
@@ -1776,7 +1742,7 @@ public class BmsBeatmapDecoderTest
             Assert.That(decoded.HitObjects.Single().StartTime, Is.Zero);
             Assert.That(decodedBms.BackgroundSampleEvents.Single().Time, Is.Zero);
             Assert.That(converted.HitObjects.Single().StartTime, Is.Zero);
-            Assert.That(converted.TimingMap!.ProjectTickToTime(0), Is.Zero);
+            Assert.That(converted.TimingMap!.ProjectPositionToTime(default), Is.Zero);
             Assert.That(converted.TimingMap.BpmEvents[0].Time, Is.Zero);
             Assert.That(converted.BackgroundSampleEvents.Single().Time, Is.Zero);
             Assert.That(((BmsLongNote)converted.HitObjects.Single()).EndTime, Is.EqualTo(1000));
@@ -1838,10 +1804,8 @@ public class BmsBeatmapDecoderTest
     [Test]
     public void TestNativeTimingMapBpmChangesScrollSpeed()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 130, 0), new BmsBpmEvent(192, 260, 0)],
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 130, 0), new BmsBpmEvent(BmsPosition.FromPulse(4), 260, 0)],
             []);
 
         const double one_measure_at130 = 60000d / 130 * 4;
@@ -1854,43 +1818,37 @@ public class BmsBeatmapDecoderTest
     [Test]
     public void TestNativeTimingMapHandlesExtremeHighBpmScrollSpeed()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 1_000_000, 0)],
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 1_000_000, 0)],
             []);
 
         const double one_measure_at_extreme_bpm = 60000d / 1_000_000 * 4;
 
-        Assert.That(timingMap.GetScrollPositionAtTime(one_measure_at_extreme_bpm), Is.EqualTo(timingMap.GetScrollPositionAtTick(192)).Within(0.001));
+        Assert.That(timingMap.GetScrollPositionAtTime(one_measure_at_extreme_bpm), Is.EqualTo(timingMap.GetScrollPositionAtBeat(4)).Within(0.001));
     }
 
     [Test]
     public void TestNativeTimingMapIgnoresZeroBpmEventForScrollSpeed()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 120, 0), new BmsBpmEvent(192, 0, 2000)],
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 120, 0), new BmsBpmEvent(BmsPosition.FromPulse(4), 0, 2000)],
             []);
 
         var scrollBeforeZero = timingMap.GetScrollPositionAtTime(3000) - timingMap.GetScrollPositionAtTime(2000);
-        var expectedAt120Bpm = timingMap.GetScrollPositionAtTick(288) - timingMap.GetScrollPositionAtTick(192);
+        var expectedAt120Bpm = timingMap.GetScrollPositionAtBeat(6) - timingMap.GetScrollPositionAtBeat(4);
 
         Assert.That(scrollBeforeZero, Is.EqualTo(expectedAt120Bpm).Within(0.001));
     }
 
     [Test]
-    public void TestNativeTimingMapKeepsTickSpacingAcrossBpmChanges()
+    public void TestNativeTimingMapKeepsBeatSpacingAcrossBpmChanges()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 130, 0), new BmsBpmEvent(192, 260, 0)],
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 130, 0), new BmsBpmEvent(BmsPosition.FromPulse(4), 260, 0)],
             []);
 
-        var firstMeasureDistance = timingMap.GetScrollPositionAtTick(192) - timingMap.GetScrollPositionAtTick(0);
-        var secondMeasureDistance = timingMap.GetScrollPositionAtTick(384) - timingMap.GetScrollPositionAtTick(192);
+        var firstMeasureDistance = timingMap.GetScrollPositionAtBeat(4) - timingMap.GetScrollPositionAtBeat(0);
+        var secondMeasureDistance = timingMap.GetScrollPositionAtBeat(8) - timingMap.GetScrollPositionAtBeat(4);
 
         Assert.That(secondMeasureDistance, Is.EqualTo(firstMeasureDistance).Within(0.001));
     }
@@ -1909,11 +1867,9 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var timingMap = converted.TimingMap!;
 
-        Assert.That(timingMap.TickResolution, Is.EqualTo(192));
-        Assert.That(timingMap.Measures.Single(m => m.Index == 1).LengthRatio, Is.EqualTo(0.5));
-        Assert.That(timingMap.Measures.Single(m => m.Index == 1).LengthTicks, Is.EqualTo(96));
+        Assert.That(timingMap.Measures.Single(m => m.Index == 1).PlaybackBeats, Is.EqualTo(2));
         Assert.That(timingMap.StopEvents, Has.Count.EqualTo(1));
-        Assert.That(timingMap.StopEvents[0].Tick, Is.EqualTo(192));
+        Assert.That(timingMap.StopEvents[0].Position, Is.EqualTo(BmsPosition.FromCell(1)));
         Assert.That(timingMap.StopEvents[0].StopValue, Is.EqualTo(192));
         Assert.That(timingMap.StopEvents[0].Bpm, Is.EqualTo(120));
         Assert.That(timingMap.StopEvents[0].Duration, Is.EqualTo(2000).Within(0.001));
@@ -1923,28 +1879,24 @@ public class BmsBeatmapDecoderTest
     [Test]
     public void TestNativeTimingMapPreservesSubOneBpmScrollSpeed()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 130, 0), new BmsBpmEvent(0, 0.25, 0, 1)],
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 130, 0), new BmsBpmEvent(default, 0.25, 0, 1)],
             []);
 
         const double one_beat_at_quarter_bpm = 60000d / 0.25;
 
         Assert.That(timingMap.ScrollReferenceBpm, Is.EqualTo(130).Within(0.000001));
-        Assert.That(timingMap.GetScrollPositionAtTime(one_beat_at_quarter_bpm), Is.EqualTo(timingMap.GetScrollPositionAtTick(48)).Within(0.001));
+        Assert.That(timingMap.GetScrollPositionAtTime(one_beat_at_quarter_bpm), Is.EqualTo(timingMap.GetScrollPositionAtBeat(1)).Within(0.001));
     }
 
     [Test]
     public void TestNativeTimingMapStopFreezesScrollPosition()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 120, 0)],
-            [new BmsStopEvent(192, 2000, 192, 120, 0)]);
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 120, 0)],
+            [new BmsStopEvent(BmsPosition.FromPulse(4), 2000, 192, 120, 0)]);
 
-        var stoppedPosition = timingMap.GetScrollPositionAtTick(192);
+        var stoppedPosition = timingMap.GetScrollPositionAtBeat(4);
 
         Assert.That(timingMap.GetScrollPositionAtTime(2500), Is.EqualTo(stoppedPosition).Within(0.001));
         Assert.That(timingMap.GetScrollPositionAtTime(3999), Is.EqualTo(stoppedPosition).Within(0.001));
@@ -1954,14 +1906,12 @@ public class BmsBeatmapDecoderTest
     [Test]
     public void TestNativeTimingMapUsesHeaderBpmAsScrollReference()
     {
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 120, 0), new BmsBpmEvent(0, 240, 0, 1)],
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 120, 0), new BmsBpmEvent(default, 240, 0, 1)],
             []);
 
         Assert.That(timingMap.ScrollReferenceBpm, Is.EqualTo(120));
-        Assert.That(timingMap.GetScrollPositionAtTick(192), Is.EqualTo(2000).Within(0.001));
+        Assert.That(timingMap.GetScrollPositionAtBeat(4), Is.EqualTo(2000).Within(0.001));
     }
 
     [Test]
@@ -2026,7 +1976,7 @@ public class BmsBeatmapDecoderTest
         {
             Assert.That(decoded.HitObjects.Select(h => h.StartTime), Is.EqualTo([500, 1000]));
             Assert.That(converted.HitObjects.Select(h => h.StartTime), Is.EqualTo([500, 1000]));
-            Assert.That(converted.TimingMap!.ProjectTickToTime(0), Is.Zero);
+            Assert.That(converted.TimingMap!.ProjectPositionToTime(default), Is.Zero);
             Assert.That(converted.BackgroundSampleEvents.Single().Time, Is.Zero);
         });
     }
@@ -2293,20 +2243,18 @@ public class BmsBeatmapDecoderTest
     public void TestScrollAndSpeedFactorsIndependent()
     {
         // SCROLL affects scroll position rate. SPEED does NOT — it's a display multiplier.
-        var timingMap = new BmsTimingMap(
-            192,
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 120, 0)],
             [],
-            [new BmsBpmEvent(0, 120, 0)],
-            [],
-            [new BmsScrollEvent(0, 2.0, 0)],
-            [new BmsSpeedEvent(0, 3.0, 0)]);
+            [new BmsScrollEvent(default, 2.0, 0)],
+            [new BmsSpeedEvent(default, 3.0, 0)]);
 
         Assert.That(timingMap.GetScrollFactorAtTime(1000), Is.EqualTo(2.0));
         Assert.That(timingMap.GetSpeedFactorAtTime(1000), Is.EqualTo(3.0));
 
         // SCROLL 2× affects rate; SPEED does not.
         var advance = timingMap.GetScrollPositionAtTime(3000) - timingMap.GetScrollPositionAtTime(1000);
-        var timingMapBase = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [], [], []);
+        var timingMapBase = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [], [], []);
         var baseAdvance = timingMapBase.GetScrollPositionAtTime(3000) - timingMapBase.GetScrollPositionAtTime(1000);
         Assert.That(advance, Is.EqualTo(baseAdvance * 2.0).Within(0.001));
     }
@@ -2326,24 +2274,22 @@ public class BmsBeatmapDecoderTest
 
         Assert.That(timingMap.ScrollEvents, Has.Count.EqualTo(1));
         Assert.That(timingMap.ScrollEvents[0].Factor, Is.EqualTo(0.5));
-        Assert.That(timingMap.ScrollEvents[0].Tick, Is.GreaterThan(0));
+        Assert.That(timingMap.ScrollEvents[0].Position, Is.GreaterThan(default(BmsPosition)));
     }
 
     [Test]
     public void TestScrollFactorAffectsScrollPosition()
     {
         // SCROLL changes the scroll coordinate rate (unlike SPEED which is a display multiplier).
-        var timingMap = new BmsTimingMap(
-            192,
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 120, 0)],
             [],
-            [new BmsBpmEvent(0, 120, 0)],
-            [],
-            [new BmsScrollEvent(0, 2.0, 0)],
+            [new BmsScrollEvent(default, 2.0, 0)],
             []);
 
         var advanceWithScroll = timingMap.GetScrollPositionAtTime(3000) - timingMap.GetScrollPositionAtTime(1000);
 
-        var timingMapNoScroll = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [], [], []);
+        var timingMapNoScroll = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [], [], []);
         var advanceNoScroll = timingMapNoScroll.GetScrollPositionAtTime(3000) - timingMapNoScroll.GetScrollPositionAtTime(1000);
 
         // Scroll factor 2× doubles the scroll coordinate advance rate.
@@ -2354,69 +2300,29 @@ public class BmsBeatmapDecoderTest
     [Test]
     public void TestScrollFactorStoredAndQueryable()
     {
-        var timingMap = new BmsTimingMap(
-            192,
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 120, 0)],
             [],
-            [new BmsBpmEvent(0, 120, 0)],
-            [],
-            [new BmsScrollEvent(192, 0.5, 0), new BmsScrollEvent(384, -1.0, 0)],
+            [new BmsScrollEvent(BmsPosition.FromPulse(4), 0.5, 0), new BmsScrollEvent(BmsPosition.FromPulse(8), -1.0, 0)],
             []);
 
-        // Tick 192 at BPM 120 → time 2000ms. Before that, default 1.0.
         Assert.That(timingMap.GetScrollFactorAtTime(500), Is.EqualTo(1.0).Within(0.001));
         Assert.That(timingMap.GetScrollFactorAtTime(2500), Is.EqualTo(0.5).Within(0.001));
-        // Tick 384 at BPM 120 → time 4000ms.
+
         Assert.That(timingMap.GetScrollFactorAtTime(5000), Is.EqualTo(-1.0).Within(0.001));
     }
 
     [Test]
-    public void TestScrollPositionAtTimeMatchesVisualScrollPositionAtTick()
+    public void TestBarLinesFollowScrollChanges()
     {
-        // When SCROLL != 1.0, GetScrollPositionAtTime(ProjectTickToTime(t))
-        // must equal GetVisualScrollPositionAtTick(t) for every tick,
-        // otherwise CurrentScrollPosition has discontinuities at SCROLL boundaries.
-        // This chart has SCROLL 2× from tick 0, with BPM 120.
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 120, 0)],
-            [],
-            [new BmsScrollEvent(0, 2.0, 0)],
-            []);
+        long[] beats = [0, 10, 20, 40, 50, 60, 80];
+        var map = BmsTimingMap.FromSortedEvents([], [new(default, 120, 0)], [],
+            [new(default, 0.5, 0), new(BmsPosition.FromPulse(40), -1, 1), new(BmsPosition.FromPulse(40), 2, 2)], [], 120,
+            barLines: beats.Select(BmsPosition.FromPulse).ToArray());
 
-        // verify at several tick positions
-        foreach (var tick in new long[] { 0, 192, 384, 960, 1920 })
-        {
-            var time = timingMap.ProjectTickToTime(tick);
-            var fromTime = timingMap.GetScrollPositionAtTime(time);
-            var fromTick = timingMap.GetVisualScrollPositionAtTick(tick);
-            Assert.That(fromTime, Is.EqualTo(fromTick).Within(0.001),
-                $"Mismatch at tick {tick}: GetScrollPositionAtTime({time:F3})={fromTime:F3} vs GetVisualScrollPositionAtTick({tick})={fromTick:F3}");
-        }
-    }
-
-    [Test]
-    public void TestScrollPositionAtTimeMatchesVisualScrollPositionAtTickWithScrollChange()
-    {
-        // SCROLL changes at tick 4800 from 0.5 to 2.0, BPM 130.
-        // This exercises the case where previous segments have SCROLL != 1.0,
-        // which previously caused a discontinuity because StartTick was raw BMS ticks.
-        var timingMap = new BmsTimingMap(
-            480,
-            [],
-            [new BmsBpmEvent(0, 130, 0)],
-            [],
-            [new BmsScrollEvent(0, 0.5, 0), new BmsScrollEvent(4800, 2.0, 0)],
-            []);
-
-        foreach (var tick in new long[] { 0, 1200, 2400, 4800, 6000, 7200, 9600 })
-        {
-            var time = timingMap.ProjectTickToTime(tick);
-            var fromTime = timingMap.GetScrollPositionAtTime(time);
-            var fromTick = timingMap.GetVisualScrollPositionAtTick(tick);
-            Assert.That(fromTime, Is.EqualTo(fromTick).Within(0.001),
-                $"Mismatch at tick {tick}: GetScrollPositionAtTime({time:F3})={fromTime:F3} vs GetVisualScrollPositionAtTick({tick})={fromTick:F3}");
-        }
+        var lines = map.ProjectBarLines();
+        Assert.That(lines.Select(line => line.Time), Is.EqualTo(beats.Select(beat => map.ProjectPositionToTime(BmsPosition.FromPulse(beat)))));
+        Assert.That(lines.Select(line => line.ScrollPosition), Is.EqualTo(new double[] { 0, 2500, 5000, 10000, 20000, 30000, 50000 }).Within(1e-8));
     }
 
     [Test]
@@ -2531,17 +2437,15 @@ public class BmsBeatmapDecoderTest
     public void TestSpeedFactorDoesNotAffectScrollPosition()
     {
         // SPEED is a ScrollSpeedMultiplier — it does NOT change scroll position coordinates.
-        var timingMap = new BmsTimingMap(
-            192,
-            [],
-            [new BmsBpmEvent(0, 120, 0)],
+        var timingMap = new BmsTimingMap([],
+            [new BmsBpmEvent(default, 120, 0)],
             [],
             [],
-            [new BmsSpeedEvent(0, 3.0, 0)]);
+            [new BmsSpeedEvent(default, 3.0, 0)]);
 
         var advance = timingMap.GetScrollPositionAtTime(3000) - timingMap.GetScrollPositionAtTime(1000);
 
-        var timingMapNoSpeed = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [], [], []);
+        var timingMapNoSpeed = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [], [], []);
         var advanceNoSpeed = timingMapNoSpeed.GetScrollPositionAtTime(3000) - timingMapNoSpeed.GetScrollPositionAtTime(1000);
 
         // Speed does NOT affect scroll position rate.
@@ -2655,7 +2559,7 @@ public class BmsBeatmapDecoderTest
     }
 
     [Test]
-    public void TestTickResolutionExpandsForPayloadDivisions()
+    public void TestPayloadDivisionsKeepExactPositionsOnTheMusicalTimeline()
     {
         var beatmap = decode("""
                              #BPM 120
@@ -2664,11 +2568,71 @@ public class BmsBeatmapDecoderTest
 
         var first = (BmsHitObject)beatmap.HitObjects[0];
         var last = (BmsHitObject)beatmap.HitObjects[^1];
-        var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
 
-        Assert.That(converted.TimingMap!.TickResolution, Is.EqualTo(960));
-        Assert.That(first.StartTime, Is.EqualTo(converted.TimingMap.ProjectTickToTime(960)).Within(0.001));
-        Assert.That(last.StartTime, Is.EqualTo(converted.TimingMap.ProjectTickToTime(1728)).Within(0.001));
+        Assert.That(first.StartTime, Is.EqualTo(2000).Within(0.001));
+        Assert.That(last.StartTime, Is.EqualTo(3600).Within(0.001));
+    }
+
+    [Test]
+    public void TestPrimePayloadDivisionsRemainDistinctAcrossRows()
+    {
+        int[] divisions = [7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61];
+        var chart = string.Join('\n', divisions.SelectMany((count, index) => new[]
+        {
+            $"#{index:D3}02:0.00048828125",
+            $"#{index:D3}11:{string.Concat(Enumerable.Repeat("01", count))}",
+        }).Prepend("#BPM 120"));
+        var notes = decode(chart).HitObjects;
+        var expected = divisions.SelectMany((count, measure) => Enumerable.Range(0, count)
+            .Select(index => (measure + index / (double)count) * 2000 / 2048));
+
+        Assert.That(notes.Select(note => note.StartTime), Is.EqualTo(expected).Within(1e-9));
+        Assert.That(BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(chart)).TotalObjectCount, Is.EqualTo(divisions.Sum()));
+    }
+
+    [Test]
+    public void TestFractionalTimingEventsPreserveCoincidentBpmAndStopOrder()
+    {
+        var beatmap = decode("""
+                            #BPM 120
+                            #BPM01 240
+                            #STOP01 48
+                            #00102:0.00048828125
+                            #00108:0000010000
+                            #00109:00000000010000000000
+                            #00111:0102030405
+                            """);
+        var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
+        var notes = converted.HitObjects.OfType<BmsNote>().OrderBy(note => note.StartTime).ToArray();
+        var bpmChange = converted.TimingMap!.BpmEvents.Single(evt => evt.Bpm == 240);
+        var stop = converted.TimingMap.StopEvents.Single();
+
+        Assert.That(bpmChange.Time, Is.EqualTo(2000.390625).Within(0.000001));
+        Assert.That(stop.Duration, Is.EqualTo(250).Within(0.000001));
+        Assert.That(notes.Select(note => note.StartTime), Is.EqualTo(new[] { 2000d, 2000.1953125, 2000.390625, 2250.48828125, 2250.5859375 }).Within(0.000001));
+    }
+
+    [Test]
+    public void TestTinyMeasuresPreservePayloadTimingAndLastCollision()
+    {
+        const string chart = """
+                            #BPM 140
+                            #00102:0.00048828125
+                            #00111:0102030405
+                            #00111:060708090A
+                            """;
+        var decoded = decode(chart);
+        var converted = (BmsBeatmap)new BmsBeatmapConverter(decoded, new BmsRuleset()).Convert();
+        var notes = converted.HitObjects.OfType<BmsNote>().OrderBy(note => note.StartTime).ToArray();
+        var interval = 60000d / 140 * 4 * 0.00048828125 / 5;
+
+        Assert.That(notes, Has.Length.EqualTo(5));
+        Assert.That(notes.Select(note => note.SampleKey), Is.EqualTo([BmsChartParser.Enc("06"), BmsChartParser.Enc("07"), BmsChartParser.Enc("08"), BmsChartParser.Enc("09"), BmsChartParser.Enc("0A")]));
+        Assert.That(notes.Select(note => note.StartTime).Distinct().Count(), Is.EqualTo(5));
+        for (var i = 1; i < notes.Length; i++)
+            Assert.That(notes[i].StartTime - notes[i - 1].StartTime, Is.EqualTo(interval).Within(0.000001));
+        Assert.That(new BmsAutoGenerator(converted).Generate().Frames, Has.Count.EqualTo(10));
+        Assert.That(BmsChartParser.ParseImportSummary(Encoding.UTF8.GetBytes(chart)).TotalObjectCount, Is.EqualTo(5));
     }
 
     [Test]
@@ -2733,9 +2697,9 @@ public class BmsBeatmapDecoderTest
 
         Assert.That(beatmap.Bga.BitmapDefinitions[BmsChartParser.Enc("01")], Is.EqualTo("_aragami_bga.mpg"));
         Assert.That(beatmap.Bga.BitmapDefinitions[BmsChartParser.Enc("02")], Is.EqualTo("_miss.bmp"));
-        Assert.That(beatmap.Bga.Events.Select(e => (e.Layer, e.DefinitionKey, e.Tick)), Is.EqualTo([
-            (BmsBgaLayer.Base, BmsChartParser.Enc("01"), 312L),
-            (BmsBgaLayer.Poor, BmsChartParser.Enc("02"), 312L),
+        Assert.That(beatmap.Bga.Events.Select(e => (e.Layer, e.DefinitionKey, e.Position)), Is.EqualTo([
+            (BmsBgaLayer.Base, BmsChartParser.Enc("01"), BmsPosition.FromCell(1, 5, 8)),
+            (BmsBgaLayer.Poor, BmsChartParser.Enc("02"), BmsPosition.FromCell(1, 5, 8)),
         ]));
     }
 

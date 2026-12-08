@@ -19,8 +19,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.BeatmapTest.Decoding;
 [NonParallelizable]
 public class BmsTimingMapQueryTest
 {
-    private const string caution_lifetimes = "AC70CA94E712020E4426A5E8A0642FC9444C2238440A6C1997F91E69FB1C955B";
-    private const string scrollplus_lifetimes = "C4C9D8B5BDD4723152B05AC28FD0AC689715C8EE50B9DAA0B2A817D5083FE88F";
+    private const string caution_lifetimes = "392FB45DB922ECB59868FEA8CFABD1FB225FED2C5187CD5389E0B941780087E4";
+    private const string scrollplus_lifetimes = "68166AA7C1DCB45A7DB32ECFABA11EBE5ED4AA2F41222E4F0591D9B4F61B1191";
 
     private static int binarySearches;
     private static BmsTimingMap observedMap;
@@ -153,8 +153,8 @@ public class BmsTimingMapQueryTest
     [Category("JudgementInstrumentation")]
     public void DistantForwardQueriesUseBinarySearchWhileNearbyPlaybackKeepsWalking()
     {
-        var bpms = Enumerable.Range(0, 4096).Select(i => new BmsBpmEvent(i * 48, 120, i * 500));
-        var map = new BmsTimingMap(192, [new(0, 0, 192, 1)], bpms, [], [], [], 120);
+        var bpms = Enumerable.Range(0, 4096).Select(i => new BmsBpmEvent(BmsPosition.FromPulse(i), 120, i * 500));
+        var map = new BmsTimingMap([new(0, default, BmsPosition.FromPulse(4))], bpms, [], [], [], 120);
         const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
         using var probe = new ScopedMethodProbe(typeof(BmsTimingMap).GetMethod("findPointByBinarySearch", instance)!,
             typeof(BmsTimingMapQueryTest).GetMethod(nameof(countBinarySearch), BindingFlags.Static | BindingFlags.NonPublic)!);
@@ -206,10 +206,10 @@ public class BmsTimingMapQueryTest
         {
             // Select from immutable intervals independently of the map's walking cursor.
             var point = time < points[0].Time ? points[0] : points.Last(candidate => candidate.Time <= time);
-            var advance = (time - point.Time) * (point.Bpm * (map.TickResolution / 4d)) / 60000;
+            var advance = (time - point.Time) * point.Bpm / 60000;
             var expectedScroll = point.IsStop ? point.ScrollPos
                 : advance * point.ScrollFactor * point.ScrollDir * (60000 / map.ScrollReferenceBpm)
-                  / (map.TickResolution / 4d) + point.ScrollPos;
+                  + point.ScrollPos;
             Assert.That(map.GetScrollPositionAtTime(time), Is.EqualTo(expectedScroll).Within(1e-7), $"scroll at {time}");
             Assert.That(map.GetSpeedFactorAtTime(time), Is.EqualTo(point.SpeedFactor), $"speed at {time}");
             Assert.That(map.GetScrollFactorAtTime(time), Is.EqualTo(point.ScrollFactor), $"factor at {time}");
@@ -219,11 +219,11 @@ public class BmsTimingMapQueryTest
 
     private static BmsTimingMap createMap(int count)
     {
-        var bpms = Enumerable.Range(0, count).Select(i => new BmsBpmEvent(i * 37, i % 3 == 0 ? -150 : 180, i * 500, i));
-        var stops = Enumerable.Range(0, count / 2).Select(i => new BmsStopEvent(i * 74, i % 4 == 0 ? 0 : 20, 0, 150, i));
-        var scrolls = Enumerable.Range(0, count / 2).Select(i => new BmsScrollEvent(i * 74 + 1, i % 5 * .5 - .5, i));
-        var speeds = Enumerable.Range(0, count / 2).Select(i => new BmsSpeedEvent(i * 74 + 2, i % 4 * .5, i));
-        return new BmsTimingMap(192, [new(0, 0, 192, 1)], bpms, stops, scrolls, speeds, 150);
+        var bpms = Enumerable.Range(0, count).Select(i => new BmsBpmEvent(BmsPosition.FromPulse(i * 37) / 48, i % 3 == 0 ? -150 : 180, i * 500, i));
+        var stops = Enumerable.Range(0, count / 2).Select(i => new BmsStopEvent(BmsPosition.FromPulse(i * 37) / 24, i % 4 == 0 ? 0 : 20, 0, 150, i));
+        var scrolls = Enumerable.Range(0, count / 2).Select(i => new BmsScrollEvent(BmsPosition.FromPulse(i * 74 + 1) / 48, i % 5 * .5 - .5, i));
+        var speeds = Enumerable.Range(0, count / 2).Select(i => new BmsSpeedEvent(BmsPosition.FromPulse(i * 74 + 2) / 48, i % 4 * .5, i));
+        return new BmsTimingMap([new(0, default, BmsPosition.FromPulse(4))], bpms, stops, scrolls, speeds, 150);
     }
 
     private readonly record struct Point(double Time, double ScrollPos, double Bpm, double ScrollFactor,
@@ -235,7 +235,7 @@ public class BmsTimingMapQueryTest
         return values.Cast<object>().Select(value =>
         {
             T field<T>(string name) => (T)value.GetType().GetField(name)!.GetValue(value)!;
-            var scrollPosition = field<double>("ScrollTick") * (60000 / map.ScrollReferenceBpm) / (map.TickResolution / 4d);
+            var scrollPosition = field<double>("ScrollBeats") * (60000 / map.ScrollReferenceBpm);
             return new Point(field<double>("Time"), scrollPosition, field<double>("Bpm"),
                 field<double>("ScrollFactor"), field<double>("SpeedFactor"), field<int>("ScrollDir"), field<bool>("IsStop"));
         }).ToArray();

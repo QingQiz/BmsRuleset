@@ -3,12 +3,10 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Graphics.UserInterface;
-using osu.Game.Overlays.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 using osu.Game.Rulesets.BmsRuleset.IO.Import;
@@ -28,7 +26,6 @@ public partial class TestSceneBmsCourseSelect
         Task import = null!;
         BeatmapInfo chart = null!;
         BmsPracticeSetupOverlay setup = null!;
-        OsuDropdown<int> snapInput = null!;
         var exactStart = 0d;
         var exactEnd = 0d;
         var measureStart = 0d;
@@ -54,9 +51,10 @@ public partial class TestSceneBmsCourseSelect
                 #TITLE Practice Precision
                 #ARTIST Test
                 #BPM 130
-                #00011:01
-                #00112:01
-                #00213:01
+                #00011:00010000
+                #00112:000100
+                #00113:00010000
+                #00213:00000001
                 #00814:01
                 """);
             import = new BmsFileImporter(Realm, LocalStorage).Import(directory);
@@ -79,9 +77,9 @@ public partial class TestSceneBmsCourseSelect
         AddStep("select exact musical grid boundaries", () =>
         {
             var full = BmsPracticeSession.GetFullBeatmap(songSelect.Beatmap.Value, setup.SelectedMods);
-            var grid = BmsPracticeGrid.Create(full.TimingMap).Lines;
-            exactStart = grid.Single(line => line.Measure == 0 && line.Subdivision == 1).Time;
-            exactEnd = grid.Single(line => line.Measure == 2 && line.Subdivision == 3).Time;
+            var grid = BmsPracticeGrid.Create(full.TimingMap).VisibleLines(0, double.PositiveInfinity, 0).ToArray();
+            exactStart = grid.First(line => line.Measure == 0 && !line.IsMeasureLine).Time;
+            exactEnd = grid.Last(line => line.Measure == 2 && !line.IsMeasureLine).Time;
             measureStart = grid.Single(line => line.Measure == 1 && line.IsMeasureLine).Time;
             measureDuration = grid.Single(line => line.Measure == 2 && line.IsMeasureLine).Time - measureStart;
             setup.SelectionChart.RangeChanged?.Invoke(exactStart, exactEnd);
@@ -94,26 +92,11 @@ public partial class TestSceneBmsCourseSelect
             setup.StartTimeInput.Text = BmsStrings.PracticeInputTime(exactStart + 500).ToString();
         });
         AddAssert("end retains all grid precision", () => setup.Settings.EndTime, () => Is.EqualTo(exactEnd));
-        AddStep("choose measure snapping", () =>
-        {
-            snapInput = setup.ChildrenOfType<OsuDropdown<int>>().Single(dropdown => dropdown.Items.SequenceEqual([0, 4, 8, 12, 16, 24, 32, 48, 64]));
-            snapInput.Current.Value = 0;
-        });
-        AddAssert("selector uses measure grid", () => setup.SelectionChart.SnapDivisor == 0);
-        AddStep("commit end time between measure lines", () => commitTime(setup.EndTimeInput, measureStart + measureDuration * 1.2));
-        AddAssert("end snaps to nearest measure", () => setup.Settings.EndTime, () => Is.EqualTo(measureStart + measureDuration).Within(0.000001));
-        AddAssert("committing end preserves exact start", () => setup.Settings.StartTime, () => Is.EqualTo(exactStart));
-        AddStep("commit start time between measure lines", () => commitTime(setup.StartTimeInput, measureStart + measureDuration * 0.2));
-        AddAssert("start snaps to nearest measure", () => setup.Settings.StartTime, () => Is.EqualTo(measureStart).Within(0.000001));
-        AddAssert("committing start preserves exact end", () => setup.Settings.EndTime, () => Is.EqualTo(exactEnd));
-        AddStep("choose twelfth-note snapping", () => snapInput.Current.Value = 12);
-        AddStep("commit time near a triplet grid position", () => commitTime(setup.StartTimeInput, measureStart + measureDuration / 12 + 20));
-        AddAssert("start uses twelfth-note division", () => setup.Settings.StartTime, () => Is.EqualTo(measureStart + measureDuration / 12).Within(0.000001));
-        AddAssert("triplet commit preserves exact end", () => setup.Settings.EndTime, () => Is.EqualTo(exactEnd));
-        AddStep("choose twenty-fourth-note snapping", () => snapInput.Current.Value = 24);
-        AddStep("commit end near a smaller triplet position", () => commitTime(setup.EndTimeInput, measureStart + measureDuration * (1 + 5d / 24) + 15));
-        AddAssert("end uses twenty-fourth-note division", () => setup.Settings.EndTime, () => Is.EqualTo(measureStart + measureDuration * (1 + 5d / 24)).Within(0.000001));
-        AddAssert("smaller triplet commit preserves exact start", () => setup.Settings.StartTime, () => Is.EqualTo(exactStart));
+        AddStep("commit near a subdivision shared by triplets and quarters", () =>
+            commitTime(setup.StartTimeInput, measureStart + measureDuration / 12 + 20));
+        AddAssert("start uses the automatic twelfth grid", () => setup.Settings.StartTime,
+            () => Is.EqualTo(measureStart + measureDuration / 12).Within(0.000001));
+        AddAssert("committing start preserves the exact end", () => setup.Settings.EndTime, () => Is.EqualTo(exactEnd));
         AddStep("commit free time with alt enter", () => commitTime(setup.StartTimeInput, 2222, true));
         AddAssert("alt enter preserves manually entered time", () => setup.Settings.StartTime, () => Is.EqualTo(2222).Within(0.000001));
         AddAssert("free time stays outside selected musical grid", () => Math.Abs(setup.Settings.StartTime - setup.SelectionChart.SnapTime(2222)) > 1);

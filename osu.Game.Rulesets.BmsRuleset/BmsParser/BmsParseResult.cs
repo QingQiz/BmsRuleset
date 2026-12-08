@@ -41,7 +41,7 @@ public sealed record BmsParseResult(
 public readonly record struct BmsBranchDecision(int MaxValue, int SelectedValue);
 
 public readonly record struct BmsParsedHitObject(
-    long Tick,
+    BmsPosition Position,
     double StartTime,
     double Duration,
     int Column,
@@ -81,7 +81,7 @@ public readonly record struct BmsBgaDefinition(
     int DestinationX,
     int DestinationY);
 
-public sealed record BmsBgaEvent(double Time, long Tick, int DefinitionKey, BmsBgaLayer Layer, int Sequence)
+public sealed record BmsBgaEvent(double Time, BmsPosition Position, int DefinitionKey, BmsBgaLayer Layer, int Sequence)
 {
     public double EndTime { get; init; } = double.PositiveInfinity;
 
@@ -99,7 +99,7 @@ public enum BmsBgaTrigger
     Miss,
 }
 
-public sealed record BmsBgaOpacityEvent(double Time, long Tick, BmsBgaLayer Layer, float Opacity, int Sequence);
+public sealed record BmsBgaOpacityEvent(double Time, BmsPosition Position, BmsBgaLayer Layer, float Opacity, int Sequence);
 
 public enum BmsBgaLayer
 {
@@ -118,6 +118,6 @@ public enum BmsPoorBgaMode
     Off = 2,
 }
 
-public readonly record struct BmsScrollEvent(long Tick, double Factor, int Sequence);
+public readonly record struct BmsScrollEvent(BmsPosition Position, double Factor, int Sequence);
 
-public readonly record struct BmsSpeedEvent(long Tick, double Factor, int Sequence);
+public readonly record struct BmsSpeedEvent(BmsPosition Position, double Factor, int Sequence);

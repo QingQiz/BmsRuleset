@@ -2,6 +2,7 @@ using System;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
@@ -14,11 +15,11 @@ public sealed partial class BmsMeasureLine : CompositeDrawable
     private BmsStage? stage;
 
     // Two coordinate representations of the same measure line:
-    //   scrollAtTick — tick-based scroll coordinate (used in normal BPM-aware mode)
-    //   timeAtTick   — projected real time          (used in constant-scroll mode)
+    //   scrollPosition — musical scroll coordinate (used in normal BPM-aware mode)
+    //   lineTime   — projected real time          (used in constant-scroll mode)
     // Progress = chosenValue - CurrentScrollPosition/Time.Current.
-    private double scrollAtTick;
-    private double timeAtTick;
+    private double scrollPosition;
+    private double lineTime;
 
     private float lastY = float.NaN;
     private float lastWidth = float.NaN;
@@ -40,12 +41,12 @@ public sealed partial class BmsMeasureLine : CompositeDrawable
         };
     }
 
-    internal void Apply(BmsMeasureLineContainer.MeasureLineInfo info, BmsGameplayScrollController scrollController, BmsStage stage)
+    internal void Apply(BmsBarLine info, BmsGameplayScrollController scrollController, BmsStage stage)
     {
         this.scrollController = scrollController;
         this.stage = stage;
-        scrollAtTick = info.ScrollPosition;
-        timeAtTick = info.Time;
+        scrollPosition = info.ScrollPosition;
+        lineTime = info.Time;
     }
 
     protected override void Update()
@@ -64,11 +65,11 @@ public sealed partial class BmsMeasureLine : CompositeDrawable
         }
 
         var progress = scrollController.ConstantScrollActive
-            ? timeAtTick - scrollController.CurrentScrollPosition
-            : scrollAtTick - scrollController.CurrentScrollPosition;
+            ? lineTime - scrollController.CurrentScrollPosition
+            : scrollPosition - scrollController.CurrentScrollPosition;
 
         // STOP and reverse scroll can keep a past measure at or above the judgement line.
-        if (scrollController.DisplayTime > timeAtTick || progress < 0 || !scrollController.IsTimelineVisible(timeAtTick))
+        if (scrollController.DisplayTime > lineTime || progress < 0 || !scrollController.IsTimelineVisible(lineTime))
         {
             if (lastAlpha != 0)
             {

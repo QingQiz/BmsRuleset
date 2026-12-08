@@ -1,175 +1,179 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 
-public readonly record struct BmsPracticeGridLine(double Time, int Measure, int Subdivision, bool IsMeasureLine);
+/// <param name="Time">Playback time in milliseconds before a STOP at this line.</param>
+/// <param name="Measure">Zero-based source measure index.</param>
+/// <param name="IsMeasureLine">True for an opening or closing bar line.</param>
+public readonly record struct BmsPracticeGridLine(double Time, int Measure, bool IsMeasureLine);
 
 public sealed class BmsPracticeGrid
 {
-    public BmsPracticeGridLine[] Lines { get; }
+    /// <summary>Projection used by this chart, or null for an empty grid.</summary>
+    private readonly BmsTimingMap? timing;
 
-    internal double[] SnapTimes { get; }
+    /// <summary>Opening times in milliseconds and the final closing time.</summary>
+    private readonly double[] barTimes;
 
-    private readonly double[] snapBoundaries;
-
-    private BmsPracticeGrid(BmsPracticeGridLine[] lines, double[] snapBoundaries)
+    private BmsPracticeGrid(BmsTimingMap? timingMap)
     {
-        Lines = lines;
-        SnapTimes = lines.Select(line => line.Time).Distinct().Order().ToArray();
-        this.snapBoundaries = snapBoundaries;
+        if (timingMap == null || timingMap.Measures.Count == 0 || timingMap.BpmEvents.Count == 0)
+        {
+            barTimes = [];
+            return;
+        }
+
+        timing = timingMap;
+        barTimes = new double[timing.Measures.Count + 1];
+        for (var i = 0; i < timing.Measures.Count; i++)
+        {
+            var measure = timing.Measures[i];
+            barTimes[i] = timing.ProjectPositionToTime(measure.StartPosition);
+        }
+        barTimes[^1] = timing.ProjectPositionToTime(timing.Measures[^1].EndPosition);
     }
 
-    public static BmsPracticeGrid Create(BmsTimingMap? timingMap, int beatDivisor = 16)
-    {
-        validateDivisor(beatDivisor);
-        if (timingMap == null || timingMap.TickResolution <= 0 || timingMap.BpmEvents.Count == 0)
-            return new BmsPracticeGrid([], []);
+    public static BmsPracticeGrid Create(BmsTimingMap? timingMap) => new(timingMap);
 
-        List<BmsPracticeGridLine> lines = [];
-        List<double> boundaries = [];
-        var previousTick = 0d;
-        // BMS resolution is the number of ticks in a normal 4/4 measure, not a quarter note.
-        // Keeping the musical interval fixed preserves the note value in short and irregular measures.
-        var subdivisionTicks = beatDivisor == 0 ? double.PositiveInfinity : timingMap.TickResolution / (double)beatDivisor;
-        foreach (var measure in timingMap.Measures)
-        {
-            addLine(measure.StartTick, measure.Index, 0, true);
-            for (var subdivision = 1; subdivision * subdivisionTicks < measure.LengthTicks; subdivision++)
-            {
-                var tick = measure.StartTick + subdivision * subdivisionTicks;
-                addLine(tick, measure.Index, subdivision, false);
-            }
-        }
+    internal bool HasLines => timing != null;
 
-        if (timingMap.Measures.Count > 0)
-        {
-            var last = timingMap.Measures[^1];
-            var end = last.StartTick + last.LengthTicks;
-            if (last.LengthTicks > 0)
-                addLine(end, last.Index + 1, 0, true);
-        }
-
-        return new BmsPracticeGrid([.. lines], [.. boundaries]);
-
-        void addLine(double tick, int measure, int subdivision, bool isMeasureLine)
-        {
-            if (lines.Count > 0)
-            {
-                // Project musical midpoints, not time midpoints: BPM changes alter their real-time distance.
-                // Keep the original tick tolerance and let a STOP at the midpoint finish before switching sides.
-                boundaries.Add(snapBoundary(timingMap, previousTick, tick));
-            }
-
-            lines.Add(new BmsPracticeGridLine(projectFractionalTick(timingMap, tick), measure, subdivision, isMeasureLine));
-            previousTick = tick;
-        }
-    }
-
-    private static double snapBoundary(BmsTimingMap map, double lower, double upper)
-    {
-        var midpoint = lower + (upper - lower + 1e-9) / 2;
-        var wholeTick = (long)Math.Floor(midpoint);
-        var start = map.ProjectTickToTime(wholeTick);
-        var stop = stopDurationAtTick(map, wholeTick);
-        var tickDuration = millisecondsPerTick(map, wholeTick);
-        var boundary = start + stop + (midpoint - wholeTick) * tickDuration;
-
-        // At very high BPM, a floating-point rounding step can straddle the old inverse
-        // calculation's switch. Resolve that once here, including a STOP's final instant.
-        while (!choosesEarlier(boundary))
-            boundary = Math.BitDecrement(boundary);
-        while (choosesEarlier(Math.BitIncrement(boundary)))
-            boundary = Math.BitIncrement(boundary);
-        return boundary;
-
-        bool choosesEarlier(double time)
-        {
-            var tick = wholeTick + Math.Clamp((time - start - stop) / tickDuration, 0, 1);
-            return tick - lower <= upper - tick + 1e-9;
-        }
-    }
-
-    /// <summary>Snaps to the nearest musical grid position, choosing the earlier position on a tie.</summary>
     public double Snap(double time)
     {
-        if (Lines.Length == 0 || !double.IsFinite(time))
+        if (!HasLines || !double.IsFinite(time))
             return time;
 
+        var measureIndex = measureAt(time);
+        if (measureIndex == timing!.Measures.Count || time <= barTimes[0])
+            return barTimes[measureIndex];
+
+        var measure = timing.Measures[measureIndex];
         var low = 0;
-        var high = snapBoundaries.Length;
+        var high = measure.PracticeDivisions;
         while (low < high)
         {
-            var middle = low + (high - low) / 2;
-            if (time > snapBoundaries[middle])
+            var middle = (low + high) >> 1;
+            var midpoint = positionAt(measure, 2 * middle + 1, 2 * measure.PracticeDivisions);
+            if (time > timing.ProjectPositionToTime(midpoint, afterStop: true))
                 low = middle + 1;
             else
                 high = middle;
         }
 
-        return Lines[low].Time;
+        return timeAt(measureIndex, low);
     }
 
-    private static double projectFractionalTick(BmsTimingMap map, double tick)
+    /// <summary>Returns the first eligible grid time in the given direction, skipping coincident timestamps.</summary>
+    internal bool TryStep(double time, bool later, bool inclusive, out double result)
     {
-        var wholeTick = (long)Math.Floor(tick);
-        var time = map.ProjectTickToTime(wholeTick);
-        var fraction = tick - wholeTick;
-        if (fraction == 0)
-            return time;
-
-        // Fractional positions follow the whole tick's STOP; interpolating neighbouring
-        // projected times would spread that STOP across the tick.
-        return time + fraction * millisecondsPerTick(map, wholeTick) + stopDurationAtTick(map, wholeTick);
-    }
-
-    private static double millisecondsPerTick(BmsTimingMap map, long tick)
-    {
-        var bpmIndex = 0;
-        var low = 0;
-        var high = map.BpmEvents.Count - 1;
-        while (low <= high)
+        result = time;
+        if (!HasLines)
+            return false;
+        var (measure, local) = lowerBound(time, later ? !inclusive : inclusive);
+        if (!later)
         {
-            var middle = low + (high - low) / 2;
-            if (map.BpmEvents[middle].Tick <= tick)
+            if (local > 0)
+                local--;
+            else if (measure > 0)
             {
-                bpmIndex = middle;
-                low = middle + 1;
+                measure--;
+                local = measure == timing!.Measures.Count ? 0 : timing.Measures[measure].PracticeDivisions - 1;
             }
             else
-                high = middle - 1;
+                return false;
         }
-
-        var bpm = Math.Abs(map.BpmEvents[bpmIndex].Bpm);
-        return (60000 / bpm) / (map.TickResolution / 4d);
+        if (measure == barTimes.Length)
+            return false;
+        result = timeAt(measure, local);
+        return true;
     }
 
-    private static double stopDurationAtTick(BmsTimingMap map, long tick)
+    internal int MeasureAt(double time)
     {
-        var low = 0;
-        var high = map.StopEvents.Count;
+        var index = measureAt(time);
+        return index == timing!.Measures.Count ? timing.Measures[^1].Index + 1 : timing.Measures[index].Index;
+    }
+
+    /// <summary>Enumerates visible lines with a minimum time separation, always retaining bar lines.</summary>
+    internal IEnumerable<BmsPracticeGridLine> VisibleLines(double start, double end, double minimumSpacing)
+    {
+        if (!HasLines)
+            yield break;
+        var (measure, local) = lowerBound(start, false);
+        for (; measure < timing!.Measures.Count; measure++, local = 0)
+        {
+            var info = timing.Measures[measure];
+            while (local < info.PracticeDivisions)
+            {
+                var time = timeAt(measure, local);
+                if (time > end)
+                    yield break;
+                yield return new BmsPracticeGridLine(time, info.Index, local == 0);
+                local++;
+                if (minimumSpacing > 0 && local < info.PracticeDivisions && timeAt(measure, local) < time + minimumSpacing)
+                    local = lowerBoundInMeasure(measure, local + 1, time + minimumSpacing, false);
+            }
+        }
+        if (measure == timing.Measures.Count && barTimes[^1] <= end)
+            yield return new BmsPracticeGridLine(barTimes[^1], timing.Measures[^1].Index + 1, true);
+    }
+
+    private (int Measure, int Local) lowerBound(double time, bool strict)
+    {
+        var left = 0;
+        var right = barTimes.Length;
+        while (left < right)
+        {
+            var middle = left + (right - left) / 2;
+            if (barTimes[middle] < time || (strict && barTimes[middle] == time))
+                left = middle + 1;
+            else
+                right = middle;
+        }
+        if (left == 0 || left == barTimes.Length)
+            return (left, 0);
+
+        var measure = left - 1;
+        var local = lowerBoundInMeasure(measure, 0, time, strict);
+        return local == timing!.Measures[measure].PracticeDivisions ? (left, 0) : (measure, local);
+    }
+
+    private int lowerBoundInMeasure(int measure, int low, double time, bool strict)
+    {
+        var high = timing!.Measures[measure].PracticeDivisions;
         while (low < high)
         {
-            var middle = low + (high - low) / 2;
-            if (map.StopEvents[middle].Tick < tick)
+            var middle = (low + high) >> 1;
+            var projected = timeAt(measure, middle);
+            if (projected < time || (strict && projected == time))
                 low = middle + 1;
             else
                 high = middle;
         }
-
-        var duration = 0d;
-        for (var i = low; i < map.StopEvents.Count && map.StopEvents[i].Tick == tick; i++)
-            duration += map.StopEvents[i].Duration;
-        return duration;
+        return low;
     }
 
-    private static void validateDivisor(int beatDivisor)
+    private int measureAt(double time)
     {
-        if (beatDivisor is not (0 or 4 or 8 or 12 or 16 or 24 or 32 or 48 or 64))
-        {
-            throw new ArgumentOutOfRangeException(nameof(beatDivisor));
-        }
+        var index = Array.BinarySearch(barTimes, time);
+        return index >= 0 ? index : Math.Max(0, ~index - 1);
+    }
+
+    private double timeAt(int measure, int local)
+    {
+        if (local == 0)
+            return barTimes[measure];
+        var info = timing!.Measures[measure];
+        if (local == info.PracticeDivisions)
+            return barTimes[measure + 1];
+        return timing.ProjectPositionToTime(positionAt(info, local, info.PracticeDivisions));
+    }
+
+    private static BmsPosition positionAt(BmsMeasureInfo measure, int index, int divisions)
+    {
+        if (measure.UsesMeasureCoordinates)
+            return BmsPosition.FromCell(measure.Index, index, divisions);
+        return measure.StartPosition + measure.CoordinateSpan.Portion(index, divisions);
     }
 }

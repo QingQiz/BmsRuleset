@@ -176,7 +176,7 @@ public partial class BmsBgaPoorLayerTest
     [Test]
     public void TestTimelinePoorEventTakesPrecedenceOverBitmapZero()
     {
-        var poorEvent = new BmsBgaEvent(1000, 0, 1, BmsBgaLayer.Poor, 1);
+        var poorEvent = new BmsBgaEvent(1000, default, 1, BmsBgaLayer.Poor, 1);
         var activeEvents = getDisplayField<Dictionary<BmsBgaLayer, BmsBgaEvent>>("activeEvents");
         activeEvents[BmsBgaLayer.Poor] = poorEvent;
 
@@ -277,8 +277,8 @@ public partial class BmsBgaPoorLayerTest
 
         for (var i = 0; i < events.Length; i++)
         {
-            events[i] = new BmsBgaEvent(1001 + i, i, (ushort)(i + 1), BmsBgaLayer.Base, i);
-            opacityEvents[i] = new BmsBgaOpacityEvent(1001 + i, i, BmsBgaLayer.Base, (i + 1) / 130f, i);
+            events[i] = new BmsBgaEvent(1001 + i, BmsPosition.FromPulse(i), (ushort)(i + 1), BmsBgaLayer.Base, i);
+            opacityEvents[i] = new BmsBgaOpacityEvent(1001 + i, BmsPosition.FromPulse(i), BmsBgaLayer.Base, (i + 1) / 130f, i);
         }
 
         typeof(BmsBgaDisplay).GetField("events", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(display, events);

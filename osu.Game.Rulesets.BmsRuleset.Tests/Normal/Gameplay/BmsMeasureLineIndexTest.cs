@@ -56,8 +56,8 @@ public class BmsMeasureLineIndexTest
     [TestCase(double.NegativeInfinity)]
     public void NonfiniteCoordinatesAndBoundsKeepScanResults(double factor)
     {
-        var map = new BmsTimingMap(192, Enumerable.Range(0, 8).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1)),
-            [new(0, 120, 0)], [], [new(192, -1, 0), new(384, factor, 1), new(576, double.NaN, 2)], [], 120);
+        var map = new BmsTimingMap(Enumerable.Range(0, 8).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+            [new(default, 120, 0)], [], [new(BmsPosition.FromPulse(4), -1, 0), new(BmsPosition.FromPulse(8), factor, 1), new(BmsPosition.FromPulse(12), double.NaN, 2)], [], 120);
         using var pair = new Pair(map);
         pair.Range(double.NegativeInfinity, double.PositiveInfinity);
         pair.TimeRange(0, 20000);
@@ -93,8 +93,8 @@ public class BmsMeasureLineIndexTest
     {
         foreach (var count in new[] { 0, 1, 128 })
         {
-            var map = new BmsTimingMap(192, Enumerable.Range(0, count).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1)),
-                [new(0, 120, 0)], [], [], [], 120);
+            var map = new BmsTimingMap(Enumerable.Range(0, count).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+                [new(default, 120, 0)], [], [], [], 120);
             using var pair = new Pair(map);
             foreach (var time in new[] { -1000d, 0, 1999, 2000, 2001, 5000, 20000, 0 })
             {
@@ -142,8 +142,8 @@ public class BmsMeasureLineIndexTest
     private static BmsTimingMap createMap(int count)
     {
         double[] factors = [1, 0, -2, 3, 0, -.5];
-        return new BmsTimingMap(192, Enumerable.Range(0, count).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1)),
-            [new(0, 120, 0)], [], Enumerable.Range(0, count).Select(i => new BmsScrollEvent(i * 192, factors[i % factors.Length], i)), [], 120);
+        return new BmsTimingMap(Enumerable.Range(0, count).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+            [new(default, 120, 0)], [], Enumerable.Range(0, count).Select(i => new BmsScrollEvent(BmsPosition.FromPulse(i * 4), factors[i % factors.Length], i)), [], 120);
     }
 
     private static BmsTimingMap loadMap(string chart)
@@ -166,8 +166,8 @@ public class BmsMeasureLineIndexTest
     private static Dictionary<int, BmsMeasureLine> active(BmsMeasureLineContainer container)
         => (Dictionary<int, BmsMeasureLine>)typeof(BmsMeasureLineContainer).GetField("activeLines", instance)!.GetValue(container)!;
 
-    private static BmsMeasureLineContainer.MeasureLineInfo[] lineInfos(BmsMeasureLineContainer container)
-        => (BmsMeasureLineContainer.MeasureLineInfo[])typeof(BmsMeasureLineContainer).GetField("lines", instance)!.GetValue(container)!;
+    private static BmsBarLine[] lineInfos(BmsMeasureLineContainer container)
+        => (BmsBarLine[])typeof(BmsMeasureLineContainer).GetField("lines", instance)!.GetValue(container)!;
 
     private sealed class Pair : IDisposable
     {

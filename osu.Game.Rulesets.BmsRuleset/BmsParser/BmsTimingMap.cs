@@ -8,11 +8,10 @@ namespace osu.Game.Rulesets.BmsRuleset.BmsParser;
 public sealed class BmsTimingMap
 {
 
-    public int TickResolution { get; }
-
     public IReadOnlyList<BmsMeasureInfo> Measures => measures;
 
-    public IReadOnlyList<long> BarLines { get; }
+    /// <summary>Positions of the visible bar lines in chart order.</summary>
+    public IReadOnlyList<BmsPosition> BarLines { get; }
 
     /// <summary>Backed by array for zero-overhead access in hot-path binary searches.</summary>
     private readonly BmsMeasureInfo[] measures;
@@ -35,7 +34,7 @@ public sealed class BmsTimingMap
 
     /// <summary>
     ///     BPM used to express scroll coordinates as millisecond-like values.
-    ///     At the chart's initial valid BPM, native tick-scroll matches the old time-based projection scale.
+    ///     At the chart's initial valid BPM, native scroll matches the old time-based projection scale.
     /// </summary>
     public double ScrollReferenceBpm { get; }
 
@@ -47,7 +46,7 @@ public sealed class BmsTimingMap
     private readonly struct TimingPoint(
         double time,
         double nextTime,
-        double scrollTick,
+        double scrollBeats,
         double bpm,
         double scrollFactor,
         double speedFactor,
@@ -56,7 +55,7 @@ public sealed class BmsTimingMap
     {
         public readonly double Time = time;                 // segment start (ms)
         public readonly double NextTime = nextTime;         // segment end (ms), double.PositiveInfinity for last
-        public readonly double ScrollTick = scrollTick;     // independent of the playback reference BPM
+        public readonly double ScrollBeats = scrollBeats;     // independent of the playback reference BPM
         public readonly double Bpm = bpm;                   // active |BPM| for this segment (always positive)
         public readonly double ScrollFactor = scrollFactor; // active SCROLL factor
         public readonly double SpeedFactor = speedFactor;   // active SPEED factor
@@ -66,56 +65,62 @@ public sealed class BmsTimingMap
 
     private readonly TimingPoint[] points;
 
-    // ── Tick→time infrastructure ──
+    // ── Position projection infrastructure ──
 
-    private readonly BmsTickTimeConverter tickTimeConverter;
+    private readonly BmsTimelineTimeConverter positionTimeConverter;
+
+    /// <summary>Maps ordered chart coordinates to quarter-note distances and local grid offsets.</summary>
+    private readonly BmsMeasureMetric measureMetric;
     private int cursor;
 
     // ── Construction ──────────────────────────────────────────────────────────
 
-    public BmsTimingMap(int tickResolution, IEnumerable<BmsMeasureInfo> measures,
+    public BmsTimingMap(IEnumerable<BmsMeasureInfo> measures,
                         IEnumerable<BmsBpmEvent> bpmEvents, IEnumerable<BmsStopEvent> stopEvents,
                         IEnumerable<BmsScrollEvent> scrollEvents, IEnumerable<BmsSpeedEvent> speedEvents,
                         double? explicitScrollReferenceBpm = null)
-        : this(tickResolution, measures, bpmEvents, stopEvents, scrollEvents, speedEvents, false, null, explicitScrollReferenceBpm)
+        : this(measures.OrderBy(m => m.Index).ToArray(),
+               bpmEvents.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToArray(),
+               stopEvents.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToArray(),
+               scrollEvents.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToArray(),
+               speedEvents.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToArray(), null, explicitScrollReferenceBpm)
     {
     }
 
-    private BmsTimingMap(int tickResolution, IEnumerable<BmsMeasureInfo> measures,
-                         IEnumerable<BmsBpmEvent> bpmEvents, IEnumerable<BmsStopEvent> stopEvents,
-                         IEnumerable<BmsScrollEvent> scrollEvents, IEnumerable<BmsSpeedEvent> speedEvents,
-                         bool alreadySorted, double? mainBpm, double? explicitScrollReferenceBpm, IReadOnlyList<long>? barLines = null)
+    private BmsTimingMap(BmsMeasureInfo[] measures, BmsBpmEvent[] bpmEvents, BmsStopEvent[] stopEvents,
+                         BmsScrollEvent[] scrollEvents, BmsSpeedEvent[] speedEvents, double? mainBpm, double? explicitScrollReferenceBpm,
+                         IReadOnlyList<BmsPosition>? barLines = null, BmsMeasureMetric? metric = null, BmsTimelineTimeConverter? projection = null)
     {
-        TickResolution = tickResolution;
-        this.measures = (alreadySorted ? measures : measures.OrderBy(m => m.Index)).ToArray();
-        BarLines = barLines ?? this.measures.Select(measure => measure.StartTick).ToArray();
-        this.bpmEvents = (alreadySorted ? bpmEvents : bpmEvents.OrderBy(e => e.Tick).ThenBy(e => e.Sequence)).ToArray();
-        this.stopEvents = (alreadySorted ? stopEvents : stopEvents.OrderBy(e => e.Tick).ThenBy(e => e.Sequence)).ToArray();
-        this.scrollEvents = (alreadySorted ? scrollEvents : scrollEvents.OrderBy(e => e.Tick).ThenBy(e => e.Sequence)).ToArray();
-        this.speedEvents = (alreadySorted ? speedEvents : speedEvents.OrderBy(e => e.Tick).ThenBy(e => e.Sequence)).ToArray();
+        this.measures = measures;
+        BarLines = barLines ?? measures.Select(measure => measure.StartPosition).ToArray();
+        this.bpmEvents = bpmEvents;
+        this.stopEvents = stopEvents;
+        this.scrollEvents = scrollEvents;
+        this.speedEvents = speedEvents;
         this.mainBpm = mainBpm ?? initialBpm();
         ScrollReferenceBpm = explicitScrollReferenceBpm ?? initialBpm();
         this.explicitScrollReferenceBpm = explicitScrollReferenceBpm;
+        measureMetric = metric ?? new BmsMeasureMetric(this.measures);
         points = buildTimingPoints();
-        tickTimeConverter = new BmsTickTimeConverter(tickResolution, this.bpmEvents, this.stopEvents);
+        positionTimeConverter = projection ?? new BmsTimelineTimeConverter(this.bpmEvents, this.stopEvents, measureMetric);
     }
 
-    internal static BmsTimingMap FromSortedEvents(int tickResolution, IEnumerable<BmsMeasureInfo> measures,
-                                                  IEnumerable<BmsBpmEvent> bpmEvents, IEnumerable<BmsStopEvent> stopEvents,
-                                                  IEnumerable<BmsScrollEvent> scrollEvents, IEnumerable<BmsSpeedEvent> speedEvents, double mainBpm,
-                                                  double? explicitScrollReferenceBpm = null, IReadOnlyList<long>? barLines = null) =>
-        new(tickResolution, measures, bpmEvents, stopEvents, scrollEvents, speedEvents, true, mainBpm, explicitScrollReferenceBpm, barLines);
+    // The parser transfers its completed arrays so import and playback can share the projection indexes.
+    internal static BmsTimingMap FromSortedEvents(BmsMeasureInfo[] measures, BmsBpmEvent[] bpmEvents, BmsStopEvent[] stopEvents,
+                                                  BmsScrollEvent[] scrollEvents, BmsSpeedEvent[] speedEvents, double mainBpm,
+                                                  double? explicitScrollReferenceBpm = null, IReadOnlyList<BmsPosition>? barLines = null, BmsMeasureMetric? metric = null, BmsTimelineTimeConverter? projection = null) =>
+        new(measures, bpmEvents, stopEvents, scrollEvents, speedEvents, mainBpm, explicitScrollReferenceBpm, barLines, metric, projection);
 
-    public BmsTimingMap(int tickResolution, IEnumerable<BmsMeasureInfo> measures,
+    public BmsTimingMap(IEnumerable<BmsMeasureInfo> measures,
                         IEnumerable<BmsBpmEvent> bpmEvents, IEnumerable<BmsStopEvent> stopEvents,
                         double? explicitScrollReferenceBpm = null)
-        : this(tickResolution, measures, bpmEvents, stopEvents, [], [], explicitScrollReferenceBpm)
+        : this(measures, bpmEvents, stopEvents, [], [], explicitScrollReferenceBpm)
     {
     }
 
     private BmsTimingMap(BmsTimingMap source, double referenceBpm)
     {
-        TickResolution = source.TickResolution;
+        measureMetric = source.measureMetric;
         measures = source.measures;
         BarLines = source.BarLines;
         bpmEvents = source.bpmEvents;
@@ -126,7 +131,7 @@ public sealed class BmsTimingMap
         explicitScrollReferenceBpm = source.explicitScrollReferenceBpm;
         ScrollReferenceBpm = referenceBpm;
         points = source.points;
-        tickTimeConverter = source.tickTimeConverter;
+        positionTimeConverter = source.positionTimeConverter;
     }
 
     // Each conversion owns its query cursor; previews and other attempts share only immutable data.
@@ -138,70 +143,52 @@ public sealed class BmsTimingMap
         _ => initialBpm(),
     }));
 
-    internal static double FindMainBpm(IReadOnlyList<BmsBpmEvent> events, IEnumerable<long> noteTicks)
+    internal static double FindMainBpm(IReadOnlyList<BmsBpmEvent> events, IEnumerable<BmsPosition> notePositions)
     {
-        var counts = new Dictionary<double, (int Count, long FirstTick)>();
-        foreach (var tick in noteTicks)
-        {
-            var low = 0;
-            var high = events.Count - 1;
-            while (low < high)
-            {
-                var middle = (low + high + 1) / 2;
-                if (events[middle].Tick <= tick)
-                    low = middle;
-                else
-                    high = middle - 1;
-            }
+        if (events.Count == 1)
+            return Math.Abs(events[0].Bpm);
 
-            var bpm = Math.Abs(events[low].Bpm);
-            counts[bpm] = counts.TryGetValue(bpm, out var count) ? (count.Count + 1, count.FirstTick) : (1, tick);
+        var counts = new Dictionary<double, (int Count, BmsPosition FirstPosition)>();
+        foreach (var position in notePositions)
+        {
+            var bpm = Math.Abs(events[BmsTimelineTimeConverter.FindBpmIndex(events, position)].Bpm);
+            counts[bpm] = counts.TryGetValue(bpm, out var count) ? (count.Count + 1, count.FirstPosition) : (1, position);
         }
 
         return counts.Count == 0 ? Math.Abs(events[0].Bpm)
-            : counts.OrderByDescending(pair => pair.Value.Count).ThenBy(pair => pair.Value.FirstTick).First().Key;
+            : counts.OrderByDescending(pair => pair.Value.Count).ThenBy(pair => pair.Value.FirstPosition).First().Key;
     }
 
     // ── Time-based queries ────────────────────────────────────────────────────
 
-    /// <summary>
-    ///     Returns the native BMS scroll coordinate at a tick position.
-    ///     SCROLL and SPEED factors are NOT applied here — use <see cref="GetVisualScrollPositionAtTick"/>
-    ///     for the display-coordinate equivalent that accounts for <c>#SCROLLxx</c>.
-    /// </summary>
-    public double GetScrollPositionAtTick(double tick) => ticksToMilliseconds(tick, ScrollReferenceBpm);
+    /// <summary>Converts a scroll distance in quarter-note beats to the current reference BPM scale.</summary>
+    public double GetScrollPositionAtBeat(double beat) => beatsToMilliseconds(beat, ScrollReferenceBpm);
 
-    /// <summary>
-    ///     Returns the display scroll coordinate for a tick position, with
-    ///     <c>#SCROLLxx</c> factors applied per segment. Notes in a 2× SCROLL zone
-    ///     get 2× the scroll distance for the same tick range, spreading them apart visually.
-    /// </summary>
-    public double GetVisualScrollPositionAtTick(double tick)
+    /// <summary>Projects the ordered visible bar lines through the chart's SCROLL changes.</summary>
+    internal BmsBarLine[] ProjectBarLines()
     {
-        if (scrollEvents.Length == 0)
-            return ticksToMilliseconds(tick, ScrollReferenceBpm);
+        var previous = default(BmsPosition);
+        var distance = 0d;
+        var factor = 1d;
+        var scrollIndex = 0;
 
-        double position = 0;
-        long prevTick = 0;
-        var factor = 1.0;
-        foreach (var evt in scrollEvents)
+        var result = new BmsBarLine[BarLines.Count];
+        for (var i = 0; i < result.Length; i++)
         {
-            if (evt.Tick >= tick)
-                break;
-
-            if (evt.Tick > prevTick)
+            var line = BarLines[i];
+            while (scrollIndex < scrollEvents.Length && scrollEvents[scrollIndex].Position < line)
             {
-                position += ticksToMilliseconds(evt.Tick - prevTick, ScrollReferenceBpm) * factor;
-                prevTick = evt.Tick;
+                var change = scrollEvents[scrollIndex++];
+                distance += measureMetric.BeatsBetween(previous, change.Position) * factor;
+                previous = change.Position;
+                factor = change.Factor;
             }
 
-            factor = evt.Factor;
+            var scrollBeats = distance + measureMetric.BeatsBetween(previous, line) * factor;
+            result[i] = new BmsBarLine(GetScrollPositionAtBeat(scrollBeats), ProjectPositionToTime(line));
         }
 
-        if (tick > prevTick)
-            position += ticksToMilliseconds(tick - prevTick, ScrollReferenceBpm) * factor;
-
-        return position;
+        return result;
     }
 
     /// <summary>
@@ -214,12 +201,12 @@ public sealed class BmsTimingMap
         var pt = points[idx];
 
         if (pt.IsStop)
-            return GetScrollPositionAtTick(pt.ScrollTick);
+            return GetScrollPositionAtBeat(pt.ScrollBeats);
 
         // Negative BPM → reverse scroll direction.
         var effectiveBpm = pt.Bpm * pt.ScrollFactor * pt.ScrollDir;
-        var tickAdvance = millisecondsToTicks(time - pt.Time, effectiveBpm);
-        return GetScrollPositionAtTick(tickAdvance) + GetScrollPositionAtTick(pt.ScrollTick);
+        var beatAdvance = millisecondsToBeats(time - pt.Time, effectiveBpm);
+        return GetScrollPositionAtBeat(beatAdvance) + GetScrollPositionAtBeat(pt.ScrollBeats);
     }
 
     /// <summary>
@@ -232,30 +219,9 @@ public sealed class BmsTimingMap
     /// </summary>
     public double GetSpeedFactorAtTime(double time) => points[findPoint(time)].SpeedFactor;
 
-    /// <summary>
-    ///     Returns the BPM value active at the given tick position.
-    /// </summary>
-    public double GetBpmAtTick(long tick)
-    {
-        var bpm = initialBpm();
-
-        foreach (var evt in bpmEvents)
-        {
-            if (evt.Tick > tick)
-                break;
-
-            if (evt.Bpm > 0)
-                bpm = evt.Bpm;
-        }
-
-        return bpm;
-    }
-
-    /// <summary>
-    ///     Returns the projected osu! time in milliseconds for a native BMS tick,
-    ///     accounting for all BPM changes and STOP segments.
-    /// </summary>
-    public double ProjectTickToTime(long tick) => tickTimeConverter.ProjectTickToTime(tick);
+    /// <summary>Projects an exact source position to milliseconds before any STOP at that position.</summary>
+    public double ProjectPositionToTime(BmsPosition position, bool afterStop = false) =>
+        positionTimeConverter.ProjectPositionToTime(position, afterStop);
 
     // ── Build: precompute all timing points ───────────────────────────────────
 
@@ -263,10 +229,10 @@ public sealed class BmsTimingMap
     {
         var result = new List<TimingPoint>();
 
-        var currentTick = 0L;
-        var scrollTick = 0.0;
+        var currentPosition = default(BmsPosition);
+        var scrollBeats = 0.0;
         var currentTime = 0d;
-        var firstBpm = bpmEvents.FirstOrDefault(e => e.Tick == 0 && e.Bpm != 0).Bpm;
+        var firstBpm = bpmEvents.FirstOrDefault(e => e.Position == currentPosition && e.Bpm != 0).Bpm;
         var currentBpm = Math.Abs(firstBpm);
         var currentDir = firstBpm < 0 ? -1 : 1;
         var currentScroll = 1.0;
@@ -281,31 +247,28 @@ public sealed class BmsTimingMap
         var speedIndex = 0;
 
         // All four event streams are ordered; consume their union directly instead of hashing
-        // and sorting another copy of the ticks. Coincident events retain the processing order below.
+        // and sorting another copy of the positions. Coincident events retain the processing order below.
         while (bpmIndex < bpmEvents.Length || stopIndex < stopEvents.Length || scrollIndex < scrollEvents.Length || speedIndex < speedEvents.Length)
         {
-            var tick = Math.Min(
-                Math.Min(bpmIndex < bpmEvents.Length ? bpmEvents[bpmIndex].Tick : long.MaxValue,
-                    stopIndex < stopEvents.Length ? stopEvents[stopIndex].Tick : long.MaxValue),
-                Math.Min(scrollIndex < scrollEvents.Length ? scrollEvents[scrollIndex].Tick : long.MaxValue,
-                    speedIndex < speedEvents.Length ? speedEvents[speedIndex].Tick : long.MaxValue));
-            if (tick > currentTick)
+            var nextPosition = nextTimingPosition(bpmIndex, stopIndex, scrollIndex, speedIndex);
+            if (nextPosition > currentPosition)
             {
-                var duration = ticksToMilliseconds(tick - currentTick, currentBpm);
+                var distance = measureMetric.BeatsBetween(currentPosition, nextPosition);
+                var duration = beatsToMilliseconds(distance, currentBpm);
 
                 if (duration > 0)
                 {
                     result.Add(new TimingPoint(currentTime, currentTime + duration,
-                        scrollTick, currentBpm, currentScroll, currentSpeed, currentDir, false));
+                        scrollBeats, currentBpm, currentScroll, currentSpeed, currentDir, false));
                 }
 
                 currentTime += duration;
-                scrollTick += (tick - currentTick) * currentScroll * currentDir;
-                currentTick = tick;
+                scrollBeats += distance * currentScroll * currentDir;
+                currentPosition = nextPosition;
             }
 
-            // BPM changes at this tick
-            while (bpmIndex < bpmEvents.Length && bpmEvents[bpmIndex].Tick == tick)
+            // BPM changes at this position
+            while (bpmIndex < bpmEvents.Length && bpmEvents[bpmIndex].Position == nextPosition)
             {
                 var bpm = bpmEvents[bpmIndex++].Bpm;
                 if (bpm != 0)
@@ -315,33 +278,52 @@ public sealed class BmsTimingMap
                 }
             }
 
-            // STOP at this tick
-            while (stopIndex < stopEvents.Length && stopEvents[stopIndex].Tick == tick)
+            // STOP at this position
+            while (stopIndex < stopEvents.Length && stopEvents[stopIndex].Position == nextPosition)
             {
                 var stop = stopEvents[stopIndex++];
 
                 if (stop.Duration > 0)
                 {
                     result.Add(new TimingPoint(currentTime, currentTime + stop.Duration,
-                        scrollTick, currentBpm, currentScroll, currentSpeed, currentDir, true));
+                        scrollBeats, currentBpm, currentScroll, currentSpeed, currentDir, true));
                     currentTime += stop.Duration;
                 }
             }
 
-            // SCROLL change at this tick
-            while (scrollIndex < scrollEvents.Length && scrollEvents[scrollIndex].Tick == tick)
+            // SCROLL change at this position
+            while (scrollIndex < scrollEvents.Length && scrollEvents[scrollIndex].Position == nextPosition)
                 currentScroll = scrollEvents[scrollIndex++].Factor;
 
-            // SPEED change at this tick
-            while (speedIndex < speedEvents.Length && speedEvents[speedIndex].Tick == tick)
+            // SPEED change at this position
+            while (speedIndex < speedEvents.Length && speedEvents[speedIndex].Position == nextPosition)
                 currentSpeed = speedEvents[speedIndex++].Factor;
         }
 
         // Final infinite segment
         result.Add(new TimingPoint(currentTime, double.PositiveInfinity,
-            scrollTick, currentBpm, currentScroll, currentSpeed, currentDir, false));
+            scrollBeats, currentBpm, currentScroll, currentSpeed, currentDir, false));
 
         return result.ToArray();
+    }
+
+    private BmsPosition nextTimingPosition(int bpmIndex, int stopIndex, int scrollIndex, int speedIndex)
+    {
+        BmsPosition? next = bpmIndex < bpmEvents.Length ? bpmEvents[bpmIndex].Position : null;
+        if (stopIndex < stopEvents.Length)
+            select(stopEvents[stopIndex].Position);
+        if (scrollIndex < scrollEvents.Length)
+            select(scrollEvents[scrollIndex].Position);
+        if (speedIndex < speedEvents.Length)
+            select(speedEvents[speedIndex].Position);
+
+        return next!.Value;
+
+        void select(BmsPosition candidate)
+        {
+            if (next == null || candidate < next.Value)
+                next = candidate;
+        }
     }
 
     // ── Query: find timing point for a given time ─────────────────────────────
@@ -416,19 +398,124 @@ public sealed class BmsTimingMap
 
     private double initialBpm()
     {
-        var initial = bpmEvents.FirstOrDefault(e => e.Tick == 0 && e.Sequence == 0 && e.Bpm != 0).Bpm;
+        var initial = bpmEvents.FirstOrDefault(e => e.Position == default && e.Sequence == 0 && e.Bpm != 0).Bpm;
         return initial != 0 ? Math.Abs(initial) : 130;
     }
 
-    private double ticksToMilliseconds(double ticks, double bpm) =>
-        ticks * (60000 / bpm) / (TickResolution / 4d);
+    private static double beatsToMilliseconds(double beats, double bpm) =>
+        beats * (60000 / bpm);
 
-    private double millisecondsToTicks(double milliseconds, double bpm) =>
-        milliseconds * (bpm * (TickResolution / 4d)) / 60000;
+    private static double millisecondsToBeats(double milliseconds, double bpm) =>
+        milliseconds * bpm / 60000;
 }
 
-public readonly record struct BmsMeasureInfo(int Index, long StartTick, long LengthTicks, double LengthRatio);
+/// <param name="ScrollPosition">Display coordinate in reference-BPM milliseconds, including SCROLL changes.</param>
+/// <param name="Time">Playback time in milliseconds before any STOP at the bar line.</param>
+internal readonly record struct BmsBarLine(double ScrollPosition, double Time);
 
-public readonly record struct BmsBpmEvent(long Tick, double Bpm, double Time, int Sequence = 0);
+/// <summary>A chart measure with its opening coordinate and length in quarter-note beats.</summary>
+public readonly record struct BmsMeasureInfo
+{
+    /// <summary>Maximum number of practice grid intervals in one measure.</summary>
+    internal const int MAX_PRACTICE_DIVISIONS = 128;
 
-public readonly record struct BmsStopEvent(long Tick, double Duration, double StopValue, double Bpm, int Sequence);
+    /// <summary>Zero-based measure number in chart order.</summary>
+    public int Index { get; init; }
+
+    /// <summary>Opening coordinate on this chart's timeline.</summary>
+    public BmsPosition StartPosition => UsesMeasureCoordinates ? BmsPosition.FromCell(Index) : startBeat;
+
+    /// <summary>Opening beat on a timeline whose measure boundaries are supplied in beats.</summary>
+    private readonly BmsPosition startBeat;
+
+    /// <summary>Exact beat length on a timeline already expressed in beats.</summary>
+    private readonly BmsPosition beatLength;
+
+    /// <summary>Length in quarter-note beats supplied by BMS channel 02, or null on beat-coordinate timelines.</summary>
+    private readonly double? nativeBeats;
+
+    /// <summary>Distance from start to end in this chart's coordinate system.</summary>
+    internal BmsPosition CoordinateSpan => UsesMeasureCoordinates ? BmsPosition.FromPulse(1) : beatLength;
+
+    /// <summary>Beat length for projecting BMS rows to playback time.</summary>
+    internal double PlaybackBeats => nativeBeats ?? beatLength.ToDouble();
+
+    /// <summary>Whether source coordinates count measures and local cell fractions.</summary>
+    internal bool UsesMeasureCoordinates => nativeBeats.HasValue;
+
+    /// <summary>Chart coordinate of the closing boundary.</summary>
+    public BmsPosition EndPosition => UsesMeasureCoordinates ? BmsPosition.FromCell(Index + 1) : startBeat + beatLength;
+
+    public BmsMeasureInfo(int index, BmsPosition startPosition, BmsPosition length)
+    {
+        Index = index;
+        PracticeDivisions = 1;
+        startBeat = startPosition;
+        beatLength = length;
+    }
+
+    internal BmsMeasureInfo(int index, double beats)
+    {
+        Index = index;
+        PracticeDivisions = 1;
+        nativeBeats = beats;
+    }
+
+    /// <summary>Practice subdivisions for playable heads and tails, from one for empty measures to 128 for fine or mixed rows.</summary>
+    internal int PracticeDivisions { get; init; }
+
+    internal static void IncludePracticePosition(List<BmsMeasureInfo> measures, BmsPosition position)
+    {
+        if (measures.Count == 0 || position < measures[0].StartPosition)
+            return;
+
+        int index;
+        if (measures[0].UsesMeasureCoordinates)
+            index = position.MeasureIndex;
+        else
+        {
+            var low = 0;
+            var high = measures.Count - 1;
+            while (low < high)
+            {
+                var middle = low + (high - low + 1) / 2;
+                if (measures[middle].StartPosition <= position)
+                    low = middle;
+                else
+                    high = middle - 1;
+            }
+
+            index = low;
+        }
+
+        var measure = measures[index];
+        var current = measure.PracticeDivisions;
+        if (current == MAX_PRACTICE_DIVISIONS)
+            return;
+
+        int denominator;
+        if (measure.UsesMeasureCoordinates)
+            denominator = position.DenominatorUpTo(MAX_PRACTICE_DIVISIONS);
+        else
+        {
+            if (position == measure.StartPosition || position >= measure.EndPosition)
+                return;
+            denominator = (position - measure.StartPosition).RelativeDenominatorUpTo(measure.beatLength, MAX_PRACTICE_DIVISIONS);
+        }
+
+        if (current % denominator == 0)
+            return;
+
+        var common = current;
+        var remainder = denominator;
+        while (remainder != 0)
+            (common, remainder) = (remainder, common % remainder);
+
+        var divisions = Math.Min(current / common * denominator, MAX_PRACTICE_DIVISIONS);
+        measures[index] = measure with { PracticeDivisions = divisions };
+    }
+}
+
+public readonly record struct BmsBpmEvent(BmsPosition Position, double Bpm, double Time, int Sequence = 0);
+
+public readonly record struct BmsStopEvent(BmsPosition Position, double Duration, double StopValue, double Bpm, int Sequence);

@@ -59,6 +59,8 @@ public class BmsonCorpusTest
         }
 
         var beatmap = verifyChart(bytes, file);
+        using var chart = JsonDocument.Parse(bytes.AsMemory(bytes.AsSpan().StartsWith("\uFEFF"u8) ? 3 : 0));
+        var pulsesPerBeat = chart.RootElement.GetProperty("info").GetProperty("resolution").GetInt32();
         var expected = sample.GetProperty("expected");
         var holds = beatmap.HitObjects.OfType<BmsLongNote>().ToArray();
         Assert.Multiple(() =>
@@ -76,7 +78,7 @@ public class BmsonCorpusTest
             Assert.That(beatmap.TimingMap!.ScrollEvents, Has.Count.EqualTo(expected.GetProperty("scrollEvents").GetInt32()));
             Assert.That(beatmap.Bga.Events, Has.Count.EqualTo(expected.GetProperty("bgaEvents").GetInt32()));
             foreach (var point in expected.GetProperty("timing").EnumerateArray())
-                Assert.That(beatmap.TimingMap.ProjectTickToTime(point.GetProperty("pulse").GetInt64()),
+                Assert.That(beatmap.TimingMap.ProjectPositionToTime(BmsPosition.FromPulse(point.GetProperty("pulse").GetInt64()) / pulsesPerBeat),
                     Is.EqualTo(point.GetProperty("milliseconds").GetDouble()).Within(0.001));
         });
     }

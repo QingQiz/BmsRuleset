@@ -51,7 +51,7 @@ public class BmsBeatmapConverter(IBeatmap beatmap, Ruleset ruleset) : BeatmapCon
     protected override Beatmap<BmsHitObject> ConvertBeatmap(IBeatmap original, CancellationToken cancellationToken)
     {
         var converted = convertToBmsBeatmap(original, cancellationToken);
-        if (converted.TimingMap is not { TickResolution: > 0, BpmEvents.Count: > 0 }
+        if (converted.TimingMap is not { BpmEvents.Count: > 0 }
             || converted.TotalColumns != BmsLayout.GetTotalColumns(converted.LayoutVariant))
             throw new InvalidDataException("BMS conversion requires a complete timing map and layout.");
 

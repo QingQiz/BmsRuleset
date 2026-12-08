@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
@@ -12,6 +13,7 @@ using osu.Game.IO;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.Objects;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal;
@@ -90,7 +92,7 @@ public partial class BmsEmbeddedSongDecoderTest
     private static BmsBeatmap convert(Beatmap beatmap) =>
         (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
 
-    private static ChartExpectation analyseChart(string path, int tickResolution)
+    private static ChartExpectation analyseChart(string path)
     {
         double initialBpm = 130;
         var measureLengths = new Dictionary<int, double>();
@@ -124,7 +126,7 @@ public partial class BmsEmbeddedSongDecoderTest
                 }
                 else if (payload.Length >= 2)
                 {
-                    channelLines.Add(new ExpectedChannelLine(measure, channel, payload, sequence++ * 4096));
+                    channelLines.Add(new ExpectedChannelLine(measure, channel, payload, sequence++));
                 }
 
                 continue;
@@ -152,38 +154,38 @@ public partial class BmsEmbeddedSongDecoderTest
                 stopDefinitions[command[4..6]] = stopValue;
         }
 
-        var measureStarts = calculateMeasureStarts(measureLengths, maxMeasure, tickResolution);
-        var timingEvents = collectExpectedTimingEvents(channelLines, bpmDefinitions, measureStarts, tickResolution, initialBpm);
-        var stopEvents = collectExpectedStopEvents(channelLines, stopDefinitions, measureStarts, tickResolution, timingEvents);
-        timingEvents = timingEvents.Select(e => e with { Time = e.Time + stopEvents.Where(s => s.Tick < e.Tick).Sum(s => s.Duration) }).ToList();
+        var measureStarts = calculateMeasureStarts(measureLengths, maxMeasure);
+        var timingEvents = collectExpectedTimingEvents(channelLines, bpmDefinitions, measureStarts, initialBpm);
+        var stopEvents = collectExpectedStopEvents(channelLines, stopDefinitions, measureStarts, timingEvents);
+        timingEvents = timingEvents.Select(e => e with { Time = e.Time + stopEvents.Where(s => s.Position < e.Position).Sum(s => s.Duration) }).ToList();
 
         var notes = channelLines.Where(l => visible_channel_map.ContainsKey(l.Channel))
             .SelectMany(l => expandExpectedCells(l, measureStarts))
             .Where(c => c.Value != "00")
-            .Select(c => new ExpectedNote(c.Measure, c.Tick, c.Channel, visible_channel_map[c.Channel], c.Value, c.Sequence))
-            .OrderBy(n => n.Tick)
+            .Select(c => new ExpectedNote(c.Measure, c.Position, c.Channel, visible_channel_map[c.Channel], c.Value, c.Sequence))
+            .OrderBy(n => n.Position)
             .ThenBy(n => n.Sequence)
             .ToArray();
 
-        return new ChartExpectation(notes, timingEvents, stopEvents, tickResolution);
+        return new ChartExpectation(notes, timingEvents, stopEvents);
     }
 
-    private static Dictionary<int, long> calculateMeasureStarts(IReadOnlyDictionary<int, double> measureLengths, int maxMeasure, int tickResolution)
+    private static Dictionary<int, decimal> calculateMeasureStarts(IReadOnlyDictionary<int, double> measureLengths, int maxMeasure)
     {
-        var result = new Dictionary<int, long>();
-        long currentTick = 0;
+        var result = new Dictionary<int, decimal>();
+        decimal currentBeat = 0;
 
         for (var measure = 0; measure <= maxMeasure + 1; measure++)
         {
-            result[measure] = currentTick;
-            currentTick += (long)Math.Round(tickResolution * measureLengths.GetValueOrDefault(measure, 1));
+            result[measure] = currentBeat;
+            currentBeat += 4 * (decimal)measureLengths.GetValueOrDefault(measure, 1);
         }
 
         return result;
     }
 
     private static List<ExpectedTimingEvent> collectExpectedTimingEvents(IEnumerable<ExpectedChannelLine> channelLines, IReadOnlyDictionary<string, double> bpmDefinitions,
-                                                                         IReadOnlyDictionary<int, long> measureStarts, int tickResolution, double initialBpm)
+                                                                         IReadOnlyDictionary<int, decimal> measureStarts, double initialBpm)
     {
         var events = new List<ExpectedTimingEvent> { new(0, initialBpm, 0, 0) };
 
@@ -196,13 +198,13 @@ public partial class BmsEmbeddedSongDecoderTest
                     : bpmDefinitions.GetValueOrDefault(cell.Value);
 
                 if (bpm is > 0)
-                    events.Add(new ExpectedTimingEvent(cell.Tick, bpm.Value, 0, cell.Sequence));
+                    events.Add(new ExpectedTimingEvent(cell.Position, bpm.Value, 0, cell.Sequence));
             }
         }
 
-        events = events.OrderBy(e => e.Tick).ThenBy(e => e.Sequence).ToList();
+        events = events.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToList();
         double time = 0;
-        var previousTick = events[0].Tick;
+        var previousBeat = events[0].Position;
         var previousBpm = events[0].Bpm;
 
         for (var i = 0; i < events.Count; i++)
@@ -210,10 +212,10 @@ public partial class BmsEmbeddedSongDecoderTest
             var current = events[i];
 
             if (i > 0)
-                time += ticksToMilliseconds(current.Tick - previousTick, previousBpm, tickResolution);
+                time += beatsToMilliseconds(current.Position - previousBeat, previousBpm);
 
             events[i] = current with { Time = time };
-            previousTick = current.Tick;
+            previousBeat = current.Position;
             previousBpm = current.Bpm;
         }
 
@@ -221,7 +223,7 @@ public partial class BmsEmbeddedSongDecoderTest
     }
 
     private static List<ExpectedStopEvent> collectExpectedStopEvents(IEnumerable<ExpectedChannelLine> channelLines, IReadOnlyDictionary<string, double> stopDefinitions,
-                                                                     IReadOnlyDictionary<int, long> measureStarts, int tickResolution,
+                                                                     IReadOnlyDictionary<int, decimal> measureStarts,
                                                                      IReadOnlyList<ExpectedTimingEvent> timingEvents)
     {
         var events = new List<ExpectedStopEvent>();
@@ -233,14 +235,14 @@ public partial class BmsEmbeddedSongDecoderTest
                 if (!stopDefinitions.TryGetValue(cell.Value, out var stopValue))
                     continue;
 
-                events.Add(new ExpectedStopEvent(cell.Tick, stopValue * 60000 / (bpmAtTick(cell.Tick, timingEvents) * 48), cell.Sequence));
+                events.Add(new ExpectedStopEvent(cell.Position, stopValue * 60000 / (bpmAtPosition(cell.Position, timingEvents) * 48), cell.Sequence));
             }
         }
 
-        return events.OrderBy(e => e.Tick).ThenBy(e => e.Sequence).ToList();
+        return events.OrderBy(e => e.Position).ThenBy(e => e.Sequence).ToList();
     }
 
-    private static IEnumerable<ExpectedCell> expandExpectedCells(ExpectedChannelLine line, IReadOnlyDictionary<int, long> measureStarts)
+    private static IEnumerable<ExpectedCell> expandExpectedCells(ExpectedChannelLine line, IReadOnlyDictionary<int, decimal> measureStarts)
     {
         var pairCount = line.Payload.Length / 2;
         var measureStart = measureStarts[line.Measure];
@@ -249,17 +251,17 @@ public partial class BmsEmbeddedSongDecoderTest
         for (var i = 0; i < pairCount; i++)
         {
             yield return new ExpectedCell(line.Measure, measureStart + measureLength * i / pairCount, line.Channel, line.Payload.Substring(i * 2, 2).ToUpperInvariant(),
-                line.Sequence + i);
+                line.Sequence);
         }
     }
 
-    private static double bpmAtTick(long tick, IReadOnlyList<ExpectedTimingEvent> timingEvents)
+    private static double bpmAtPosition(decimal position, IReadOnlyList<ExpectedTimingEvent> timingEvents)
     {
         var current = timingEvents[0];
 
         for (var i = 1; i < timingEvents.Count; i++)
         {
-            if (timingEvents[i].Tick > tick)
+            if (timingEvents[i].Position > position)
                 break;
 
             current = timingEvents[i];
@@ -268,8 +270,8 @@ public partial class BmsEmbeddedSongDecoderTest
         return current.Bpm;
     }
 
-    private static double ticksToMilliseconds(long ticks, double bpm, int tickResolution) =>
-        ticks * (60000 / bpm) / (tickResolution / 4d);
+    private static double beatsToMilliseconds(decimal beats, double bpm) =>
+        (double)beats * (60000 / bpm);
 
     private static string stripComments(string line)
     {
@@ -292,36 +294,35 @@ public partial class BmsEmbeddedSongDecoderTest
     private sealed record ChartExpectation(
         IReadOnlyList<ExpectedNote> Notes,
         IReadOnlyList<ExpectedTimingEvent> TimingEvents,
-        IReadOnlyList<ExpectedStopEvent> StopEvents,
-        int TickResolution)
+        IReadOnlyList<ExpectedStopEvent> StopEvents)
     {
-        public double ProjectTickToTime(long tick, bool includeStops)
+        public double ProjectPositionToTime(decimal position, bool includeStops)
         {
             var current = TimingEvents[0];
 
             for (var i = 1; i < TimingEvents.Count; i++)
             {
-                if (TimingEvents[i].Tick > tick)
+                if (TimingEvents[i].Position > position)
                     break;
 
                 current = TimingEvents[i];
             }
 
-            var stopOffset = includeStops ? StopEvents.Where(s => s.Tick >= current.Tick && s.Tick < tick).Sum(s => s.Duration) : 0;
+            var stopOffset = includeStops ? StopEvents.Where(s => s.Position >= current.Position && s.Position < position).Sum(s => s.Duration) : 0;
 
-            return current.Time + ticksToMilliseconds(tick - current.Tick, current.Bpm, TickResolution) + stopOffset;
+            return current.Time + beatsToMilliseconds(position - current.Position, current.Bpm) + stopOffset;
         }
     }
 
     private readonly record struct ExpectedChannelLine(int Measure, string Channel, string Payload, int Sequence);
 
-    private readonly record struct ExpectedCell(int Measure, long Tick, string Channel, string Value, int Sequence);
+    private readonly record struct ExpectedCell(int Measure, decimal Position, string Channel, string Value, int Sequence);
 
-    private readonly record struct ExpectedNote(int Measure, long Tick, string Channel, int Column, string Value, int Sequence);
+    private readonly record struct ExpectedNote(int Measure, decimal Position, string Channel, int Column, string Value, int Sequence);
 
-    private readonly record struct ExpectedTimingEvent(long Tick, double Bpm, double Time, int Sequence);
+    private readonly record struct ExpectedTimingEvent(decimal Position, double Bpm, double Time, int Sequence);
 
-    private readonly record struct ExpectedStopEvent(long Tick, double Duration, int Sequence);
+    private readonly record struct ExpectedStopEvent(decimal Position, double Duration, int Sequence);
 
     [Test]
     public void TestDoublePlayChartsConvertWithSixteenColumns()
@@ -346,6 +347,44 @@ public partial class BmsEmbeddedSongDecoderTest
         Assert.That(converted.Metadata.Title, Is.EqualTo("Aleph-0[NORMAL]"));
         Assert.That(converted.HitObjects, Has.Count.GreaterThan(100));
         Assert.That(converted.TotalColumns, Is.EqualTo(8));
+    }
+
+    [Test]
+    public void TestSupervariationNamKeepsNotesBetweenStopsInShortMeasure()
+    {
+        // Issue #5 uses the original NAM.bms from http://rattoto10.blog.fc2.com/blog-entry-11.html.
+        const string resource_name = "osu.Game.Rulesets.BmsRuleset.Tests.Resources.bms_test_songs.SUPERVARIATION.NAM.bms";
+        using var stream = assembly.GetManifestResourceStream(resource_name) ?? throw new InvalidOperationException($"Missing embedded resource: {resource_name}");
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        var chart = buffer.ToArray();
+        Assert.That(Convert.ToHexString(SHA256.HashData(chart)), Is.EqualTo("7650CE84E8919ABEC4B906209C6D78BF9D627FDCBB48869D2F1F5276A3A2C122"));
+
+        var decoded = BmsBeatmapDecoder.DecodeBytes(chart, randomValueSelector: _ => 1);
+        var beatmap = (BmsBeatmap)new BmsBeatmapConverter(decoded, new BmsRuleset()) { BranchRandomValueSelector = _ => 1 }.Convert();
+        var summary = BmsChartParser.ParseImportSummary(chart, "NAM.bms", randomValueSelector: _ => 1);
+        var playable = beatmap.HitObjects.Where(note => note is not BmsLandmine).ToArray();
+
+        var timing = beatmap.TimingMap!;
+        var measureStart = timing.ProjectPositionToTime(timing.Measures[37].StartPosition);
+        var measureEnd = timing.ProjectPositionToTime(timing.Measures[38].StartPosition);
+        var stopsInMeasure = timing.StopEvents.Where(stop => stop.Position >= BmsPosition.FromCell(37)
+                                                             && stop.Position < BmsPosition.FromCell(38));
+        Assert.That(stopsInMeasure.Select(stop => stop.Position), Is.EqualTo(
+            Enumerable.Range(0, 5).Select(i => BmsPosition.FromCell(37, i, 5))));
+        // Branch 1 puts a STOP and a tap at each of five evenly spaced positions in measure 37.
+        const double bpm = 14000140;
+        const double interval = 1200012 * 60000d / (bpm * 48) + 4 * 60000d / (bpm * 2048 * 5);
+        var expectedTimes = Enumerable.Range(0, 5).Select(index => measureStart + index * interval);
+
+        Assert.That(playable, Has.Length.EqualTo(980));
+        Assert.That(playable.Select(note => (note.Column, note.StartTime)), Is.Unique);
+        Assert.That(playable.Where(note => note.StartTime >= measureStart && note.StartTime < measureEnd).Select(note => note.StartTime),
+            Is.EqualTo(expectedTimes).Within(1e-8));
+        Assert.That(summary.TotalObjectCount, Is.EqualTo(1818));
+        Assert.That(summary.StarRatingNoteTimings.Select(note => (note.Column, note.StartTime)),
+            Is.EqualTo(playable.Select(note => (note.Column, note.StartTime))));
+        Assert.That(new BmsAutoGenerator(beatmap).Generate().Frames, Has.Count.EqualTo(1960));
     }
 
     [Test]
@@ -376,10 +415,8 @@ public partial class BmsEmbeddedSongDecoderTest
     {
         var path = Path.Combine(TestSongsRoot, "Aleph-0 (by LeaF)", "_7NORMAL.bms");
         var beatmap = decodeFile(path);
-        var converted = convert(beatmap);
         var objects = beatmap.HitObjects.Cast<BmsHitObject>().ToArray();
-        var tickResolution = converted.TimingMap!.TickResolution;
-        var expected = analyseChart(path, tickResolution);
+        var expected = analyseChart(path);
 
         Assert.That(expected.Notes, Has.Count.GreaterThan(100));
         Assert.That(objects, Has.Length.EqualTo(expected.Notes.Count));
@@ -393,9 +430,9 @@ public partial class BmsEmbeddedSongDecoderTest
         Assert.That(expectedFirst.Value, Is.EqualTo("08"));
         Assert.That(actualFirst.Column, Is.EqualTo(expectedFirst.Column));
         Assert.That(actualFirst.SampleKey, Is.EqualTo(BmsChartParser.Enc(expectedFirst.Value)));
-        Assert.That(actualFirst.StartTime, Is.EqualTo(expected.ProjectTickToTime(expectedFirst.Tick, true)).Within(0.001));
+        Assert.That(actualFirst.StartTime, Is.EqualTo(expected.ProjectPositionToTime(expectedFirst.Position, true)).Within(0.001));
         Assert.That(
-            expected.ProjectTickToTime(expectedFirst.Tick, true) - expected.ProjectTickToTime(expectedFirst.Tick, false),
+            expected.ProjectPositionToTime(expectedFirst.Position, true) - expected.ProjectPositionToTime(expectedFirst.Position, false),
             Is.EqualTo(960).Within(0.001));
 
         var expectedColumnCounts = expected.Notes.GroupBy(n => n.Column).ToDictionary(g => g.Key, g => g.Count());

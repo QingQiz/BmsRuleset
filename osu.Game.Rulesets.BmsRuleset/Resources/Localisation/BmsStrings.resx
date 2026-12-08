@@ -480,16 +480,7 @@
     <value>Zoom out</value>
   </data>
   <data name="practice_view_hint" xml:space="preserve">
-    <value>Choose start/end, browse, then click to place. {0} grid · Ctrl + scroll: zoom · Alt: free placement</value>
-  </data>
-  <data name="practice_snap" xml:space="preserve">
-    <value>Snap</value>
-  </data>
-  <data name="practice_snap_measure" xml:space="preserve">
-    <value>Measure</value>
-  </data>
-  <data name="practice_snap_division" xml:space="preserve">
-    <value>1/{0}</value>
+    <value>Choose start/end, browse, then click to place. Ctrl + scroll to zoom · Alt for free placement</value>
   </data>
   <data name="practice_invalid_range" xml:space="preserve">
     <value>Select a range containing at least one playable note.</value>

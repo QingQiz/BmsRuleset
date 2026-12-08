@@ -245,17 +245,35 @@ public class BmsBeatmapConversionTest
         Assert.Multiple(() =>
         {
             Assert.That(timingMap.ScrollReferenceBpm, Is.EqualTo(120).Within(0.000001));
-            Assert.That(timingMap.BpmEvents.Select(e => (e.Tick, e.Bpm)), Is.EqualTo(
+            Assert.That(timingMap.BpmEvents.Select(e => (e.Position.ToDouble(), e.Bpm)), Is.EqualTo(
             [
                 (0L, 120d),
-                (timingMap.TickResolution, 240d),
+                (4d, 240d),
             ]));
-            Assert.That(timingMap.ProjectTickToTime(timingMap.TickResolution), Is.EqualTo(2000).Within(0.000001));
+            Assert.That(timingMap.ProjectPositionToTime(BmsPosition.FromPulse(4)), Is.EqualTo(2000).Within(0.000001));
             Assert.That(timingMap.GetScrollPositionAtTime(2000), Is.EqualTo(2000).Within(0.000001));
             Assert.That(timingMap.GetScrollPositionAtTime(3000), Is.EqualTo(4000).Within(0.000001));
             Assert.That(timingMap.GetScrollPositionAtTime(3500), Is.EqualTo(4500).Within(0.000001));
             Assert.That(timingMap.GetScrollFactorAtTime(3500), Is.EqualTo(0.5).Within(0.000001));
         });
+    }
+
+    [Test]
+    public void FractionalManiaTimingKeepsAuthoredTimesAcrossBpmChanges()
+    {
+        var source = createManiaBeatmap(7, new TestManiaNote { StartTime = 17.5 },
+            new TestManiaHold { StartTime = 2123.375, Duration = 1000.25 });
+        double[] bpms = [137, 149, 167, 131];
+        for (var i = 0; i < bpms.Length; i++)
+            source.ControlPointInfo.Add(1000 * i, new TimingControlPoint { BeatLength = 60000 / bpms[i] });
+        source.ControlPointInfo.Add(2200.625, new EffectControlPoint { ScrollSpeed = 0.5 });
+
+        var converted = (BmsBeatmap)new BmsBeatmapConverter(source, new BmsRuleset()).Convert();
+        var map = converted.TimingMap!;
+        Assert.That(converted.HitObjects.Select(note => note.StartTime), Is.EqualTo(new[] { 17.5, 2123.375 }));
+        Assert.That(converted.HitObjects.OfType<BmsLongNote>().Single().EndTime, Is.EqualTo(3123.625));
+        Assert.That(map.BpmEvents.Select(point => point.Time), Is.EqualTo(new double[] { 0, 1000, 2000, 3000 }));
+        Assert.That(map.ProjectPositionToTime(map.ScrollEvents.Last().Position), Is.EqualTo(2200.625).Within(1e-7));
     }
 
     [Test]
@@ -272,13 +290,13 @@ public class BmsBeatmapConversionTest
 
         var converted = (BmsBeatmap)new BmsRuleset().CreateBeatmapConverter(beatmap).Convert();
         var timingMap = converted.TimingMap!;
-        var firstBoundaryTick = timingMap.TickResolution * 3L / 4;
+        var firstBoundary = BmsPosition.FromPulse(3);
 
         Assert.Multiple(() =>
         {
-            Assert.That(timingMap.Measures[0].LengthTicks, Is.EqualTo(firstBoundaryTick));
-            Assert.That(timingMap.Measures[1].StartTick, Is.EqualTo(firstBoundaryTick));
-            Assert.That(timingMap.ProjectTickToTime(firstBoundaryTick), Is.EqualTo(1500).Within(0.000001));
+            Assert.That(timingMap.Measures[0].CoordinateSpan, Is.EqualTo(firstBoundary));
+            Assert.That(timingMap.Measures[1].StartPosition, Is.EqualTo(firstBoundary));
+            Assert.That(timingMap.ProjectPositionToTime(firstBoundary), Is.EqualTo(1500).Within(0.000001));
         });
     }
 
@@ -316,15 +334,14 @@ public class BmsBeatmapConversionTest
 
         var converted = (BmsBeatmap)new BmsRuleset().CreateBeatmapConverter(beatmap).Convert();
         var measures = converted.TimingMap!.Measures;
-        var threeQuarterMeasure = converted.TimingMap.TickResolution * 3L / 4;
+        var threeQuarterMeasure = BmsPosition.FromPulse(3);
 
         Assert.Multiple(() =>
         {
-            Assert.That(measures[0].StartTick, Is.Zero);
-            Assert.That(measures[0].LengthTicks, Is.EqualTo(threeQuarterMeasure));
-            Assert.That(measures[1].StartTick, Is.EqualTo(threeQuarterMeasure));
-            Assert.That(measures[1].LengthTicks, Is.EqualTo(threeQuarterMeasure));
-            Assert.That(measures[1].LengthRatio, Is.EqualTo(0.75).Within(0.000001));
+            Assert.That(measures[0].StartPosition, Is.EqualTo(default(BmsPosition)));
+            Assert.That(measures[0].CoordinateSpan, Is.EqualTo(threeQuarterMeasure));
+            Assert.That(measures[1].StartPosition, Is.EqualTo(threeQuarterMeasure));
+            Assert.That(measures[1].CoordinateSpan, Is.EqualTo(threeQuarterMeasure));
         });
     }
 

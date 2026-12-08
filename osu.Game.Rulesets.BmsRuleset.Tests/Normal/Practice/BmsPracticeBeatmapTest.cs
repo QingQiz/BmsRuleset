@@ -39,13 +39,12 @@ public partial class BmsPracticeBeatmapTest
             ? new BmsLongNote { StartTime = 500, Duration = 2000, Column = 1 }
             : new BmsNote { StartTime = 2500, Column = 1 };
         var full = createBeatmap(last);
-        full.TimingMap = new BmsTimingMap(192,
-            [new(0, 0, 192, 1), new(1, 192, 144, 0.75)], [new(0, 120, 0)], []);
+        full.TimingMap = new BmsTimingMap([new(0, default, BmsPosition.FromPulse(4)), new(1, BmsPosition.FromPulse(4), BmsPosition.FromPulse(3))], [new(default, 120, 0)], []);
 
         var settings = BmsPracticeSettings.CreateDefault(full);
         Assert.That(settings.EndTime, Is.EqualTo(3500));
         Assert.That(settings.IsValidFor(full), Is.True);
-        Assert.That(BmsPracticeGrid.Create(full.TimingMap, 0).Snap(settings.EndTime), Is.EqualTo(settings.EndTime));
+        Assert.That(BmsPracticeGrid.Create(full.TimingMap).Snap(settings.EndTime), Is.EqualTo(settings.EndTime));
         Assert.That(BmsPracticeBeatmap.Create(full, settings).HitObjects, Has.Count.EqualTo(1));
     }
 
@@ -57,21 +56,20 @@ public partial class BmsPracticeBeatmapTest
             ? new BmsLongNote { StartTime = 500, Duration = 1500, Column = 1 }
             : new BmsNote { StartTime = 2000, Column = 1 };
         var full = createBeatmap(last);
-        full.TimingMap = new BmsTimingMap(192,
-            [new(0, 0, 192, 1), new(1, 192, 96, 0.5)], [new(0, 120, 0)], []);
+        full.TimingMap = new BmsTimingMap([new(0, default, BmsPosition.FromPulse(4)), new(1, BmsPosition.FromPulse(4), BmsPosition.FromPulse(2))], [new(default, 120, 0)], []);
 
         var settings = BmsPracticeSettings.CreateDefault(full);
         Assert.That(settings.EndTime, Is.EqualTo(3000));
         Assert.That(settings.Contains(last.StartTime), Is.True);
-        Assert.That(BmsPracticeGrid.Create(full.TimingMap, 0).Snap(settings.EndTime), Is.EqualTo(settings.EndTime));
+        Assert.That(BmsPracticeGrid.Create(full.TimingMap).Snap(settings.EndTime), Is.EqualTo(settings.EndTime));
     }
 
     [Test]
     public void ClosingMeasureBoundsUseBpmAndStopTiming()
     {
         var full = createBeatmap(new BmsNote { StartTime = 1900, Column = 1 });
-        full.TimingMap = new BmsTimingMap(192, [new(0, 0, 192, 1)],
-            [new(0, 120, 0), new(96, 240, 1500)], [new(48, 500, 48, 120, 0)]);
+        full.TimingMap = new BmsTimingMap([new(0, default, BmsPosition.FromPulse(4))],
+            [new(default, 120, 0), new(BmsPosition.FromPulse(2), 240, 1500)], [new(BmsPosition.FromPulse(1), 500, 48, 120, 0)]);
 
         Assert.That(BmsPracticeBeatmap.GetTimeBounds(full).EndTime, Is.EqualTo(2000));
     }
@@ -91,7 +89,7 @@ public partial class BmsPracticeBeatmapTest
     public void BoundsDoNotTruncateTailWhenTimingMeasuresEndBeforeIt()
     {
         var full = createBeatmap(new BmsLongNote { StartTime = 500, Duration = 2000, Column = 1 });
-        full.TimingMap = new BmsTimingMap(192, [new(0, 0, 192, 1)], [new(0, 120, 0)], []);
+        full.TimingMap = new BmsTimingMap([new(0, default, BmsPosition.FromPulse(4))], [new(default, 120, 0)], []);
 
         Assert.That(BmsPracticeBeatmap.GetTimeBounds(full).EndTime, Is.EqualTo(2501));
     }
@@ -356,7 +354,7 @@ public partial class BmsPracticeBeatmapTest
         {
             TotalColumns = 8,
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TimingMap = new BmsTimingMap(192, [], [new(0, 130, 0)], []),
+            TimingMap = new BmsTimingMap([], [new(default, 130, 0)], []),
             HitObjects = [.. notes],
         };
         foreach (var note in notes)

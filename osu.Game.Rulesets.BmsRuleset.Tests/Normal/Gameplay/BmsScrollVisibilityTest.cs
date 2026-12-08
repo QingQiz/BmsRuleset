@@ -69,8 +69,8 @@ public class BmsScrollVisibilityTest
     public void ValidEarlierAppearancesSurviveAReverseExcursion()
     {
         var beatmap = createBeatmap();
-        beatmap.TimingMap = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [],
-            [new BmsScrollEvent(96, -1, 0), new BmsScrollEvent(192, 1, 1)], [], 120);
+        beatmap.TimingMap = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [],
+            [new BmsScrollEvent(BmsPosition.FromPulse(2), -1, 0), new BmsScrollEvent(BmsPosition.FromPulse(4), 1, 1)], [], 120);
         beatmap.HitObjects = [new BmsNote { StartTime = 2500 }];
         var controller = createController(beatmap);
 
@@ -94,9 +94,9 @@ public class BmsScrollVisibilityTest
     public void StopKeepsTheSameBarrierUntilScrollingResumes()
     {
         var beatmap = createBeatmap();
-        beatmap.TimingMap = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)],
-            [new BmsStopEvent(96, 2000, 192, 120, 0)],
-            [new BmsScrollEvent(384, -1, 0), new BmsScrollEvent(768, 1, 1)], [], 120);
+        beatmap.TimingMap = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)],
+            [new BmsStopEvent(BmsPosition.FromPulse(2), 2000, 192, 120, 0)],
+            [new BmsScrollEvent(BmsPosition.FromPulse(8), -1, 0), new BmsScrollEvent(BmsPosition.FromPulse(16), 1, 1)], [], 120);
         var controller = createController(beatmap);
         controller.Update(1000);
         var end = controller.TimelineEndTime;
@@ -137,10 +137,9 @@ public class BmsScrollVisibilityTest
 
     private static BmsBeatmap createBeatmap() => new()
     {
-        TimingMap = new BmsTimingMap(192,
-            Enumerable.Range(0, 8).Select(i => new BmsMeasureInfo(i, i * 192, 192, 1)),
-            [new BmsBpmEvent(0, 120, 0)], [],
-            [new BmsScrollEvent(384, -1, 0), new BmsScrollEvent(768, 1, 1)], [], 120),
+        TimingMap = new BmsTimingMap(Enumerable.Range(0, 8).Select(i => new BmsMeasureInfo(i, BmsPosition.FromPulse(i * 4), BmsPosition.FromPulse(4))),
+            [new BmsBpmEvent(default, 120, 0)], [],
+            [new BmsScrollEvent(BmsPosition.FromPulse(8), -1, 0), new BmsScrollEvent(BmsPosition.FromPulse(16), 1, 1)], [], 120),
         HitObjects = [new BmsNote { StartTime = 10000 }],
     };
 }

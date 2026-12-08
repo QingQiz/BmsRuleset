@@ -5,6 +5,7 @@ using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Tests.Visual;
@@ -27,13 +28,11 @@ public partial class TestSceneBmsTiming : BmsPlayerTestScene
         return beatmap;
     }
 
-    private void seekToTick(long tick, double leadTime = 600)
-    {
-        var beatmap = (BmsBeatmap)Player.GameplayState.Beatmap;
-        Player.GameplayClockContainer.Seek(beatmap.TimingMap!.ProjectTickToTime(tick) - leadTime);
-    }
+    private void seekToCell(int measure, int quarter = 0, double leadTime = 600) =>
+        Player.GameplayClockContainer.Seek(timeAtCell(measure, quarter) - leadTime);
 
-    private double timeAtTick(long tick) => ((BmsBeatmap)Player.GameplayState.Beatmap).TimingMap!.ProjectTickToTime(tick);
+    private double timeAtCell(int measure, int quarter = 0) =>
+        ((BmsBeatmap)Player.GameplayState.Beatmap).TimingMap!.ProjectPositionToTime(BmsPosition.FromCell(measure, quarter, 4));
 
     private const string timing_chart =
         """
@@ -104,7 +103,7 @@ public partial class TestSceneBmsTiming : BmsPlayerTestScene
     private DrawableBmsHitObject? getCrossSpeedLongNote()
         => Playfield.AllColumnAliveObjects()
             .OfType<DrawableBmsHitObject>()
-            .FirstOrDefault(d => d.HitObject is BmsLongNote && d.HitObject.StartTime == timeAtTick(384));
+            .FirstOrDefault(d => d.HitObject is BmsLongNote && d.HitObject.StartTime == timeAtCell(2));
 
     // ── Negative BPM (reverse scroll) ──────────────────────────────────────
 
@@ -139,19 +138,19 @@ public partial class TestSceneBmsTiming : BmsPlayerTestScene
         AddAssert("loaded bms drawable ruleset", () => Player.DrawableRuleset, Is.TypeOf<BmsDrawableRuleset>);
         AddAssert("loaded bms playfield", () => Player.DrawableRuleset.Playfield, Is.TypeOf<BmsPlayfield>);
         AddUntilStep("bms stage loaded", () => Playfield.Stage.IsLoaded);
-        AddStep("seek normal BPM", () => seekToTick(192));
+        AddStep("seek normal BPM", () => seekToCell(1));
         AddUntilStep("measure lines visible", () => Playfield.Stage.MeasureLineArea.Count, () => Is.GreaterThan(0));
         AddUntilStep("normal notes visible", () => Playfield.AllColumnAliveObjects().Count(), () => Is.GreaterThan(0));
-        AddUntilStep("normal speed spacing measurable", () => Playfield.SpacingBetweenTimes(timeAtTick(192), timeAtTick(240), excludeLongNotes: true), () => Is.GreaterThan(1));
-        AddStep("capture normal speed spacing", () => normalSpeedSpacing = Playfield.SpacingBetweenTimes(timeAtTick(192), timeAtTick(240), excludeLongNotes: true));
+        AddUntilStep("normal speed spacing measurable", () => Playfield.SpacingBetweenTimes(timeAtCell(1), timeAtCell(1, 1), excludeLongNotes: true), () => Is.GreaterThan(1));
+        AddStep("capture normal speed spacing", () => normalSpeedSpacing = Playfield.SpacingBetweenTimes(timeAtCell(1), timeAtCell(1, 1), excludeLongNotes: true));
 
         AddStep("increase scroll speed", () => Playfield.ScrollController.AdjustScrollSpeed(0.5));
         AddAssert("scroll speed increased", () => Playfield.ScrollSpeed, () => Is.GreaterThan(8));
-        AddUntilStep("spacing increased", () => Playfield.SpacingBetweenTimes(timeAtTick(192), timeAtTick(240), excludeLongNotes: true), () => Is.GreaterThan(normalSpeedSpacing));
+        AddUntilStep("spacing increased", () => Playfield.SpacingBetweenTimes(timeAtCell(1), timeAtCell(1, 1), excludeLongNotes: true), () => Is.GreaterThan(normalSpeedSpacing));
         AddStep("decrease scroll speed", () => Playfield.ScrollController.AdjustScrollSpeed(-0.5));
         AddAssert("scroll speed restored", () => Playfield.ScrollSpeed, () => Is.EqualTo(8).Within(0.001));
 
-        AddStep("seek fast BPM", () => seekToTick(384));
+        AddStep("seek fast BPM", () => seekToCell(2));
         AddUntilStep("fast notes visible", () => Playfield.AllColumnAliveObjects().Count(), () => Is.GreaterThan(0));
         AddUntilStep("cross-speed LN held", () => getCrossSpeedLongNote()?.Judged == false);
         AddAssert("cross-speed LN body above line",
@@ -162,26 +161,26 @@ public partial class TestSceneBmsTiming : BmsPlayerTestScene
         {
             var beatmap = (BmsBeatmap)Player.GameplayState.Beatmap;
             var stop = beatmap.TimingMap!.StopEvents[0];
-            Player.GameplayClockContainer.Seek(beatmap.TimingMap.ProjectTickToTime(stop.Tick) + stop.Duration / 2);
+            Player.GameplayClockContainer.Seek(beatmap.TimingMap.ProjectPositionToTime(stop.Position) + stop.Duration / 2);
         });
         AddUntilStep("stop notes visible", () => Playfield.AllColumnAliveObjects().Count(), () => Is.GreaterThan(0));
 
-        AddStep("seek slow BPM", () => seekToTick(768));
+        AddStep("seek slow BPM", () => seekToCell(4));
         AddUntilStep("slow notes visible", () => Playfield.AllColumnAliveObjects().Count(), () => Is.GreaterThan(0));
 
-        AddStep("seek post-LN note", () => seekToTick(1056));
-        AddUntilStep("post-LN note alive", () => Playfield.GetAliveObjectAtTime(timeAtTick(1056), excludeLongNotes: true) != null);
+        AddStep("seek post-LN note", () => seekToCell(5, 2));
+        AddUntilStep("post-LN note alive", () => Playfield.GetAliveObjectAtTime(timeAtCell(5, 2), excludeLongNotes: true) != null);
         AddAssert("post-LN note approaches from above",
-            () => BmsPlayfieldAssertions.TopOf(Playfield.GetAliveObjectAtTime(timeAtTick(1056), excludeLongNotes: true)!),
+            () => BmsPlayfieldAssertions.TopOf(Playfield.GetAliveObjectAtTime(timeAtCell(5, 2), excludeLongNotes: true)!),
             () => Is.LessThanOrEqualTo(Playfield.JudgementLineY() + 1));
 
-        AddStep("seek extreme BPM", () => seekToTick(1152, 20));
+        AddStep("seek extreme BPM", () => seekToCell(6, leadTime: 20));
         AddUntilStep("extreme BPM notes visible", () => Playfield.AllColumnAliveObjects().Count(), () => Is.GreaterThan(0));
 
-        AddStep("seek zero BPM fallback", () => seekToTick(1344, 20));
+        AddStep("seek zero BPM fallback", () => seekToCell(7, leadTime: 20));
         AddUntilStep("zero BPM fallback notes visible", () => Playfield.AllColumnAliveObjects().Count(), () => Is.GreaterThan(0));
 
-        AddStep("seek sub-1 BPM", () => seekToTick(1536, 200));
+        AddStep("seek sub-1 BPM", () => seekToCell(8, leadTime: 200));
         AddUntilStep("sub-1 BPM notes visible", () => Playfield.AllColumnAliveObjects().Count(), () => Is.GreaterThan(0));
     }
 
@@ -201,20 +200,9 @@ public partial class TestSceneBmsTiming : BmsPlayerTestScene
 
         AddAssert("negative BPM uses abs for timing", () =>
         {
-            var bm = (BmsBeatmap)Player.GameplayState.Beatmap;
-            var timingMap = bm.TimingMap!;
-
-            // One measure (192 ticks) at BPM 130 = 192 * 60000/130 / 48 ≈ 1846.15ms
-            const double measure_ms = 60000d / 130 * 192 / (192 / 4d);
-
-            var t0 = timingMap.ProjectTickToTime(0);
-            var t192 = timingMap.ProjectTickToTime(192);
-            if (Math.Abs(t192 - t0 - measure_ms) > 1) return false;
-
-            // Measure 2 (tick 384→576) still at |BPM| 130, even after BPM switches to -130 at tick 576
-            var t384 = timingMap.ProjectTickToTime(384);
-            var t576 = timingMap.ProjectTickToTime(576);
-            return Math.Abs(t576 - t384 - measure_ms) < 1;
+            const double measure_ms = 60000d / 130 * 4;
+            return Math.Abs(timeAtCell(1) - timeAtCell(0) - measure_ms) < 1
+                   && Math.Abs(timeAtCell(4) - timeAtCell(3) - measure_ms) < 1;
         });
 
         AddAssert("negative BPM reverses scroll direction", () =>
@@ -227,7 +215,6 @@ public partial class TestSceneBmsTiming : BmsPlayerTestScene
             var posLater = timingMap.GetScrollPositionAtTime(5000);
             if (posLater <= posBefore) return false;
 
-            // After change (-130 at tick 576 ≈ 5538ms): scroll goes backward.
             var posAtChange = timingMap.GetScrollPositionAtTime(5600);
             var posAfter = timingMap.GetScrollPositionAtTime(6600);
             return posAfter < posAtChange;

@@ -42,20 +42,18 @@ internal static partial class BmsChartParser
     {
         var state = import.Chart;
         state.CancellationToken.ThrowIfCancellationRequested();
-        var tickResolution = calculateTickResolution(state);
-        var measures = calculateMeasures(state, tickResolution);
-        var measureStarts = measures.ToDictionary(m => m.Index, m => m.StartTick);
-        var timingEvents = collectTimingEvents(state, measureStarts, tickResolution);
-        var stopEvents = collectStopEvents(state, measureStarts, timingEvents);
+        calculateMeasures(state);
+        var metric = new BmsMeasureMetric(state.Measures);
+        var timingEvents = collectTimingEvents(state, metric);
+        var stopEvents = collectStopEvents(state, timingEvents);
         applyStopOffsetsToTimingEvents(timingEvents, stopEvents);
         state.CancellationToken.ThrowIfCancellationRequested();
 
         var layoutVariant = BmsLayout.InferVariant(state.ChannelLines.Select(l => l.Channel).Concat(import.InvisibleLayoutChannels), path);
         var totalColumns = BmsLayout.GetTotalColumns(layoutVariant);
-        var timing = new BmsTickTimeConverter(tickResolution, timingEvents, stopEvents);
-        var hitObjects = collectImportHitObjects(state, totalColumns, measureStarts, timing);
+        var timing = new BmsTimelineTimeConverter(timingEvents, stopEvents, metric);
+        var hitObjects = collectImportHitObjects(state, totalColumns, timing);
 
-        hitObjects.Sort(default(ImportHitObjectComparer));
         state.CancellationToken.ThrowIfCancellationRequested();
 
         var noteTimings = new List<BmsNoteTiming>(hitObjects.Count);
@@ -119,7 +117,7 @@ internal static partial class BmsChartParser
             var measure = (span[1] - '0') * 100 + (span[2] - '0') * 10 + span[3] - '0';
             if (channel == ch_02)
             {
-                if (tryParseDouble(source.AsSpan(payloadStart, payloadLength), out var length) && length > 0)
+                if (tryParseMeasureLength(source.AsSpan(payloadStart, payloadLength), out var length))
                 {
                     state.MeasureLengths[measure] = length;
                     state.MaxMeasure = Math.Max(state.MaxMeasure, measure);
@@ -130,7 +128,7 @@ internal static partial class BmsChartParser
 
             if (payloadLength >= 2)
             {
-                state.ChannelLines.Add(new RawChannelLine(measure, channel, source, payloadStart, payloadLength, state.NextSequence++ * 4096));
+                state.ChannelLines.Add(new RawChannelLine(measure, channel, source, payloadStart, payloadLength, state.ChannelLines.Count));
                 state.MaxMeasure = Math.Max(state.MaxMeasure, measure);
             }
 
@@ -211,74 +209,44 @@ internal static partial class BmsChartParser
     }
 
     private static List<ImportHitObject> collectImportHitObjects(
-        ParseState state, int totalColumns, IReadOnlyDictionary<int, long> measureStarts, BmsTickTimeConverter timingMap)
+        ParseState state, int totalColumns, BmsTimelineTimeConverter timingMap)
     {
-        var (notes, longNoteRows, mines) = collectPlayableCells(state, totalColumns, measureStarts, importOnly: true);
+        var (notes, longNoteRows, mines) = collectPlayableCells(state, totalColumns, importOnly: true);
 
-        var output = new List<ImportHitObject>(notes.Count + mines.Count);
+        var output = new List<ImportHitObject>();
 
-        pairLongNoteCells(longNoteRows, state, totalColumns, measureStarts, decodeValues: false, (start, end) =>
-            output.Add(createImportHitObject(start, end.Tick, true, timingMap)));
+        pairLongNoteCells(longNoteRows, state, totalColumns, decodeValues: false, (start, end) =>
+            output.Add(createImportHitObject(start, end, timingMap)));
 
-        collectImportVisibleObjects(notes, state, timingMap, output);
+        output.Capacity = Math.Max(output.Capacity, output.Count + notes.Count + mines.Count);
+        if (state.LnObjValues.Count > 0)
+            sortCells(notes);
+        var pendingNotes = collectVisibleObjects(notes, state, (start, end) => output.Add(createImportHitObject(start, end, timingMap)));
+        foreach (var pending in pendingNotes)
+            output.Add(createImportHitObject(pending, pending, timingMap));
 
         foreach (var mine in mines)
         {
             state.CancellationToken.ThrowIfCancellationRequested();
-            var startTime = timingMap.ProjectTickToTime(mine.Tick);
-            output.Add(new ImportHitObject(mine.Tick, mine.Column, startTime, startTime, false, true));
+            var startTime = timingMap.ProjectPositionToTime(mine.Position);
+            output.Add(new ImportHitObject(mine.Position, mine.Column, startTime, startTime, false, true));
         }
 
+        var tapsOnly = state.LnObjValues.Count == 0 && longNoteRows.Count == 0 && mines.Count == 0;
+        sortHitObjects(output, tapsOnly, default(ImportHitObjectComparer), static note => note.Position.MeasureIndex);
         return output;
     }
 
-    private static void collectImportVisibleObjects(
-        List<RawCell> notes, ParseState state, BmsTickTimeConverter timingMap,
-        List<ImportHitObject> output)
+    private static ImportHitObject createImportHitObject(RawCell start, RawCell end, BmsTimelineTimeConverter timingMap)
     {
-        if (state.LnObjValues.Count == 0)
-        {
-            foreach (var note in notes)
-            {
-                state.CancellationToken.ThrowIfCancellationRequested();
-                output.Add(createImportHitObject(note, note.Tick, false, timingMap));
-            }
-
-            return;
-        }
-
-        var pendingByColumn = new Dictionary<int, RawCell>();
-
-        foreach (var note in sortCells(notes))
-        {
-            state.CancellationToken.ThrowIfCancellationRequested();
-            if (state.LnObjValues.Contains(note.Value))
-            {
-                if (pendingByColumn.Remove(note.Column, out var start) && note.Tick > start.Tick)
-                    output.Add(createImportHitObject(start, note.Tick, true, timingMap));
-
-                continue;
-            }
-
-            if (pendingByColumn.TryGetValue(note.Column, out var previous))
-                output.Add(createImportHitObject(previous, previous.Tick, false, timingMap));
-
-            pendingByColumn[note.Column] = note;
-        }
-
-        foreach (var pending in pendingByColumn.Values)
-            output.Add(createImportHitObject(pending, pending.Tick, false, timingMap));
-    }
-
-    private static ImportHitObject createImportHitObject(RawCell start, long endTick, bool isLongNote, BmsTickTimeConverter timingMap)
-    {
-        var startTime = timingMap.ProjectTickToTime(start.Tick);
-        var endTime = isLongNote ? Math.Max(startTime, timingMap.ProjectTickToTime(endTick)) : startTime;
-        return new ImportHitObject(start.Tick, start.Column, startTime, endTime, isLongNote, false);
+        var startTime = timingMap.ProjectPositionToTime(start.Position);
+        var isLongNote = start.Position != end.Position;
+        var endTime = isLongNote ? Math.Max(startTime, timingMap.ProjectPositionToTime(end.Position)) : startTime;
+        return new ImportHitObject(start.Position, start.Column, startTime, endTime, isLongNote, false);
     }
 
     private readonly record struct ImportHitObject(
-        long Tick,
+        BmsPosition Position,
         int Column,
         double StartTime,
         double EndTime,
@@ -292,7 +260,7 @@ internal static partial class BmsChartParser
             var cmp = a.StartTime.CompareTo(b.StartTime);
             if (cmp != 0) return cmp;
 
-            cmp = a.Tick.CompareTo(b.Tick);
+            cmp = a.Position.CompareTo(b.Position);
             if (cmp != 0) return cmp;
 
             return a.Column.CompareTo(b.Column);

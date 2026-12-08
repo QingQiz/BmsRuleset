@@ -116,7 +116,75 @@ public class BmsonParserTest
     [TestCase(",\"lines\":[]", new long[0])]
     [TestCase(",\"lines\":[{\"y\":240},{\"y\":720}]", new long[] { 240, 720 })]
     public void BarLinesPreserveMissingEmptyAndExplicitForms(string lines, long[] expected)
-        => Assert.That(BmsonParser.Parse(Chart(events: lines)).TimingMap.BarLines, Is.EqualTo(expected));
+        => Assert.That(BmsonParser.Parse(Chart(events: lines)).TimingMap.BarLines, Is.EqualTo(expected.Select(pulse => BmsPosition.FromPulse(pulse) / 240)));
+
+    [Test]
+    public void LargePulseRateNormalisesToBeatsAtImport()
+    {
+        var map = BmsonParser.Parse(Chart(events: ""","lines":[{"y":2147483647}]""",
+            info: ""","resolution":2147483647""")).TimingMap;
+        Assert.That(map.BarLines.Single(), Is.EqualTo(BmsPosition.FromPulse(1)));
+        Assert.That(map.ProjectPositionToTime(map.BarLines.Single()), Is.EqualTo(500));
+    }
+
+    [Test]
+    public void AdjacentNativePulsesBeyondDoubleIntegerPrecisionKeepTheirEventOrder()
+    {
+        const long pulse = 1L << 53;
+        var result = BmsonParser.Parse(Chart(
+            $$"""[{"name":"a.wav","notes":[{"x":1,"y":{{pulse}}},{"x":1,"y":{{pulse + 1}}},{"x":1,"y":{{pulse + 2}}}]}]""",
+            $$""","lines":[{"y":0},{"y":{{pulse}}}],"bpm_events":[{"y":0,"bpm":120000000},{"y":{{pulse}},"bpm":120}],"stop_events":[{"y":{{pulse + 1}},"duration":240}]"""));
+
+        Assert.That(result.HitObjects.Select(note => note.Position), Is.EqualTo(new BmsPosition[] { BmsPosition.FromPulse(pulse) / 240, BmsPosition.FromPulse(pulse + 1) / 240, BmsPosition.FromPulse(pulse + 2) / 240 }));
+        Assert.That(result.HitObjects[1].StartTime - result.HitObjects[0].StartTime, Is.EqualTo(500d / 240).Within(0.00001));
+        Assert.That(result.HitObjects[2].StartTime - result.HitObjects[1].StartTime, Is.EqualTo(500 + 500d / 240).Within(0.00001));
+    }
+
+    [Test]
+    public void PracticeGridIncludesTailsAfterTheLastExplicitBar()
+    {
+        var result = BmsonParser.Parse(Chart("""[{"name":"tap.wav","notes":[{"x":1,"y":1100,"l":1300},{"x":2,"y":2000}]}]""",
+            ""","lines":[{"y":0},{"y":240}]"""));
+        var map = result.TimingMap;
+        var grid = BmsPracticeGrid.Create(map);
+        Assert.That(map.BarLines, Has.Count.EqualTo(2));
+        foreach (var note in result.HitObjects)
+        {
+            Assert.That(grid.Snap(note.StartTime), Is.EqualTo(note.StartTime).Within(1e-8));
+            Assert.That(grid.Snap(note.StartTime + note.Duration), Is.EqualTo(note.StartTime + note.Duration).Within(1e-8));
+        }
+    }
+
+    [Test]
+    public void MaximumPulseRateKeepsTheGridMidpointBeforeTheNextStop()
+    {
+        const long start = 1L << 53;
+        var chart = BmsonParser.Parse(Chart(
+            $$"""[{"name":"tap.wav","notes":[{"x":1,"y":{{start + 1}}}]}]""",
+            $$""","lines":[{"y":{{start}}},{"y":{{start + 128}}}],"bpm_events":[{"y":0,"bpm":1e15},{"y":{{start}},"bpm":120}],"stop_events":[{"y":{{start + 1}},"duration":2147483647}]""",
+            ""","resolution":2147483647"""));
+        var map = chart.TimingMap;
+        var grid = BmsPracticeGrid.Create(map);
+        var first = map.BpmEvents[^1].Time;
+        var note = chart.HitObjects.Single();
+        Assert.That(map.Measures[1].PracticeDivisions, Is.EqualTo(128));
+        Assert.That(note.StartTime - first, Is.EqualTo(500d / int.MaxValue).Within(1e-12));
+        Assert.That(grid.Snap(first + (note.StartTime - first) / 4), Is.EqualTo(first));
+        Assert.That(grid.Snap(first + (note.StartTime - first) * 0.75), Is.EqualTo(note.StartTime));
+        Assert.That(grid.Snap(note.StartTime + 250), Is.EqualTo(note.StartTime));
+    }
+
+    [Test]
+    public void BarMidpointPrecedesTheNextNativePulseBeyondDoublePrecision()
+    {
+        const long midpoint = 1L << 53;
+        var map = BmsonParser.Parse(Chart(events:
+            $$""","lines":[{"y":0},{"y":{{2 * midpoint}}}],"bpm_events":[{"y":0,"bpm":120000000},{"y":{{midpoint}},"bpm":120}],"stop_events":[{"y":{{midpoint + 1}},"duration":240}]""")).TimingMap;
+        var grid = BmsPracticeGrid.Create(map);
+        var time = map.BpmEvents[^1].Time;
+        Assert.That(grid.Snap(time), Is.Zero);
+        Assert.That(grid.Snap(time + 1), Is.EqualTo(map.ProjectPositionToTime(map.Measures[1].StartPosition)));
+    }
 
     [Test]
     public void LayeredNotesSurviveConversionPreviewPracticeAndKeysoundMods()

@@ -383,7 +383,7 @@ public class BmsBgaDisplaySizingTest
                 new BmsBgaTimeline(new Dictionary<int, string> { [1] = path }, new Dictionary<int, BmsBgaDefinition>(), [], [], BmsPoorBgaMode.Replace));
 
             var create = typeof(BmsBgaDisplay).GetMethod("createDrawable", fields)!;
-            using var drawable = (Drawable)create.Invoke(display, [new BmsBgaEvent(0, 0, 1, BmsBgaLayer.Base, 0)])!;
+            using var drawable = (Drawable)create.Invoke(display, [new BmsBgaEvent(0, default, 1, BmsBgaLayer.Base, 0)])!;
             Assert.That(drawable, Is.TypeOf(fixture == null ? typeof(BmsDeferredVideoDrawable) : typeof(Sprite)));
         }
         finally

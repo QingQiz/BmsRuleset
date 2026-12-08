@@ -85,7 +85,7 @@ public partial class TestSceneBmsScrollVisibility : BmsPlayerTestScene
                 ((BmsColumn)Playfield.Stage.Columns[4]).InvisibleNoteLayer?.Markers.Count == (visible ? 1 : 0));
             AddUntilStep("measure line follows the timeline barrier", () =>
                 Playfield.Stage.MeasureLineArea.Children.OfType<BmsMeasureLine>().Any(line =>
-                    (double)typeof(BmsMeasureLine).GetField("timeAtTick", flags)!.GetValue(line)! == 10000
+                    (double)typeof(BmsMeasureLine).GetField("lineTime", flags)!.GetValue(line)! == 10000
                     && line.Alpha == (visible ? 1 : 0)));
             AddUntilStep("mine rendering follows the timeline barrier", () =>
             {

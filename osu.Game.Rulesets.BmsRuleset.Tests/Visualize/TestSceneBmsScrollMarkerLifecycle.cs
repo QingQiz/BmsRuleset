@@ -26,8 +26,8 @@ public partial class TestSceneBmsScrollMarkerLifecycle : BmsPlayerTestScene
 
     protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
     {
-        var map = new BmsTimingMap(192, [], [new BmsBpmEvent(0, 120, 0)], [],
-            [new BmsScrollEvent(768, -1, 0), new BmsScrollEvent(1536, 1, 1)], [], 120);
+        var map = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [],
+            [new BmsScrollEvent(BmsPosition.FromPulse(16), -1, 0), new BmsScrollEvent(BmsPosition.FromPulse(32), 1, 1)], [], 120);
         var position = map.GetScrollPositionAtTime(24000);
         var beatmap = new BmsBeatmap
         {

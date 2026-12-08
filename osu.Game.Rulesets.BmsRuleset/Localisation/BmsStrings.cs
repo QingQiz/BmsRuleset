@@ -177,12 +177,6 @@ public static class BmsStrings
     public static LocalisableString PracticeDensityWindow(double startMs, double endMs, double notesPerSecond)
         => get("practice_density_window", PracticeTime(startMs), PracticeTime(endMs), notesPerSecond);
 
-    public static LocalisableString PracticeSnap => get("practice_snap");
-
-    public static LocalisableString PracticeSnapMeasure => get("practice_snap_measure");
-
-    public static LocalisableString PracticeSnapDivision(int divisor) => get("practice_snap_division", divisor);
-
     public static LocalisableString PracticeInvalidTime => get("practice_invalid_time");
 
     public static LocalisableString PracticeChartTitle(string title, string difficulty) => get("practice_chart_title", title, difficulty);
@@ -225,7 +219,7 @@ public static class BmsStrings
 
     public static LocalisableString PracticeZoomOut => get("practice_zoom_out");
 
-    public static LocalisableString PracticeViewHint(LocalisableString division) => get("practice_view_hint", division);
+    public static LocalisableString PracticeViewHint => get("practice_view_hint");
 
     public static LocalisableString PracticeInvalidRange => get("practice_invalid_range");
 

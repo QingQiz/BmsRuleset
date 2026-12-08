@@ -15,8 +15,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 [HeadlessTest]
 public partial class TestSceneBmsMeasureLineLifecycle : BmsPlayerTestScene
 {
-    private static readonly FieldInfo lineTime = typeof(BmsMeasureLine)
-        .GetField("timeAtTick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo line_time = typeof(BmsMeasureLine)
+        .GetField("lineTime", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
     protected override TestPlayer CreatePlayer(Ruleset ruleset)
         => CreateBmsPlayer(_ => [new BmsReplayFrame(0), new BmsReplayFrame(60000)]);
@@ -61,7 +61,7 @@ public partial class TestSceneBmsMeasureLineLifecycle : BmsPlayerTestScene
 
     private BmsMeasureLine? lineAt(double time)
         => Playfield.Stage.MeasureLineArea.Children.OfType<BmsMeasureLine>()
-            .SingleOrDefault(line => (double)lineTime.GetValue(line)! == time);
+            .SingleOrDefault(line => (double)line_time.GetValue(line)! == time);
 
     private void seek(double time)
     {

@@ -480,16 +480,7 @@
     <value>缩小</value>
   </data>
   <data name="practice_view_hint" xml:space="preserve">
-    <value>选择起点/终点，浏览后点击谱面放置。{0} 网格 · Ctrl＋滚轮缩放 · Alt 自由放置</value>
-  </data>
-  <data name="practice_snap" xml:space="preserve">
-    <value>吸附</value>
-  </data>
-  <data name="practice_snap_measure" xml:space="preserve">
-    <value>小节</value>
-  </data>
-  <data name="practice_snap_division" xml:space="preserve">
-    <value>1/{0}</value>
+    <value>选择起点/终点，浏览后点击谱面放置。Ctrl＋滚轮缩放 · Alt 自由放置</value>
   </data>
   <data name="practice_invalid_range" xml:space="preserve">
     <value>请选择至少包含一个可判定音符的区间。</value>
