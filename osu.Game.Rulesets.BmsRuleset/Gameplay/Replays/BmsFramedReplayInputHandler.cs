@@ -12,8 +12,30 @@ namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 
 internal readonly record struct BmsReplayPosition(double Time, BmsReplayFrame? LastFrame);
 
-public class BmsFramedReplayInputHandler(Replay replay, Action<double>? onEnd = null) : FramedReplayInputHandler<BmsReplayFrame>(replay)
+public class BmsFramedReplayInputHandler : FramedReplayInputHandler<BmsReplayFrame>
 {
+    private readonly Action<double>? onEnd;
+
+    /// <summary>The base handler's ordered frames when the complete replay was available at construction.</summary>
+    private readonly IReadOnlyList<ReplayFrame>? completeFrames;
+
+    /// <summary>Length of the sorted replay when it was assigned to the handler.</summary>
+    private readonly int completeFrameCount;
+
+    public BmsFramedReplayInputHandler(Replay replay, Action<double>? onEnd = null)
+        : base(replay)
+    {
+        this.onEnd = onEnd;
+        if (replay.HasReceivedAllFrames)
+        {
+            completeFrames = Frames;
+            completeFrameCount = Frames.Count;
+        }
+    }
+
+    internal IReadOnlyList<ReplayFrame>? OrderedCompleteFrames =>
+        ReferenceEquals(completeFrames, Frames) && Frames.Count == completeFrameCount ? completeFrames : null;
+
     internal ReplayCadence? Cadence { get; init; }
 
     internal bool IsJudgementFrame { get; private set; } = true;

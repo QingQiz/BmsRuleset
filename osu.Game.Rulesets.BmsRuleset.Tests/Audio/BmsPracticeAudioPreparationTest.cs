@@ -19,27 +19,27 @@ public class BmsPracticeAudioPreparationTest
     [Test]
     public void SelectionKeepsOnlyActiveLatestTriggersAndUnknownDurations()
     {
-        var preparation = new BmsPracticeAudioPreparation(
+        BmsSampleUsage[] usages =
         [
             new(1, 0, ResumeAfterSeek: true), new(1, 800, ResumeAfterSeek: true),
             new(2, 0, ResumeAfterSeek: true), new(3, 1000, ResumeAfterSeek: true),
             new(4, 0, ResumeAfterSeek: true), new(5, 0, ResumeAfterSeek: true),
             new(6, 1001, ResumeAfterSeek: true), new(7, 500),
-        ]);
-        preparation.SetDurations(new Dictionary<int, BmsSampleDuration>
+        ];
+        var durations = new Dictionary<int, BmsSampleDuration>
         {
             [1] = new(BmsSampleDurationState.Known, 500),
             [2] = new(BmsSampleDurationState.Known, 1000),
             [3] = new(BmsSampleDurationState.Known, 500),
             [4] = new(BmsSampleDurationState.Unknown),
             [5] = new(BmsSampleDurationState.Failed),
-        });
-        var offsets = preparation.GetResumeOffsets(1000);
+        };
+        var (_, offsets, _) = new BmsPracticeAudioPreparation(usages, 1000).Complete(durations);
         Assert.That(offsets.Keys, Is.EquivalentTo((ushort[])[1, 3, 4]));
         Assert.That(offsets[1], Is.EqualTo(200));
         Assert.That(offsets[3], Is.Zero);
         Assert.That(offsets[4], Is.EqualTo(1000));
-        Assert.That(preparation.GetResumeOffsets(1400).Keys,
+        Assert.That(new BmsPracticeAudioPreparation(usages, 1400).Complete(durations).Offsets.Keys,
             Is.EquivalentTo(new[] { 3, 4, 6 }), "Unknown durations remain candidates until PCM preparation resolves them.");
     }
 

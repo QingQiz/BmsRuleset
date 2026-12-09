@@ -40,8 +40,7 @@ public partial class BmsJudgementProfileCacheTest
     [Test]
     public void SelectedProfilesKeepSharedChartAndOtherAttemptsIsolated()
     {
-        var decoded = new BmsDecodedBeatmap { RawLines = ["#BPM 120", "#RANK 2", "#00018:01"] };
-        decoded.CopyFrom(BmsChartParser.Parse(decoded.RawLines));
+        var decoded = BmsBeatmapDecoder.DecodeBytes("#BPM 120\n#RANK 2\n#00018:01"u8.ToArray());
         var beatmap = (BmsBeatmap)new BmsBeatmapConverter(decoded, new BmsRuleset()).Convert();
         var note = beatmap.HitObjects[0];
         note.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);

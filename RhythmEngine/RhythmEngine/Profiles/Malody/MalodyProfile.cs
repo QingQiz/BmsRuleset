@@ -129,6 +129,34 @@ public static class MalodyProfile
         ]);
     }
 
+    private static readonly ImmutableDictionary<(MalodyClient, MalodyJudge, MalodyVVersion), ProfileDescriptor> descriptors =
+        (from client in Enum.GetValues<MalodyClient>()
+         from judge in Enum.GetValues<MalodyJudge>()
+         from version in Enum.GetValues<MalodyVVersion>()
+         let classic = client is MalodyClient.ClassicPc or MalodyClient.ClassicMobile
+         where !classic || version == MalodyVVersion.V6722
+         select ((client, judge, version), Descriptor: createDescriptor(client, judge, version, classic)))
+        .ToImmutableDictionary(entry => entry.Item1, entry => entry.Descriptor);
+
+    private static ProfileDescriptor createDescriptor(MalodyClient client, MalodyJudge judge, MalodyVVersion version, bool classic)
+    {
+        return new ProfileDescriptor($"malody-key-{client}-{judge}-{(classic ? "4.3.7" : version)}",
+            classic ? "malody-4.3.7-pc-d0cf9ecb493f-android-7b6f5650481f" : version == MalodyVVersion.V6722 ? "malody-v-6.7.22-2f1a4f10a95c" : "malody-v-rc2.0-21c73a27b7e1",
+            EvidenceLevel.StaticBinary,
+            [
+                "https://mzh.moegirl.org.cn/Malody", "https://cbo17ty22x.feishu.cn/wiki/wikcnNkrL0temn9FWmRTUYryv2e",
+                "https://cbo17ty22x.feishu.cn/wiki/wikcnrF2fKHoDnC6q8tJKPvx2Ph",
+                "https://malody.en.uptodown.com/android/download",
+            ],
+            [
+                "Comparisons pin classic 4.3.7 PC/Android, V RC 2.0 or V 6.7.22 explicitly. Binary-equivalent input uses the clients' integer millisecond song clock.",
+                !classic && version == MalodyVVersion.Rc20
+                    ? "RC 2.0 has static binary comparisons; the independently executed native fixtures cover classic 4.3.7 and V 6.7.22, not this RC."
+                    : "Native fixtures cover timing, release/tick state, score arithmetic and Key routing/expiry blocks; V 6.7.22 also covers repeat dispatch. Application scheduling and physical control-count bookkeeping remain outside those fixtures.",
+                "V's F toggle is read by Slide's load path and replay recording; P is read by the pause panel. Neither adds a Key judgement policy. Pause and physical control mapping remain host responsibilities.",
+            ]);
+    }
+
     public static CompiledProfile Create(KeyChart source, MalodyOptions? options = null) => Create(source, new MalodyCalibration(), options);
 
     public static CompiledProfile Create(KeyChart source, MalodyCalibration calibration, MalodyOptions? options = null)
@@ -157,21 +185,7 @@ public static class MalodyProfile
         if (timing != null)
             timing = timing with { Windows = windows };
         var chart = compileChart(source, windows, options, timing);
-        var descriptor = new ProfileDescriptor($"malody-key-{options.Client}-{options.Judge}-{(classic ? "4.3.7" : options.VVersion)}",
-            classic ? "malody-4.3.7-pc-d0cf9ecb493f-android-7b6f5650481f" : timing != null ? "malody-v-6.7.22-2f1a4f10a95c" : "malody-v-rc2.0-21c73a27b7e1",
-            EvidenceLevel.StaticBinary,
-            [
-                "https://mzh.moegirl.org.cn/Malody", "https://cbo17ty22x.feishu.cn/wiki/wikcnNkrL0temn9FWmRTUYryv2e",
-                "https://cbo17ty22x.feishu.cn/wiki/wikcnrF2fKHoDnC6q8tJKPvx2Ph",
-                "https://malody.en.uptodown.com/android/download",
-            ],
-            [
-                "Comparisons pin classic 4.3.7 PC/Android, V RC 2.0 or V 6.7.22 explicitly. Binary-equivalent input uses the clients' integer millisecond song clock.",
-                !classic && options.VVersion == MalodyVVersion.Rc20
-                    ? "RC 2.0 has static binary comparisons; the independently executed native fixtures cover classic 4.3.7 and V 6.7.22, not this RC."
-                    : "Native fixtures cover timing, release/tick state, score arithmetic and Key routing/expiry blocks; V 6.7.22 also covers repeat dispatch. Application scheduling and physical control-count bookkeeping remain outside those fixtures.",
-                "V's F toggle is read by Slide's load path and replay recording; P is read by the pause panel. Neither adds a Key judgement policy. Pause and physical control mapping remain host responsibilities.",
-            ]);
+        var descriptor = descriptors[(options.Client, options.Judge, classic ? MalodyVVersion.V6722 : options.VVersion)];
         var health = calibration.Health ?? createHealth(options);
         var configuration = new SessionConfiguration(descriptor.Id, createScore(options.Judge, !classic), health, ProfileSupport.Oldest)
         {

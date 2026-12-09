@@ -7,6 +7,11 @@ namespace RhythmEngine.Profiles.Bms;
 
 public static partial class BmsProfiles
 {
+    /// <summary>Identity and provenance shared by charts compiled with this preset.</summary>
+    private static readonly ProfileDescriptor descriptor = new("beatoraja-7key-v1", "9cddf911113e74da87458344bb85a4ea45431d0b", EvidenceLevel.PublicSource,
+        ["https://github.com/exch-bms2/beatoraja/tree/9cddf911113e74da87458344bb85a4ea45431d0b/src/bms/player/beatoraja/play"],
+        ["Seven-key judgement and gauge rules; five-key and PMS tables are separate modes and are not selected implicitly."]);
+
     /// <summary>The arbitration priority for empty POOR candidates, below active holds and playable notes.</summary>
     private const int empty_poor_priority = 2;
 
@@ -32,14 +37,10 @@ public static partial class BmsProfiles
             throw new ArgumentOutOfRangeException(nameof(options));
 
         var compiled = compileBeatoraja(source, options.Rank);
-        const string id = "beatoraja-7key-v1";
-        var descriptor = new ProfileDescriptor(id, "9cddf911113e74da87458344bb85a4ea45431d0b", EvidenceLevel.PublicSource,
-            ["https://github.com/exch-bms2/beatoraja/tree/9cddf911113e74da87458344bb85a4ea45431d0b/src/bms/player/beatoraja/play"],
-            ["Seven-key judgement and gauge rules; five-key and PMS tables are separate modes and are not selected implicitly."]);
         var score = new ScoreConfiguration(new ScoreState(), (state, context) => ProfileSupport.Accumulate(state, context, values),
             plan => plan.MaximumAccuracy);
 
-        return new CompiledProfile(compiled, new SessionConfiguration(id, score, createHealth(source, compiled.ScorePlan, options),
+        return new CompiledProfile(compiled, new SessionConfiguration(descriptor.Id, score, createHealth(source, compiled.ScorePlan, options),
             context => SelectCandidates(context, compiled, options.Selection))
         {
             KeySounds = KeySoundPolicies.Beatoraja(compiled),

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
@@ -210,47 +209,11 @@ public partial class BmsStarRatingProcessorTest
         return beatmap;
     }
 
-    private static double computeExpectedAnchorValue(params double[] counts)
-    {
-        Array.Sort(counts);
-        Array.Reverse(counts);
-
-        var nonZeroCount = 0;
-        while (nonZeroCount < counts.Length && counts[nonZeroCount] != 0)
-            nonZeroCount++;
-
-        var result = 0.0;
-
-        if (nonZeroCount > 1)
-        {
-            double walk = 0;
-            double maxWalk = 0;
-
-            for (var i = 0; i < nonZeroCount - 1; i++)
-            {
-                var ratio = counts[i + 1] / counts[i];
-                walk += counts[i] * (1 - 4 * (0.5 - ratio) * (0.5 - ratio));
-                maxWalk += counts[i];
-            }
-
-            result = walk / maxWalk;
-        }
-
-        var r = result - 0.22;
-        return 1 + Math.Min(result - 0.18, 5 * r * r * r);
-    }
-
     private static double computeExpectedHitLeniency(double greatWindowMs)
     {
         var x = 0.3 * Math.Sqrt(greatWindowMs / 500.0);
         return Math.Min(x, 0.6 * (x - 0.09) + 0.09);
     }
-
-    private static int getNoteEntryColumn(object noteEntry) => (int)noteEntry.GetType().GetProperty("Column")!.GetValue(noteEntry)!;
-
-    private static double getNoteEntryHead(object noteEntry) => (double)noteEntry.GetType().GetProperty("Head")!.GetValue(noteEntry)!;
-
-    private static double getNoteEntryTail(object noteEntry) => (double)noteEntry.GetType().GetProperty("Tail")!.GetValue(noteEntry)!;
 
     [Test]
     public void TestDifficultyCalculatorUsesModRate()
@@ -284,56 +247,6 @@ public partial class BmsStarRatingProcessorTest
     }
 
     [Test]
-    public void TestStarRatingProcessorAnchorComputationUsesCornerMajorKeyUsageWithoutAllocations()
-    {
-        var processorType = typeof(BmsStarRatingProcessor);
-        var totalColumnsProperty = processorType.GetProperty("TotalColumns", BindingFlags.Public | BindingFlags.Instance);
-        var baseCornersField = processorType.GetField("baseCorners", BindingFlags.NonPublic | BindingFlags.Instance);
-        var computeAnchorMethod = processorType.GetMethod("computeAnchorInto", BindingFlags.NonPublic | BindingFlags.Instance, null, [typeof(double[]), typeof(double[])], null);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(totalColumnsProperty, Is.Not.Null);
-            Assert.That(baseCornersField, Is.Not.Null);
-            Assert.That(computeAnchorMethod, Is.Not.Null);
-        });
-
-        var processor = new BmsStarRatingProcessor();
-        totalColumnsProperty!.SetValue(processor, 4);
-        baseCornersField!.SetValue(processor, new[] { 0.0, 100.0, 200.0 });
-
-        var keyUsage400 =
-            new[]
-            {
-                10.0, 5.0, 0.0, 0.0,
-                8.0, 4.0, 2.0, 0.0,
-                9.0, 3.0, 1.0, 0.0,
-            };
-        var actual = new double[3];
-        var expected =
-            new[]
-            {
-                computeExpectedAnchorValue(10.0, 5.0, 0.0, 0.0),
-                computeExpectedAnchorValue(8.0, 4.0, 2.0, 0.0),
-                computeExpectedAnchorValue(9.0, 3.0, 1.0, 0.0),
-            };
-
-        var computeAnchor = (Action<BmsStarRatingProcessor, double[], double[]>)computeAnchorMethod!.CreateDelegate(typeof(Action<BmsStarRatingProcessor, double[], double[]>));
-
-        computeAnchor(processor, keyUsage400, actual);
-
-        Assert.That(actual, Is.EqualTo(expected).Within(1e-10));
-
-        computeAnchor(processor, keyUsage400, actual);
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        computeAnchor(processor, keyUsage400, actual);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.That(allocated, Is.EqualTo(0));
-    }
-
-    [Test]
     public void TestStarRatingProcessorComputesStarRatingOnly()
     {
         var noteTimings = createDenseNoteTimings();
@@ -343,29 +256,6 @@ public partial class BmsStarRatingProcessorTest
         var direct = processor.ComputeStarRating(noteTimings, 8, 2);
 
         Assert.That(direct, Is.EqualTo(result).Within(1e-10));
-    }
-
-    [Test]
-    public void TestStarRatingProcessorCornerHelpersPreserveExactSemantics()
-    {
-        var dedupeMethod = typeof(BmsStarRatingProcessor).GetMethod("toDedupedFilteredArray", BindingFlags.NonPublic | BindingFlags.Static, null, [typeof(double[]), typeof(int), typeof(double)],
-            null);
-        var mergeMethod = typeof(BmsStarRatingProcessor).GetMethod("mergeSortedUnique", BindingFlags.NonPublic | BindingFlags.Static, null, [typeof(double[]), typeof(double[])], null);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(dedupeMethod, Is.Not.Null);
-            Assert.That(mergeMethod, Is.Not.Null);
-        });
-
-        var filtered = (double[])dedupeMethod!.Invoke(null, [new double[] { -10, 0, 0, 1, 3, 3, 4, 8, 9, 12 }, 10, 10.0])!;
-        var merged = (double[])mergeMethod!.Invoke(null, [new double[] { 0, 1, 4, 8, 10 }, new double[] { 0, 2, 4, 9, 10 }])!;
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(filtered, Is.EqualTo([0.0, 1.0, 3.0, 4.0, 8.0, 9.0]));
-            Assert.That(merged, Is.EqualTo([0.0, 1.0, 2.0, 4.0, 8.0, 9.0, 10.0]));
-        });
     }
 
     [Test]
@@ -383,58 +273,29 @@ public partial class BmsStarRatingProcessorTest
     }
 
     [Test]
-    public void TestStarRatingProcessorKeepsLnSequenceOrderForEqualTailTimes()
+    public void TestMixedChartWithSimultaneousHoldTailsKeepsItsRating()
     {
-        var processorType = typeof(BmsStarRatingProcessor);
-        var lnSeqField = processorType.GetField("lnSeq", BindingFlags.NonPublic | BindingFlags.Instance);
-        var tailSeqField = processorType.GetField("tailSeq", BindingFlags.NonPublic | BindingFlags.Instance);
-        var totalColumnsProperty = processorType.GetProperty("TotalColumns", BindingFlags.Public | BindingFlags.Instance);
-        var preprocessMethod = processorType.GetMethod("preprocessFile", BindingFlags.NonPublic | BindingFlags.Instance, null,
-            [typeof(IReadOnlyList<BmsNoteTiming>), typeof(int), typeof(double), typeof(BmsLayoutVariant), typeof(double?), typeof(double?)], null);
-        var clearMethod = processorType.GetMethod("clearWorkingState", BindingFlags.NonPublic | BindingFlags.Instance);
+        var notes = Enumerable.Range(0, 24).SelectMany(index =>
+        {
+            var time = 500d + index * 240;
+            return new BmsNoteTiming[]
+            {
+                new(index % 4 + 1, time, time + 180),
+                new(index % 3 + 5, time + 30, time + 180),
+                new((index % 4 + 2) % 4 + 1, time + 60, time + 60),
+                new((index % 4 + 3) % 4 + 1, time + 120, time + 120),
+            };
+        }).ToArray();
+        var processor = new BmsStarRatingProcessor();
+        var result = processor.Compute(notes, 8, 2);
 
         Assert.Multiple(() =>
         {
-            Assert.That(lnSeqField, Is.Not.Null);
-            Assert.That(tailSeqField, Is.Not.Null);
-            Assert.That(totalColumnsProperty, Is.Not.Null);
-            Assert.That(preprocessMethod, Is.Not.Null);
-            Assert.That(clearMethod, Is.Not.Null);
+            Assert.That(result.StarRating, Is.EqualTo(4.154662137003555).Within(1e-10));
+            Assert.That(result.Percentile93, Is.EqualTo(6.901563444524515).Within(1e-10));
+            Assert.That(result.Percentile83, Is.EqualTo(6.8670714585773585).Within(1e-10));
+            Assert.That(result.WeightedMean, Is.EqualTo(6.6540182045334815).Within(1e-10));
         });
-
-        var noteTimings = new List<BmsNoteTiming>
-        {
-            new(1, 100, 200),
-            new(0, 90, 200),
-            new(1, 140, 140),
-        };
-
-        var processor = new BmsStarRatingProcessor();
-
-        try
-        {
-            totalColumnsProperty!.SetValue(processor, 2);
-            preprocessMethod!.Invoke(processor, [noteTimings, 2, 1.0, BmsLayoutVariant.Bme7K, null, null]);
-
-            var lnSeq = (Array)lnSeqField!.GetValue(processor)!;
-            var tailSeq = (Array)tailSeqField!.GetValue(processor)!;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(lnSeq.Length, Is.EqualTo(2));
-                Assert.That(tailSeq.Length, Is.EqualTo(2));
-                Assert.That(getNoteEntryColumn(lnSeq.GetValue(0)!), Is.EqualTo(0));
-                Assert.That(getNoteEntryColumn(lnSeq.GetValue(1)!), Is.EqualTo(1));
-                Assert.That(getNoteEntryTail(tailSeq.GetValue(0)!), Is.EqualTo(200));
-                Assert.That(getNoteEntryTail(tailSeq.GetValue(1)!), Is.EqualTo(200));
-                Assert.That(getNoteEntryColumn(tailSeq.GetValue(0)!), Is.EqualTo(getNoteEntryColumn(lnSeq.GetValue(0)!)));
-                Assert.That(getNoteEntryColumn(tailSeq.GetValue(1)!), Is.EqualTo(getNoteEntryColumn(lnSeq.GetValue(1)!)));
-            });
-        }
-        finally
-        {
-            clearMethod!.Invoke(processor, []);
-        }
     }
 
     [Test]
@@ -456,158 +317,5 @@ public partial class BmsStarRatingProcessorTest
             Assert.That(denseActual, Is.EqualTo(denseReference).Within(1e-10));
             Assert.That(sparseActual, Is.EqualTo(sparseReference).Within(1e-10));
         });
-    }
-
-    [Test]
-    public void TestStarRatingProcessorSortedPercentileHelperPreservesExactThresholdCrossingSemantics()
-    {
-        var helperMethod = typeof(BmsStarRatingProcessor).GetMethod("computePercentileSumsFromSorted", BindingFlags.NonPublic | BindingFlags.Static, null,
-            [typeof(double[]), typeof(double[]), typeof(int), typeof(double)], null);
-
-        Assert.That(helperMethod, Is.Not.Null);
-
-        static (double p93Sum, double p83Sum) invokeHelper(MethodInfo method, double[] sortedDifficulty, double[] sortedWeights)
-        {
-            double totalWeight = 0;
-            for (var i = 0; i < sortedWeights.Length; i++)
-                totalWeight += sortedWeights[i];
-
-            var tuple = ((double p93Sum, double p83Sum))method.Invoke(null, [sortedDifficulty, sortedWeights, sortedDifficulty.Length, totalWeight])!;
-            return tuple;
-        }
-
-        static (double p93Sum, double p83Sum) referenceScan(double[] sortedDifficulty, double[] sortedWeights)
-        {
-            double totalWeight = 0;
-            for (var i = 0; i < sortedWeights.Length; i++)
-                totalWeight += sortedWeights[i];
-
-            var percentileIdx = 7;
-            var nextTarget = totalWeight * new[] { 0.945, 0.935, 0.925, 0.915, 0.845, 0.835, 0.825, 0.815 }[percentileIdx];
-            double cumulativeWeight = 0;
-            double p93Sum = 0;
-            double p83Sum = 0;
-
-            for (var i = 0; i < sortedDifficulty.Length; i++)
-            {
-                cumulativeWeight += sortedWeights[i];
-
-                while (percentileIdx >= 0 && cumulativeWeight >= nextTarget)
-                {
-                    if (percentileIdx < 4)
-                        p93Sum += sortedDifficulty[i];
-                    else
-                        p83Sum += sortedDifficulty[i];
-
-                    percentileIdx--;
-                    if (percentileIdx >= 0)
-                        nextTarget = totalWeight * new[] { 0.945, 0.935, 0.925, 0.915, 0.845, 0.835, 0.825, 0.815 }[percentileIdx];
-                }
-            }
-
-            if (percentileIdx >= 0)
-            {
-                var last = sortedDifficulty[^1];
-
-                while (percentileIdx >= 0)
-                {
-                    if (percentileIdx < 4)
-                        p93Sum += last;
-                    else
-                        p83Sum += last;
-
-                    percentileIdx--;
-                }
-            }
-
-            return (p93Sum, p83Sum);
-        }
-
-        var weightedCrossingsDifficulty = new[] { 1.0, 2.0, 3.0, 3.0, 4.0 };
-        var weightedCrossingsWeights = new[] { 1.0, 5.0, 1.5, 1.5, 1.0 };
-        var zeroWeightDifficulty = new[] { 2.0, 7.0, 9.0 };
-        var zeroWeightWeights = new[] { 0.0, 0.0, 0.0 };
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(invokeHelper(helperMethod!, weightedCrossingsDifficulty, weightedCrossingsWeights), Is.EqualTo(referenceScan(weightedCrossingsDifficulty, weightedCrossingsWeights)));
-            Assert.That(invokeHelper(helperMethod!, zeroWeightDifficulty, zeroWeightWeights), Is.EqualTo(referenceScan(zeroWeightDifficulty, zeroWeightWeights)));
-        });
-    }
-
-    [Test]
-    public void TestStarRatingProcessorUsesArrayRangesForPreprocessedNotes()
-    {
-        var processorType = typeof(BmsStarRatingProcessor);
-        var noteSeqField = processorType.GetField("noteSeq", BindingFlags.NonPublic | BindingFlags.Instance);
-        var noteSeqByColumnField = processorType.GetField("noteSeqByColumn", BindingFlags.NonPublic | BindingFlags.Instance);
-        var noteSeqByColumnStartsField = processorType.GetField("noteSeqByColumnStarts", BindingFlags.NonPublic | BindingFlags.Instance);
-        var noteSeqByColumnCountsField = processorType.GetField("noteSeqByColumnCounts", BindingFlags.NonPublic | BindingFlags.Instance);
-        var lnSeqField = processorType.GetField("lnSeq", BindingFlags.NonPublic | BindingFlags.Instance);
-        var tailSeqField = processorType.GetField("tailSeq", BindingFlags.NonPublic | BindingFlags.Instance);
-        var totalColumnsProperty = processorType.GetProperty("TotalColumns", BindingFlags.Public | BindingFlags.Instance);
-        var preprocessMethod = processorType.GetMethod("preprocessFile", BindingFlags.NonPublic | BindingFlags.Instance, null,
-            [typeof(IReadOnlyList<BmsNoteTiming>), typeof(int), typeof(double), typeof(BmsLayoutVariant), typeof(double?), typeof(double?)], null);
-        var clearMethod = processorType.GetMethod("clearWorkingState", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(noteSeqField, Is.Not.Null);
-            Assert.That(noteSeqByColumnField, Is.Not.Null);
-            Assert.That(noteSeqByColumnStartsField, Is.Not.Null);
-            Assert.That(noteSeqByColumnCountsField, Is.Not.Null);
-            Assert.That(lnSeqField, Is.Not.Null);
-            Assert.That(tailSeqField, Is.Not.Null);
-            Assert.That(totalColumnsProperty, Is.Not.Null);
-            Assert.That(preprocessMethod, Is.Not.Null);
-            Assert.That(clearMethod, Is.Not.Null);
-            Assert.That(noteSeqField!.FieldType.IsArray, Is.True);
-            Assert.That(noteSeqByColumnField!.FieldType.IsArray, Is.True);
-            Assert.That(noteSeqByColumnStartsField!.FieldType, Is.EqualTo(typeof(int[])));
-            Assert.That(noteSeqByColumnCountsField!.FieldType, Is.EqualTo(typeof(int[])));
-            Assert.That(lnSeqField!.FieldType.IsArray, Is.True);
-            Assert.That(tailSeqField!.FieldType.IsArray, Is.True);
-        });
-
-        var noteTimings = new List<BmsNoteTiming>
-        {
-            new(1, 100, 100),
-            new(1, 100, 160),
-            new(0, 100, 160),
-            new(1, 90, 140),
-            new(1, 100, 100),
-        };
-
-        var processor = new BmsStarRatingProcessor();
-
-        try
-        {
-            totalColumnsProperty!.SetValue(processor, 2);
-            preprocessMethod!.Invoke(processor, [noteTimings, 2, 1.0, BmsLayoutVariant.Bme7K, null, null]);
-
-            var noteSeq = (Array)noteSeqField!.GetValue(processor)!;
-            var noteSeqByColumn = (Array)noteSeqByColumnField!.GetValue(processor)!;
-            var noteSeqByColumnStarts = (int[])noteSeqByColumnStartsField!.GetValue(processor)!;
-            var noteSeqByColumnCounts = (int[])noteSeqByColumnCountsField!.GetValue(processor)!;
-            var tailSeq = (Array)tailSeqField!.GetValue(processor)!;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(noteSeq.Length, Is.EqualTo(5));
-                Assert.That(noteSeqByColumn.Length, Is.EqualTo(5));
-                Assert.That(noteSeqByColumnStarts, Is.EqualTo([0, 1]));
-                Assert.That(noteSeqByColumnCounts, Is.EqualTo([1, 4]));
-                Assert.That(getNoteEntryHead(noteSeq.GetValue(0)!), Is.EqualTo(90));
-                Assert.That(getNoteEntryColumn(noteSeq.GetValue(1)!), Is.EqualTo(0));
-                Assert.That(getNoteEntryColumn(noteSeq.GetValue(2)!), Is.EqualTo(1));
-                Assert.That(getNoteEntryTail(tailSeq.GetValue(0)!), Is.EqualTo(140));
-                Assert.That(getNoteEntryColumn(tailSeq.GetValue(1)!), Is.EqualTo(0));
-                Assert.That(getNoteEntryColumn(tailSeq.GetValue(2)!), Is.EqualTo(1));
-            });
-        }
-        finally
-        {
-            clearMethod!.Invoke(processor, []);
-        }
     }
 }

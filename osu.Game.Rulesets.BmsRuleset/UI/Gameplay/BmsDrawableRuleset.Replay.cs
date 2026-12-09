@@ -6,6 +6,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using osu.Game.Input.Handlers;
 using osu.Game.Replays;
+using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
@@ -38,14 +39,14 @@ public partial class BmsDrawableRuleset
             GameplayStartTime, replay.Frames.Count > 0 ? replay.Frames.Min(frame => frame.Time) : 0);
         var handler = new BmsFramedReplayInputHandler(replay, playfield.CompleteAtEnd) { Cadence = cadence };
         handler.ConfigureSeeking(() => gameplayClockContainer?.CurrentTime,
-            (time, position) => seekReplay(replay, time, position),
+            (time, position) => seekReplay(replay, time, position, handler.OrderedCompleteFrames),
             playfield.FinishReplaySeekInput);
         if (IsLoaded)
             handler.RequestSeek();
         return handler;
     }
 
-    private bool seekReplay(Replay replay, double time, BmsReplayPosition? position)
+    private bool seekReplay(Replay replay, double time, BmsReplayPosition? position, IReadOnlyList<ReplayFrame>? orderedFrames)
     {
         resolveReplayHud();
         var counters = replayHud?.ChildrenOfType<GameplayAccuracyCounter>().ToArray() ?? [];
@@ -54,7 +55,7 @@ public partial class BmsDrawableRuleset
             counter.Current.UnbindBindings();
         try
         {
-            return ((BmsPlayfield)Playfield).SeekReplay(replay, Mods, time, position, allowReplayFailure);
+            return ((BmsPlayfield)Playfield).SeekReplay(replay, Mods, time, position, allowReplayFailure, orderedFrames);
         }
         finally
         {

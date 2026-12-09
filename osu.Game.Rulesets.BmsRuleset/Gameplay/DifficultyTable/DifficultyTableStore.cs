@@ -22,7 +22,7 @@ public record ImportResult(DifficultyTable Table);
 
 public partial class DifficultyTableStore
 {
-    public IReadOnlyList<DifficultyTable> Tables => tables;
+    public IReadOnlyList<DifficultyTable> Tables => index.Tables;
 
     internal event Action? TablesChanged;
 
@@ -35,14 +35,12 @@ public partial class DifficultyTableStore
 
     private static readonly HttpClient http_client = new();
 
-    private readonly List<DifficultyTable> tables = [];
-
     private readonly BmsRulesetConfigManager? config;
     private readonly string cacheDirectory;
     private readonly Lock indexLock = new();
 
-    private readonly Dictionary<string, List<(DifficultyTable table, TableEntry entry)>> hashIndex
-        = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The ordered table list and its lookup data, published together after each change.</summary>
+    private volatile TableIndex index = new([]);
 
     public DifficultyTableStore(
         BmsRulesetConfigManager? config, string cacheDirectory,
@@ -62,43 +60,23 @@ public partial class DifficultyTableStore
     }
 
     /// <summary>
-    /// Reload all persisted table sources into memory index only.
-    /// Does NOT trigger TableLoaded / TableRemoved.
-    /// Remote URLs read from local cache if available; no HTTP unless cache is missing.
+    /// Reload all persisted table sources from local files or cached remote files.
     /// </summary>
     public void LoadPersistedTables()
     {
-        tables.Clear();
         lock (indexLock)
-            hashIndex.Clear();
-
-        var sources = config?.Get<string>(BmsRulesetSetting.DifficultyTableSources) ?? string.Empty;
-        if (string.IsNullOrEmpty(sources))
         {
-            TablesChanged?.Invoke();
-            return;
-        }
-
-        foreach (var source in sources.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (string.IsNullOrEmpty(source)) continue;
-
-            DifficultyTable? table = null;
-
-            if (source.StartsWith("http://", StringComparison.Ordinal) || source.StartsWith("https://", StringComparison.Ordinal))
+            var sources = config?.Get<string>(BmsRulesetSetting.DifficultyTableSources) ?? string.Empty;
+            var tables = new List<DifficultyTable>();
+            foreach (var source in sources.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                // Restore from cache if present; no HTTP at startup
-                var cachePath = cacheFileForUrl(source);
-                if (File.Exists(cachePath))
-                    table = loadFromCache(cachePath, source);
-            }
-            else if (File.Exists(source))
-            {
-                table = loadFromCache(source, source);
+                var remote = source.StartsWith("http://", StringComparison.Ordinal) || source.StartsWith("https://", StringComparison.Ordinal);
+                var path = remote ? cacheFileForUrl(source) : source;
+                if (File.Exists(path) && loadFromCache(path, source) is { } table)
+                    tables.Add(table);
             }
 
-            if (table != null)
-                RestoreTable(table);
+            index = new TableIndex(tables);
         }
 
         TablesChanged?.Invoke();
@@ -226,8 +204,8 @@ public partial class DifficultyTableStore
     {
         if (config == null) return;
 
-        var sources = string.Join(";", tables.Select(t => t.SourcePath));
-        config.SetValue(BmsRulesetSetting.DifficultyTableSources, sources);
+        lock (indexLock)
+            config.SetValue(BmsRulesetSetting.DifficultyTableSources, string.Join(";", Tables.Select(table => table.SourcePath)));
     }
 
     #endregion
@@ -247,8 +225,8 @@ public partial class DifficultyTableStore
     /// </summary>
     public void AddTable(DifficultyTable table, ProgressNotification? notification = null)
     {
-        tables.Add(table);
-        addToIndex(table);
+        lock (indexLock)
+            index = new TableIndex([.. Tables, table]);
         TablesChanged?.Invoke();
         NotifyToRebuildTableList(null);
         NotifyToRefreshAllDiffNames(notification);
@@ -260,21 +238,8 @@ public partial class DifficultyTableStore
     /// </summary>
     public void RestoreTable(DifficultyTable table)
     {
-        // var entries = new List<TableEntry>();
-        // DifficultyTable[] dts =
-        // [
-        //     new() { Name = "A", Symbol = "#", LevelOrder = ["★1", "★2", "★3"], Source = TableSource.RemoteUrl, SourcePath = "http://x/a", Entries = entries },
-        //     new() { Name = "Normal Table", Symbol = "★", LevelOrder = ["★1", "★2", "★3"], Source = TableSource.RemoteUrl, SourcePath = "http://x/n", Entries = entries },
-        //     new() { Name = "Turbow Difficulty Table (2024 Edition)", Symbol = "TT", LevelOrder = ["★1", "★2", "★3"], Source = TableSource.RemoteUrl, SourcePath = "http://x/t", Entries = entries },
-        //     new() { Name = "超絶技巧的難易度表: The Ultimate BMS Difficulty Reference Collection", Symbol = "ULT", LevelOrder = ["★1", "★2", "★3"], Source = TableSource.RemoteUrl, SourcePath = "http://x/u", Entries = entries },
-        //     new() { Name = "ThisIsAVeryLongTableNameWithoutAnySpacesThatShouldWrapAtTheContainerEdge", Symbol = "LNG", LevelOrder = ["★1", "★2", "★3"], Source = TableSource.LocalFile, SourcePath = "C:\\t\\l.json", Entries = entries },
-        //     new() { Name = "Short last line — this name wraps around but ends early", Symbol = "END", LevelOrder = ["★1", "★2", "★3"], Source = TableSource.LocalFile, SourcePath = "C:\\t\\e.json", Entries = entries },
-        //     new() { Name = "This table name wraps perfectly to fill nearly the entire available container width", Symbol = "FULL", LevelOrder = ["★1", "★2", "★3"], Source = TableSource.LocalFile, SourcePath = "C:\\t\\f.json", Entries = entries },
-        // ];
-        // foreach (var dt in dts)
-        //     tables.Add(dt);
-        tables.Add(table);
-        addToIndex(table);
+        lock (indexLock)
+            index = new TableIndex([.. Tables, table]);
         TablesChanged?.Invoke();
     }
 
@@ -283,8 +248,12 @@ public partial class DifficultyTableStore
     /// </summary>
     public void RemoveTable(DifficultyTable table, ProgressNotification? notification = null)
     {
-        tables.Remove(table);
-        removeFromIndex(table);
+        lock (indexLock)
+        {
+            var tables = Tables.ToList();
+            if (tables.Remove(table))
+                index = new TableIndex(tables);
+        }
         TablesChanged?.Invoke();
         NotifyToRebuildTableList(table);
         NotifyToRefreshAllDiffNames(notification);
@@ -297,12 +266,16 @@ public partial class DifficultyTableStore
     /// </summary>
     public void ReplaceTable(DifficultyTable oldTable, DifficultyTable newTable, ProgressNotification? notification = null)
     {
-        var oldIndex = tables.IndexOf(oldTable);
-        if (oldIndex < 0) return;
+        lock (indexLock)
+        {
+            var tables = Tables.ToList();
+            var oldIndex = tables.IndexOf(oldTable);
+            if (oldIndex < 0)
+                return;
 
-        tables[oldIndex] = newTable;
-        removeFromIndex(oldTable);
-        addToIndex(newTable);
+            tables[oldIndex] = newTable;
+            index = new TableIndex(tables);
+        }
 
         TablesChanged?.Invoke();
         NotifyToRebuildTableList(null);
@@ -311,78 +284,62 @@ public partial class DifficultyTableStore
     }
 
     public List<(DifficultyTable table, TableEntry entry)> GetMarkers(string md5Hash, string? sha256Hash = null)
-    {
-        lock (indexLock)
-        {
-            hashIndex.TryGetValue(md5Hash, out var md5Matches);
-            List<(DifficultyTable table, TableEntry entry)>? shaMatches = null;
-            if (sha256Hash != null)
-                hashIndex.TryGetValue(sha256Hash, out shaMatches);
-            if (md5Matches == null)
-                return shaMatches == null ? [] : [..shaMatches];
-            if (shaMatches == null || ReferenceEquals(md5Matches, shaMatches))
-                return [..md5Matches];
+        => index.GetMarkers(md5Hash, sha256Hash);
 
-            return md5Matches.Concat(shaMatches).Distinct().OrderBy(match => tables.IndexOf(match.table)).ToList();
-        }
-    }
+    internal TableEntry? FindEntry(string hash) => index.FindEntry(hash);
 
     internal Dictionary<Guid, string> GetMarkerNames(IEnumerable<BeatmapInfo> beatmaps)
     {
-        // A refresh publishes one table snapshot even if a table is replaced during its Realm write.
-        lock (indexLock)
-        {
-            return beatmaps.ToDictionary(beatmap => beatmap.ID,
-                beatmap => DifficultyNameUpdater.FormatMarkers(GetMarkers(beatmap.MD5Hash, beatmap.Hash)));
-        }
+        var snapshot = index;
+        return beatmaps.ToDictionary(beatmap => beatmap.ID,
+            beatmap => DifficultyNameUpdater.FormatMarkers(snapshot.GetMarkers(beatmap.MD5Hash, beatmap.Hash)));
     }
 
     #endregion
 
-    #region Index management
-
-    private void addToIndex(DifficultyTable table)
+    private sealed class TableIndex
     {
-        lock (indexLock)
-            addToIndexLocked(table);
-    }
+        /// <summary>Table membership in user-selected order for this publication.</summary>
+        internal IReadOnlyList<DifficultyTable> Tables { get; }
 
-    private void addToIndexLocked(DifficultyTable table)
-    {
-        foreach (var entry in table.Entries)
+        /// <summary>Entries indexed by MD5 and SHA in table and source order.</summary>
+        private readonly Dictionary<string, List<(int TableOrder, DifficultyTable Table, TableEntry Entry)>> byHash =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        internal TableIndex(List<DifficultyTable> tables)
         {
-            foreach (var hash in entry.Hashes)
+            Tables = tables.AsReadOnly();
+            for (var tableOrder = 0; tableOrder < tables.Count; tableOrder++)
             {
-                if (!hashIndex.TryGetValue(hash, out var list))
-                    hashIndex[hash] = list = [];
-                list.Add((table, entry));
-            }
-        }
-    }
-
-    private void removeFromIndex(DifficultyTable table)
-    {
-        lock (indexLock)
-            removeFromIndexLocked(table);
-    }
-
-    private void removeFromIndexLocked(DifficultyTable table)
-    {
-        foreach (var entry in table.Entries)
-        {
-            foreach (var hash in entry.Hashes)
-            {
-                if (hashIndex.TryGetValue(hash, out var list))
+                var table = tables[tableOrder];
+                foreach (var entry in table.Entries)
                 {
-                    list.RemoveAll(t => t.table == table);
-                    if (list.Count == 0)
-                        hashIndex.Remove(hash);
+                    foreach (var hash in entry.Hashes)
+                    {
+                        if (!byHash.TryGetValue(hash, out var matches))
+                            byHash[hash] = matches = [];
+                        matches.Add((tableOrder, table, entry));
+                    }
                 }
             }
         }
-    }
 
-    #endregion
+        internal TableEntry? FindEntry(string hash) => byHash.TryGetValue(hash, out var matches) ? matches[0].Entry : null;
+
+        internal List<(DifficultyTable table, TableEntry entry)> GetMarkers(string md5, string? sha256)
+        {
+            byHash.TryGetValue(md5, out var md5Matches);
+            var shaMatches = sha256 == null ? null : byHash.GetValueOrDefault(sha256);
+            IEnumerable<(int TableOrder, DifficultyTable Table, TableEntry Entry)>? matches = md5Matches ?? shaMatches;
+            if (md5Matches != null && shaMatches != null && !ReferenceEquals(md5Matches, shaMatches))
+            {
+                // Within a table, MD5 matches precede SHA-only matches, as in the marker display.
+                matches = md5Matches.Concat(shaMatches).DistinctBy(match => (match.Table, match.Entry)).OrderBy(match => match.TableOrder);
+            }
+
+            return matches == null ? [] : matches.Select(match => (match.Table, match.Entry)).ToList();
+        }
+    }
 
     #region Cache
 

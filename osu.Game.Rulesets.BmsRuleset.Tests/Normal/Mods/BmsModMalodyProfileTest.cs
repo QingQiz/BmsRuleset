@@ -6,7 +6,6 @@ using RhythmEngine.Profiles.Common;
 using RhythmEngine.Profiles.Malody;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
-using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
@@ -156,15 +155,9 @@ public class BmsModMalodyProfileTest
     private static BmsBeatmap createPlayableBeatmap(Mod[] mods)
     {
         var ruleset = new BmsRuleset().RulesetInfo;
-        var decoded = new BmsDecodedBeatmap
-        {
-            RawLines = ["#BPM 120", "#LNMODE 2", "#00111:01000000", "#00152:00010001", "#001D3:00010000"],
-        };
+        var decoded = BmsBeatmapDecoder.DecodeBytes(
+            "#BPM 120\n#LNMODE 2\n#00111:01000000\n#00152:00010001\n#001D3:00010000"u8.ToArray());
         decoded.BeatmapInfo.Ruleset = ruleset;
-        var parsed = BmsChartParser.Parse(decoded.RawLines);
-        decoded.CopyFrom(parsed);
-        foreach (var note in parsed.HitObjects)
-            decoded.HitObjects.Add(BmsBeatmapDecoder.CreateHitObject(note, decoded));
         return (BmsBeatmap)new TestWorkingBeatmap(decoded).GetPlayableBeatmap(ruleset, mods);
     }
 }

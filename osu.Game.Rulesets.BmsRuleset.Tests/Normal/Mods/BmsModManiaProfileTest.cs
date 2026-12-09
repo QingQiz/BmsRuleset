@@ -115,8 +115,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
         {
             var mod = new BmsModManiaProfile { OverallDifficulty = { Value = od }, DrainRate = { Value = hp } };
             var ruleset = new BmsRuleset();
-            var decoded = new BmsDecodedBeatmap { RawLines = ["#BPM 120", "#00111:01"] };
-            decoded.CopyFrom(BmsChartParser.Parse(decoded.RawLines));
+            var decoded = BmsBeatmapDecoder.DecodeBytes("#BPM 120\n#00111:01"u8.ToArray());
             var source = converted ? createManiaSource() : (IBeatmap)decoded;
             var beatmap = (BmsBeatmap)ruleset.CreateBeatmapConverter(source).Convert();
             var adjusted = ruleset.GetAdjustedDisplayDifficulty(source.BeatmapInfo, [mod]);
@@ -450,8 +449,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
         [TestCase(BmsLongNoteMode.HellChargeNote, true)]
         public void TestManiaAndInvertUseHoldRulesInEitherOrder(BmsLongNoteMode mode, bool maniaFirst)
         {
-            var decoded = new BmsDecodedBeatmap { RawLines = ["#BPM 120", $"#LNMODE {(int)mode}", "#00111:0101"] };
-            decoded.CopyFrom(BmsChartParser.Parse(decoded.RawLines));
+            var decoded = BmsBeatmapDecoder.DecodeBytes(System.Text.Encoding.UTF8.GetBytes($"#BPM 120\n#LNMODE {(int)mode}\n#00111:0101"));
             var beatmap = (BmsBeatmap)new BmsBeatmapConverter(decoded, new BmsRuleset()).Convert();
             Mod[] mods = maniaFirst ? [new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, DrainRate = { Value = 5 } }, new BmsModInvert()] : [new BmsModInvert(), new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, DrainRate = { Value = 5 } }];
             foreach (var mod in mods.OfType<IApplicableAfterBeatmapConversion>())

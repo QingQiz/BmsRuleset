@@ -12,14 +12,8 @@ using osu.Game.Rulesets.BmsRuleset.BmsParser;
 
 namespace osu.Game.Rulesets.BmsRuleset.Beatmaps;
 
-/// <summary>
-/// The decoder is a lightweight beatmap parser that does not require the beatmap to be fully parsed
-/// it is only for filtering/display purposes. For actual gameplay, a converter is needed to complete the remaining tasks.
-/// Decoder does not preserve all branches as an AST.
-/// Decoder keeps RawLines, so all original branch text is still available for later playable conversion.
-/// Decoder also does a deterministic branch-1 materialisation to create a usable cached BmsDecodedBeatmap preview/metadata objec
-/// </summary>
-/// <param name="randomValueSelector"></param>
+/// <summary>Decodes a chart for preview and for conversion into an independent gameplay beatmap.</summary>
+/// <param name="randomValueSelector">Branch selector for the decoded preview. The default selects branch one.</param>
 public class BmsBeatmapDecoder(Func<int, int>? randomValueSelector = null) : Decoder<Beatmap>
 {
     private static readonly object registration_lock = new();
@@ -115,9 +109,12 @@ public class BmsBeatmapDecoder(Func<int, int>? randomValueSelector = null) : Dec
 
     private void parseLinesInto(Beatmap output, string[] lines, string? path)
     {
-        applyParseResult(output, BmsChartParser.Parse(lines, path, decodeBranchSelector));
-        if (output is BmsDecodedBeatmap decoded)
-            decoded.RawLines = lines;
+        var result = BmsChartParser.Parse(lines, path, decodeBranchSelector);
+        applyParseResult(output, result);
+
+        // A different path into a nested branch first requires changing an active decision.
+        if (output is BmsDecodedBeatmap decoded && result.BranchDecisions.Count != 0)
+            decoded.BranchSourceLines = lines;
     }
 
     private static void applyParseResult(Beatmap output, BmsParseResult parseResult)

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Graphics;
@@ -54,9 +53,6 @@ public partial class BmsSamplePlayback(
     internal bool HasSampleDefinition(int sampleKey) => controller?.HasSampleDefinition(sampleKey) == true;
 
     internal bool IsPlaybackAvailable => controller != null;
-
-    internal Task WaitForPreparedSamplesAsync(CancellationToken cancellationToken)
-        => controller?.WaitForPreparedSamplesAsync(cancellationToken) ?? Task.CompletedTask;
 
     internal void QueueLivePlay(int sampleKey, int volume = 100, int? owner = null) => controller?.QueueLivePlay(sampleKey, volume, owner);
 

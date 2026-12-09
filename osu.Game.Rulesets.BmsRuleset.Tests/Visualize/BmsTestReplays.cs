@@ -35,7 +35,10 @@ public static partial class BmsTestReplays
         -500, // POOR
     ];
 
-    private readonly record struct ActionPoint(double Time, BmsAction Action, bool Press);
+    /// <param name="Time">Input time in beatmap milliseconds.</param>
+    /// <param name="Action">Lane action whose state changes.</param>
+    /// <param name="Press">True for a press and false for a release.</param>
+    internal readonly record struct ActionPoint(double Time, BmsAction Action, bool Press);
 
     /// <summary>
     /// Generates perfect autoplay replay frames via <see cref="BmsAutoGenerator"/>.
@@ -93,7 +96,7 @@ public static partial class BmsTestReplays
             actionPoints.Add(new ActionPoint(releaseTime, action, false));
         }
 
-        return materialise(actionPoints);
+        return Materialise(actionPoints);
     }
 
     /// <summary>
@@ -137,10 +140,10 @@ public static partial class BmsTestReplays
             actionPoints.Add(new ActionPoint(releaseTime, action.Value, false));
         }
 
-        return materialise(actionPoints);
+        return Materialise(actionPoints);
     }
 
-    private static IList<ReplayFrame> materialise(List<ActionPoint> actionPoints)
+    internal static IList<ReplayFrame> Materialise(List<ActionPoint> actionPoints)
     {
         var activeActions = new List<BmsAction>();
         var frames = new List<ReplayFrame> { new BmsReplayFrame(0) };

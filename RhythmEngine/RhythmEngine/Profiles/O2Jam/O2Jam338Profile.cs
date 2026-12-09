@@ -91,6 +91,15 @@ public sealed class O2JamClock
 /// <summary>Shipped e-Games 3.38 rules, compiled independently of the Open2Jam compatibility profile.</summary>
 public static class O2Jam338Profile
 {
+    /// <summary>Identity and provenance shared by charts compiled with this preset.</summary>
+    private static readonly ProfileDescriptor descriptor = new("o2jam-egames-3.38", "OTwo-3f40d7f4e828", EvidenceLevel.StaticBinary,
+        ["https://www.mediafire.com/file/lgd4gp8azgmryie/O2Jam-3.38.zip/file"],
+        [
+            "Original integer millisecond clock anchors and note tick positions are required; they preserve tempo-boundary quantisation.",
+            "Single-player normal play; couple/course, avatar items, network correction and client frame/audio scheduling are outside this preset. Stop the host session on failure.",
+            "Accuracy is normalized 200/100/4/0 credit. Combo and maximum combo use the original displayed chain count, which starts at zero for the first hit.",
+        ]);
+
     public static CompiledProfile Create(int laneCount, IEnumerable<O2JamTickNote> notes, O2JamClock clock,
                                          O2JamDifficulty difficulty = O2JamDifficulty.Normal)
     {
@@ -112,13 +121,6 @@ public static class O2Jam338Profile
         int[] life = difficulty switch { O2JamDifficulty.Easy => [3, 2, -10, -50], O2JamDifficulty.Normal => [2, 1, -7, -40], _ => [1, 0, -5, -30] };
         var health = HealthRules.LatchedGauge(0, 1000, 1000, context => context.Health.HasFailed ? 0 : life[resultIndex(context.Event.Result)],
             value => value <= 0, value => value > 0);
-        var descriptor = new ProfileDescriptor("o2jam-egames-3.38", "OTwo-3f40d7f4e828", EvidenceLevel.StaticBinary,
-            ["https://www.mediafire.com/file/lgd4gp8azgmryie/O2Jam-3.38.zip/file"],
-            [
-                "Original integer millisecond clock anchors and note tick positions are required; they preserve tempo-boundary quantisation.",
-                "Single-player normal play; couple/course, avatar items, network correction and client frame/audio scheduling are outside this preset. Stop the host session on failure.",
-                "Accuracy is normalized 200/100/4/0 credit. Combo and maximum combo use the original displayed chain count, which starts at zero for the first hit.",
-            ]);
         return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, createScore(), health, context =>
             [.. context.Candidates.OrderBy(c => c.Priority).ThenBy(c => Math.Abs(c.Offset)).ThenByDescending(c => c.Offset).ThenBy(c => c.NoteIndex).Take(1)]), descriptor);
     }

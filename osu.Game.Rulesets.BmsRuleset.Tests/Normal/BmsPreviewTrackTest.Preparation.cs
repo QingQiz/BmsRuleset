@@ -8,7 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Development;
 using osu.Game.Rulesets.BmsRuleset.IO.ResourceStore;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Preview;
-using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
+using osu.Game.Rulesets.BmsRuleset.Tests.Audio;
 using osu.Game.Rulesets.BmsRuleset.Tests.Performance;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal;
@@ -35,8 +35,8 @@ public partial class BmsPreviewTrackTest
         {
             directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-prepare-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
-            writePcmWave(Path.Combine(directory, "blocked.wav"), TimeSpan.FromSeconds(1));
-            writePcmWave(Path.Combine(directory, "next.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "blocked.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "next.wav"), TimeSpan.FromSeconds(1));
             preparationProbe = new PreviewPreparationProbe();
             previous = new BmsEventPreviewTrack(_ => BmsEventPreviewTimeline.CreateSingleFile("blocked.wav"), directory, audio);
             audio.AddItem(previous);

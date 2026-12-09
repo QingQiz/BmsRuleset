@@ -18,7 +18,17 @@ namespace osu.Game.Rulesets.BmsRuleset.BmsParser;
 internal static class BmsonParser
 {
     internal static BmsParseResult Parse(byte[] content, CancellationToken cancellationToken = default)
+        => parse(content, cancellationToken, forImport: false, out _)!;
+
+    internal static BmsImportSummary ParseImportSummary(byte[] content, CancellationToken cancellationToken = default)
     {
+        parse(content, cancellationToken, forImport: true, out var summary);
+        return summary!;
+    }
+
+    private static BmsParseResult? parse(byte[] content, CancellationToken cancellationToken, bool forImport, out BmsImportSummary? summary)
+    {
+        summary = null;
         cancellationToken.ThrowIfCancellationRequested();
         using var document = JsonDocument.Parse(content.AsMemory(content.AsSpan().StartsWith("\uFEFF"u8) ? 3 : 0));
         var root = document.RootElement;
@@ -44,10 +54,10 @@ internal static class BmsonParser
 
         var (bpmEvents, stopEvents) = readTiming(root, initialBpm, pulsesPerBeat, cancellationToken);
         var timing = new BmsTimelineTimeConverter(bpmEvents, stopEvents);
-        var sampleDefinitions = new Dictionary<int, BmsSampleDefinition>();
-        var objects = new Dictionary<(int Column, long Pulse), (long EndPulse, BmsLongNoteMode Mode, List<int> Samples)>();
-        var background = new List<BmsSampleEvent>();
-        var releases = new Dictionary<(int Column, long Pulse), List<int>>();
+        var sampleDefinitions = forImport ? null : new Dictionary<int, BmsSampleDefinition>();
+        var objects = new Dictionary<(int Column, long Pulse), (long EndPulse, BmsLongNoteMode Mode, List<int>? Samples)>();
+        var background = forImport ? null : new List<BmsSampleEvent>();
+        var releases = new Dictionary<(int Column, long Pulse), List<int>?>();
         var invisible = new Dictionary<(int Column, long Pulse), BmsParsedHitObject>();
         var nextSampleId = 1;
         var judgeRank = number(info, "judge_rank", 100);
@@ -64,7 +74,7 @@ internal static class BmsonParser
             // Stable ordering keeps notes at the same pulse in their authored order.
             var notes = array(channel, "notes", true).Select(readNote).OrderBy(note => note.Pulse).ToArray();
             double sourceOffset = 0;
-            var nextTime = notes.Length > 0 ? timing.ProjectPositionToTime(fromPulse(notes[0].Pulse)) : 0;
+            var nextTime = !forImport && notes.Length > 0 ? timing.ProjectPositionToTime(fromPulse(notes[0].Pulse)) : 0;
 
             for (var first = 0; first < notes.Length;)
             {
@@ -79,13 +89,13 @@ internal static class BmsonParser
                 } while (end < notes.Length && notes[end].Pulse == notes[first].Pulse);
 
                 double? endOffset = null;
-                if (end < notes.Length)
+                if (!forImport && end < notes.Length)
                 {
                     nextTime = timing.ProjectPositionToTime(fromPulse(notes[end].Pulse));
                     endOffset = sourceOffset + nextTime - time;
                 }
                 var sampleId = checked(nextSampleId++);
-                sampleDefinitions.Add(sampleId, new BmsSampleDefinition(samplePath, sourceOffset, endOffset, ResumeInPreview: true));
+                sampleDefinitions?.Add(sampleId, new BmsSampleDefinition(samplePath, sourceOffset, endOffset, ResumeInPreview: true));
 
                 var hasPlayableNote = false;
 
@@ -103,8 +113,8 @@ internal static class BmsonParser
                     if (note.Release)
                     {
                         if (!releases.TryGetValue(key, out var releaseSamples))
-                            releases[key] = releaseSamples = [];
-                        if (!releaseSamples.Contains(sampleId))
+                            releases[key] = releaseSamples = forImport ? null : [];
+                        if (releaseSamples != null && !releaseSamples.Contains(sampleId))
                             releaseSamples.Add(sampleId);
                         continue;
                     }
@@ -119,15 +129,15 @@ internal static class BmsonParser
                             throw new InvalidDataException($"Conflicting BMSON note lengths at x={note.Lane}, y={note.Pulse}.");
 
                         // IDs increase as channels are read; duplicate uses in this group share the last ID.
-                        if (existing.Samples[^1] != sampleId)
-                            existing.Samples.Add(sampleId);
+                        if (existing.Samples is { } samples && samples[^1] != sampleId)
+                            samples.Add(sampleId);
                     }
                     else
-                        objects.Add(key, (endPulse, mode, [sampleId]));
+                        objects.Add(key, (endPulse, mode, forImport ? null : [sampleId]));
                 }
 
                 if (!hasPlayableNote)
-                    background.Add(new BmsSampleEvent(time, sampleId, 100));
+                    background?.Add(new BmsSampleEvent(time, sampleId, 100));
                 sourceOffset = endOffset ?? sourceOffset;
                 first = end;
             }
@@ -142,10 +152,10 @@ internal static class BmsonParser
             var isLongNote = note.EndPulse > key.Pulse;
             var tailSamples = isLongNote && releases.Remove((key.Column, note.EndPulse), out var samples) ? samples : null;
             hitObjects.Add(new BmsParsedHitObject(position, time, isLongNote ? timing.ProjectPositionToTime(fromPulse(note.EndPulse)) - time : 0,
-                key.Column, note.Samples[0], isLongNote, false, 0, tailSamples?[0])
+                key.Column, note.Samples?[0] ?? 0, isLongNote, false, 0, tailSamples?[0])
             {
                 LongNoteMode = note.Mode,
-                AdditionalSampleKeys = note.Samples.Skip(1).ToArray(),
+                AdditionalSampleKeys = note.Samples?.Skip(1).ToArray() ?? [],
                 AdditionalTailSampleKeys = tailSamples?.Skip(1).ToArray() ?? [],
             });
         }
@@ -177,10 +187,64 @@ internal static class BmsonParser
             }
         }
 
-        var bga = readBga(root, pulsesPerBeat, timing, hitObjects.Where(note => !note.IsMine).Select(note => note.StartTime).DefaultIfEmpty(0).Min(), ref lastPulse, cancellationToken);
+        double? total = legacy
+            ? info.TryGetProperty("total", out var legacyTotal) && legacyTotal.ValueKind != JsonValueKind.Null
+                ? Math.Abs(number(info, "total"))
+                : null
+            : BmsGaugeCalculator.CalculateDefaultTotal(hitObjects.Select((note, id) => BmsProfiles.CreateScoringOpportunities(id,
+                    note.IsMine ? KeyNoteKind.Mine : note.IsLongNote
+                        ? (note.LongNoteMode == BmsLongNoteMode.Undefined ? longNoteMode : note.LongNoteMode).ToNoteKind()
+                        : KeyNoteKind.Tap).Length).Sum(),
+                BmsGaugeProfileFamilyProvider.FromLayout(layout)) * Math.Abs(number(info, "total", 100)) / 100;
+        var title = text(info, "title");
+        var artist = text(info, "artist");
+        var difficultyName = text(info, "chart_name");
+        var level = (float)pulse(info, "level", 0);
+        var firstNoteTime = forImport ? 0 : hitObjects.FirstOrDefault(note => !note.IsMine).StartTime;
+        var bga = readBga(root, pulsesPerBeat, timing, firstNoteTime, ref lastPulse, forImport, cancellationToken);
+        var preview = resource(info, "preview_music");
+        var genre = text(info, "genre");
+        var subtitle = text(info, "subtitle");
+        var stageFile = resource(info, "eyecatch_image");
+        var backgroundFile = resource(info, "back_image");
+        var banner = resource(info, "banner_image");
+        var credits = array(info, "subartists").Select(value => value.GetString() ?? string.Empty).ToArray();
         var explicitLines = root.TryGetProperty("lines", out var lines) && lines.ValueKind != JsonValueKind.Null;
+        var sourceLines = array(root, "lines").Select(line => pulse(line, "y"));
+        var sourceScroll = array(root, "scroll_events").Select((evt, index) => new BmsScrollEvent(fromPulse(pulse(evt, "y")), number(evt, "rate", 1), index));
+        if (forImport)
+        {
+            foreach (var _ in sourceLines)
+            {
+            }
+            foreach (var _ in sourceScroll)
+            {
+            }
+            // Validate the same implicit measure count without allocating the bar-line array.
+            if (!explicitLines || lines.GetArrayLength() == 0)
+                _ = checked((int)(lastPulse / pulsesPerBar + 2));
+
+            var timings = new List<BmsNoteTiming>(hitObjects.Count);
+            var length = hitObjects.Count == 0 ? 0 : double.NegativeInfinity;
+            var holds = 0;
+            var scratch = 0;
+            foreach (var note in hitObjects)
+            {
+                var end = note.StartTime + note.Duration;
+                length = Math.Max(length, end);
+                if (note.IsLongNote) holds++;
+                if (BmsLayout.IsScratchColumn(note.Column, layout)) scratch++;
+                if (!note.IsMine) timings.Add(new BmsNoteTiming(note.Column, note.StartTime, end));
+            }
+
+            summary = new BmsImportSummary(new BmsChartMetadata(artist, difficultyName,
+                    layout, title, 2, total, level, longNoteMode, exRank),
+                bpmEvents[0].Bpm, length, hitObjects.Count, holds, scratch, timings);
+            return null;
+        }
+
         var barLines = explicitLines
-            ? array(root, "lines").Select(line => pulse(line, "y")).Distinct().Order().ToArray()
+            ? sourceLines.Distinct().Order().ToArray()
             : regularLines(lastPulse, pulsesPerBar);
         var measureStarts = explicitLines
             ? barLines.Length > 0 ? barLines.Prepend(0).Distinct().ToArray() : regularLines(lastPulse, pulsesPerBar)
@@ -199,29 +263,19 @@ internal static class BmsonParser
                 BmsMeasureInfo.IncludePracticePosition(measures, fromPulse(note.EndPulse));
         }
         var mainBpm = BmsTimingMap.FindMainBpm(bpmEvents, hitObjects.Where(note => !note.IsMine).Select(note => note.Position));
-        var scrollEvents = array(root, "scroll_events").Select((evt, index) => new BmsScrollEvent(fromPulse(pulse(evt, "y")), number(evt, "rate", 1), index))
-            .OrderBy(evt => evt.Position).ThenBy(evt => evt.Sequence).ToArray();
+        var scrollEvents = sourceScroll.OrderBy(evt => evt.Position).ThenBy(evt => evt.Sequence).ToArray();
         var timingMap = BmsTimingMap.FromSortedEvents(measures.ToArray(), bpmEvents, stopEvents, scrollEvents, [], mainBpm,
             barLines: barLines.Select(fromPulse).ToArray(), projection: timing);
-        double? total = legacy
-            ? info.TryGetProperty("total", out var legacyTotal) && legacyTotal.ValueKind != JsonValueKind.Null
-                ? Math.Abs(number(info, "total"))
-                : null
-            : BmsGaugeCalculator.CalculateDefaultTotal(hitObjects.Select((note, id) => BmsProfiles.CreateScoringOpportunities(id,
-                    note.IsMine ? KeyNoteKind.Mine : note.IsLongNote
-                        ? (note.LongNoteMode == BmsLongNoteMode.Undefined ? longNoteMode : note.LongNoteMode).ToNoteKind()
-                        : KeyNoteKind.Tap).Length).Sum(),
-                BmsGaugeProfileFamilyProvider.FromLayout(layout)) * Math.Abs(number(info, "total", 100)) / 100;
-        var credits = array(info, "subartists").Select(value => value.GetString() ?? string.Empty).ToArray();
+
         var maker = credits.Select(credit => credit.Split(':', 2, StringSplitOptions.TrimEntries))
             .Where(credit => credit.Length == 2 && credit[0] == "chart").Select(credit => credit[1]);
-        return new BmsParseResult(text(info, "title"), text(info, "artist"), (float)pulse(info, "level", 0), 2, total,
-            timingMap, layout, BmsLayout.GetTotalColumns(layout), sampleDefinitions, background.OrderBy(evt => evt.Time).ToArray(), hitObjects,
-            [], new BmsTextEvents(null, []), bga, resource(info, "preview_music"), text(info, "genre"), text(info, "subtitle"),
+        return new BmsParseResult(title, artist, level, 2, total,
+            timingMap, layout, BmsLayout.GetTotalColumns(layout), sampleDefinitions!, background!.OrderBy(evt => evt.Time).ToArray(), hitObjects,
+            [], new BmsTextEvents(null, []), bga!, preview, genre, subtitle,
             string.Join(", ", credits), string.Join(", ", maker), LockedLongNoteMode: longNoteMode,
-            StageFile: resource(info, "eyecatch_image"), BackBmp: resource(info, "back_image"), Banner: resource(info, "banner_image"), DefaultExRank: exRank)
+            StageFile: stageFile, BackBmp: backgroundFile, Banner: banner, DefaultExRank: exRank)
         {
-            ExplicitDifficultyName = text(info, "chart_name"),
+            ExplicitDifficultyName = difficultyName,
             InvisibleNotes = invisible.Values.OrderBy(note => note.Position).ThenBy(note => note.Column).ToArray(),
         };
 
@@ -234,7 +288,7 @@ internal static class BmsonParser
                 cancellationToken.ThrowIfCancellationRequested();
                 var sampleId = checked(nextSampleId++);
                 var samplePath = resource(channel, "name");
-                sampleDefinitions.Add(sampleId, new BmsSampleDefinition(samplePath));
+                sampleDefinitions?.Add(sampleId, new BmsSampleDefinition(samplePath));
 
                 foreach (var note in array(channel, "notes", true))
                 {
@@ -246,6 +300,10 @@ internal static class BmsonParser
                         throw new InvalidDataException(
                             $"BMSON {field}.damage must be non-negative; received {note.GetProperty("damage").GetRawText()} at x={lane}, y={position}, sample=\"{samplePath}\".");
 
+                    lastPulse = Math.Max(lastPulse, position);
+                    if (forImport && !mine)
+                        continue;
+
                     var sourcePosition = fromPulse(position);
                     var parsed = new BmsParsedHitObject(sourcePosition, timing.ProjectPositionToTime(sourcePosition), 0, column, sampleId,
                         false, mine, damage, null);
@@ -253,22 +311,9 @@ internal static class BmsonParser
                         hitObjects.Add(parsed);
                     else
                         invisible[(column, position)] = parsed;
-                    lastPulse = Math.Max(lastPulse, position);
                 }
             }
         }
-    }
-
-    internal static BmsImportSummary ParseImportSummary(byte[] content, CancellationToken cancellationToken = default)
-    {
-        var result = Parse(content, cancellationToken);
-        var length = result.HitObjects.Select(note => note.StartTime + note.Duration).DefaultIfEmpty(0).Max();
-        return new BmsImportSummary(new BmsChartMetadata(result.Artist ?? string.Empty,
-                result.ExplicitDifficultyName ?? string.Empty,
-                result.LayoutVariant, result.Title ?? string.Empty, result.Rank, result.Total, result.PlayLevel, result.LockedLongNoteMode, result.DefaultExRank),
-            result.TimingMap.BpmEvents.First().Bpm, length, result.HitObjects.Count,
-            result.HitObjects.Count(note => note.IsLongNote), result.HitObjects.Count(note => BmsLayout.IsScratchColumn(note.Column, result.LayoutVariant)),
-            result.HitObjects.Where(note => !note.IsMine).Select(note => new BmsNoteTiming(note.Column, note.StartTime, note.StartTime + note.Duration)).ToArray());
     }
 
     private static (BmsBpmEvent[] Bpms, BmsStopEvent[] Stops) readTiming(
@@ -309,11 +354,11 @@ internal static class BmsonParser
         return (bpmEvents.ToArray(), stopEvents.ToArray());
     }
 
-    private static BmsBgaTimeline readBga(JsonElement root, int pulsesPerBeat, BmsTimelineTimeConverter timing, double firstNoteTime, ref long lastPulse, CancellationToken cancellationToken)
+    private static BmsBgaTimeline? readBga(JsonElement root, int pulsesPerBeat, BmsTimelineTimeConverter timing, double firstNoteTime, ref long lastPulse, bool forImport, CancellationToken cancellationToken)
     {
         var definitions = new Dictionary<int, string>();
         var ids = new Dictionary<long, int>();
-        var events = new List<BmsBgaEvent>();
+        var events = forImport ? null : new List<BmsBgaEvent>();
 
         if (root.TryGetProperty("bga", out var bga) && bga.ValueKind != JsonValueKind.Null)
         {
@@ -369,7 +414,7 @@ internal static class BmsonParser
 
                     lastPulse = Math.Max(lastPulse, position);
                     var sourcePosition = BmsPosition.FromPulse(position) / pulsesPerBeat;
-                    events.Add(new BmsBgaEvent(timing.ProjectPositionToTime(sourcePosition), sourcePosition, key, layer, events.Count) { Animation = animation });
+                    events?.Add(new BmsBgaEvent(timing.ProjectPositionToTime(sourcePosition), sourcePosition, key, layer, events.Count) { Animation = animation });
                 }
             }
 
@@ -389,10 +434,10 @@ internal static class BmsonParser
 
             var key = definitions.Count + 1;
             definitions[key] = path;
-            events.Add(new BmsBgaEvent(double.MinValue, default, key, layer, events.Count) { EndTime = until });
+            events?.Add(new BmsBgaEvent(double.MinValue, default, key, layer, events.Count) { EndTime = until });
         }
 
-        return new BmsBgaTimeline(definitions, new Dictionary<int, BmsBgaDefinition>(), events.OrderBy(evt => evt.Time).ThenBy(evt => evt.Sequence).ToArray(), [], BmsPoorBgaMode.Replace);
+        return events == null ? null : new BmsBgaTimeline(definitions, new Dictionary<int, BmsBgaDefinition>(), events.OrderBy(evt => evt.Time).ThenBy(evt => evt.Sequence).ToArray(), [], BmsPoorBgaMode.Replace);
     }
 
     private static Note readNote(JsonElement value)

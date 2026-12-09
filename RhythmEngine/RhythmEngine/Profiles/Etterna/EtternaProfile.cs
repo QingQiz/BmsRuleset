@@ -11,6 +11,11 @@ public sealed record EtternaOptions(int Judge = 4, double LifeDifficulty = 1);
 
 public static class EtternaProfile
 {
+    /// <summary>Identity and provenance shared by charts compiled with this preset.</summary>
+    private static readonly ProfileDescriptor descriptor = new("etterna-wife3-v1", "2d706147cc4bcf95a8ceb24dc4f4129be207f803", EvidenceLevel.PublicSource,
+        ["https://github.com/etternagame/etterna/tree/2d706147cc4bcf95a8ceb24dc4f4129be207f803"],
+        ["CountNotesSeparately, immediate hold let-go and the fallback life table; chart warps, fakes and combo segments must be normalized by the importer."]);
+
     public static CompiledProfile Create(KeyChart source, EtternaOptions? options = null)
     {
         options ??= new EtternaOptions();
@@ -47,9 +52,6 @@ public static class EtternaProfile
             var change = delta > 0 ? delta * lifeDifficulty : delta / lifeDifficulty;
             return (float)context.Health.Value + change - context.Health.Value;
         }, value => value <= 0, value => value > 0);
-        var descriptor = new ProfileDescriptor("etterna-wife3-v1", "2d706147cc4bcf95a8ceb24dc4f4129be207f803", EvidenceLevel.PublicSource,
-            ["https://github.com/etternagame/etterna/tree/2d706147cc4bcf95a8ceb24dc4f4129be207f803"],
-            ["CountNotesSeparately, immediate hold let-go and the fallback life table; chart warps, fakes and combo segments must be normalized by the importer."]);
         return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, createScore(scale), health, context =>
         {
             var activeHold = holdIntervals.TryGetValue(context.Input.Lane, out var intervals)

@@ -209,6 +209,9 @@ public class BmsonParserTest
         Assert.That(summary.Metadata.RawTitle, Is.EqualTo("Song [title]"));
         Assert.That(summary.Metadata.DifficultyName, Is.EqualTo("ANOTHER"));
         Assert.That(summary.Metadata.ExRank, Is.EqualTo(200));
+        Assert.That(summary.ScratchObjectCount, Is.EqualTo(1));
+        Assert.That(summary.Length, Is.EqualTo(beatmap.HitObjects[0].StartTime));
+        Assert.That(summary.StarRatingNoteTimings.Single().Column, Is.EqualTo(beatmap.HitObjects[0].Column));
         Assert.That(BmsGameplayAudioController.GetSampleUsages(beatmap, new BmsEngineChart(beatmap)).Select(usage => usage.SampleKey), Is.EquivalentTo(new[] { 1, 2 }));
         beatmap.HitObjects[0].SampleVolume = 70;
         var preview = BmsEventPreviewTimeline.Create(beatmap, beatmap, default);
@@ -251,7 +254,15 @@ public class BmsonParserTest
     [TestCase("/a.wav")]
     [TestCase("C:/a.wav")]
     public void RejectsUnsafeResources(string path)
-        => Assert.Throws<InvalidDataException>(() => BmsonParser.Parse(Chart($$"""[{"name":"{{path}}","notes":[]}]""")));
+    {
+        var bytes = Chart($$"""[{"name":"{{path}}","notes":[]}]""");
+        Assert.Throws<InvalidDataException>(() => BmsonParser.Parse(bytes));
+        Assert.Throws<InvalidDataException>(() => BmsonParser.ParseImportSummary(bytes));
+
+        bytes = Chart(info: $",\"preview_music\":\"{path}\"");
+        Assert.Throws<InvalidDataException>(() => BmsonParser.Parse(bytes));
+        Assert.Throws<InvalidDataException>(() => BmsonParser.ParseImportSummary(bytes));
+    }
 
     [TestCase("version", "\"0.21\"")]
     [TestCase("version", "null")]

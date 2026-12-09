@@ -21,8 +21,8 @@ internal sealed class BmsCourseResultStore
     private const int current_version = 0;
     private const string file_extension = ".json";
 
-    private readonly Dictionary<string, List<IndexedCourseResult>> indexByCourseKey = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<BmsCourseResult>> loadedResults = new(StringComparer.Ordinal);
+    /// <summary>Persisted history and its shared load, keyed by the hash stored in result filenames.</summary>
+    private readonly Dictionary<string, CourseHistory> courses = new(StringComparer.Ordinal);
     private readonly object sync = new();
     private long lastFileTimestamp;
 
@@ -37,48 +37,56 @@ internal sealed class BmsCourseResultStore
 
     internal async Task<IReadOnlyList<BmsCourseResult>> GetHistoryAsync(string courseId, CancellationToken cancellationToken)
     {
-        var attemptedPaths = new HashSet<string>(StringComparer.Ordinal);
-        var loadedByPath = new Dictionary<string, BmsCourseResult>(StringComparer.Ordinal);
-
-        while (true)
+        cancellationToken.ThrowIfCancellationRequested();
+        CourseHistory history;
+        Task loading;
+        lock (sync)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            IndexedCourseResult[] entries;
+            if (!courses.TryGetValue(courseKeyFor(courseId), out var existing))
+                return [];
 
-            lock (sync)
+            history = existing;
+            if (history.Loading == null || history.Loading.IsFaulted)
             {
-                if (loadedResults.TryGetValue(courseId, out var cached))
-                    return cached.ToArray();
-
-                entries = indexByCourseKey.TryGetValue(courseKeyFor(courseId), out var indexed)
-                    ? indexed.OrderBy(entry => entry.Path, StringComparer.Ordinal).ToArray()
-                    : [];
-
-                if (entries.All(entry => attemptedPaths.Contains(entry.Path)))
-                {
-                    var history = entries.Where(entry => loadedByPath.ContainsKey(entry.Path))
-                        .Select(entry => loadedByPath[entry.Path])
-                        .ToList();
-                    loadedResults[courseId] = history;
-                    return history.ToArray();
-                }
+                var paths = history.Results.Where(entry => entry.Value == null).Select(entry => entry.Key).ToArray();
+                history.Loading = paths.Length == 0 ? Task.CompletedTask : Task.Run(() => loadHistoryAsync(history, paths));
             }
 
-            foreach (var entry in entries.Where(entry => attemptedPaths.Add(entry.Path)))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
+            loading = history.Loading;
+        }
 
-                try
-                {
-                    var json = await File.ReadAllTextAsync(entry.Path, cancellationToken).ConfigureAwait(false);
-                    var result = JsonSerializer.Deserialize<BmsCourseResult>(json);
-                    if (isValid(result))
-                        loadedByPath[entry.Path] = result with { SourcePath = entry.Path };
-                }
-                catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-                {
-                    BmsLogger.Error(e, $"Failed to read BMS course result {entry.Path}: {e.Message}");
-                }
+        // Cancelling one view's request leaves the shared load available to the other view.
+        await loading.WaitAsync(cancellationToken).ConfigureAwait(false);
+        lock (sync)
+            return history.Results.Values.OfType<BmsCourseResult>().ToArray();
+    }
+
+    private async Task loadHistoryAsync(CourseHistory history, string[] paths)
+    {
+        var loaded = new Dictionary<string, BmsCourseResult>(StringComparer.Ordinal);
+        foreach (var path in paths)
+        {
+            try
+            {
+                await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                    bufferSize: 4096, useAsync: true);
+                var result = await JsonSerializer.DeserializeAsync<BmsCourseResult>(stream).ConfigureAwait(false);
+                if (isValid(result))
+                    loaded.Add(path, result with { SourcePath = path });
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+            {
+                BmsLogger.Error(e, $"Failed to read BMS course result {path}: {e.Message}");
+            }
+        }
+
+        lock (sync)
+        {
+            foreach (var (path, result) in loaded)
+            {
+                // A result may have been deleted while its file was being read.
+                if (history.Results.ContainsKey(path))
+                    history.Results[path] = result;
             }
         }
     }
@@ -108,12 +116,10 @@ internal sealed class BmsCourseResultStore
         lock (sync)
         {
             var courseKey = courseKeyFor(courseId);
-            if (!indexByCourseKey.TryGetValue(courseKey, out var entries))
-                indexByCourseKey[courseKey] = entries = [];
-            entries.Add(IndexedCourseResult.From(file));
+            if (!courses.TryGetValue(courseKey, out var history))
+                courses[courseKey] = history = new CourseHistory();
 
-            if (loadedResults.TryGetValue(courseId, out var history) && isValid(result))
-                history.Add(result);
+            history.Results.Add(file, isValid(result) ? result : null);
         }
 
         Changed?.Invoke(courseId);
@@ -128,27 +134,18 @@ internal sealed class BmsCourseResultStore
 
     internal bool Delete(string courseId, BmsCourseResult result)
     {
-        bool deleted;
-
         lock (sync)
         {
-            if (!indexByCourseKey.TryGetValue(courseKeyFor(courseId), out var entries))
+            if (result.SourcePath is not { } path || !courses.TryGetValue(courseKeyFor(courseId), out var history)
+                || !history.Results.ContainsKey(path) || !File.Exists(path))
                 return false;
 
-            if (result.SourcePath == null || entries.All(entry => entry.Path != result.SourcePath) || !File.Exists(result.SourcePath))
-                return false;
-
-            File.Delete(result.SourcePath);
-            entries.RemoveAll(entry => entry.Path == result.SourcePath);
-            if (loadedResults.TryGetValue(courseId, out var history))
-                history.Remove(result);
-            deleted = true;
+            File.Delete(path);
+            history.Results.Remove(path);
         }
 
-        if (deleted)
-            Changed?.Invoke(courseId);
-
-        return deleted;
+        Changed?.Invoke(courseId);
+        return true;
     }
 
     private void indexPersistedFiles()
@@ -166,9 +163,10 @@ internal sealed class BmsCourseResultStore
                 if (courseKey.Length != 64 || !courseKey.All(Uri.IsHexDigit))
                     continue;
 
-                if (!indexByCourseKey.TryGetValue(courseKey, out var entries))
-                    indexByCourseKey[courseKey] = entries = [];
-                entries.Add(new IndexedCourseResult(file));
+                if (!courses.TryGetValue(courseKey, out var history))
+                    courses[courseKey] = history = new CourseHistory();
+
+                history.Results.Add(file, null);
             }
         }
     }
@@ -209,9 +207,13 @@ internal sealed class BmsCourseResultStore
         }
     }
 
-    private readonly record struct IndexedCourseResult(string Path)
+    private sealed class CourseHistory
     {
-        internal static IndexedCourseResult From(string path) => new(path);
+        /// <summary>Result files in filename order. Null marks a file awaiting loading or a file without a valid result.</summary>
+        internal readonly SortedDictionary<string, BmsCourseResult?> Results = new(StringComparer.Ordinal);
+
+        /// <summary>Shared read and publication of persisted results. Null until the first read is requested.</summary>
+        internal Task? Loading;
     }
 }
 

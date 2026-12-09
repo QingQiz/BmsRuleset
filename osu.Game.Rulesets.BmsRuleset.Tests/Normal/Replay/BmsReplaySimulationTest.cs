@@ -250,12 +250,13 @@ public class BmsReplaySimulationTest
         var engine = new BmsJudgementEngine(compiled,
             Enumerable.Range(0, compiled.Chart.LaneCount).Select(column => new BmsJudgementColumnDefinition(column, output)).ToArray());
         var firstFrame = new BmsReplayFrame(1000, BmsAction.Key1);
-        var replay = createReplay(firstFrame, new BmsReplayFrame(1000, BmsAction.Key2), new BmsReplayFrame(1600));
+        var replay = createReplay(new BmsReplayFrame(1600), firstFrame, new BmsReplayFrame(1000, BmsAction.Key2));
+        var handler = new BmsFramedReplayInputHandler(replay);
 
         engine.QueueInput(firstFrame.Time, first.Column, true, false);
         engine.ProcessFrame(new BmsFrameContext(firstFrame.Time, 1), 0);
         BmsReplaySimulation.AdvanceTo(beatmap, replay, mods, engine, compiled.Chart.LaneCount, 1500, _ => { },
-            resume: new BmsReplayPosition(firstFrame.Time, firstFrame));
+            resume: new BmsReplayPosition(firstFrame.Time, firstFrame), orderedFrames: handler.OrderedCompleteFrames);
 
         Assert.That(output.MainResults, Is.EqualTo(2));
         Assert.That(output.GetMainResult(second).Type, Is.EqualTo(HitResult.Perfect));

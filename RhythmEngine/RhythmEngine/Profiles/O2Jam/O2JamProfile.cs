@@ -26,6 +26,11 @@ public sealed record O2JamOptions(O2JamDifficulty Difficulty = O2JamDifficulty.N
 /// <summary>Versioned Open2Jam compatibility configuration, including its JAM and pill rules.</summary>
 public static class O2JamProfile
 {
+    /// <summary>Identity and provenance shared by charts compiled with this preset.</summary>
+    private static readonly ProfileDescriptor descriptor = new("o2jam-open2jam-v1", "11384b3ca957828ae66a72c9e28edd42c97952d5", EvidenceLevel.CommunityCompatibility,
+        ["https://github.com/open2jamorg/open2jam/tree/11384b3ca957828ae66a72c9e28edd42c97952d5/src/org/open2jam"],
+        ["Open2Jam rules, not original-client binary parity. Accuracy reports normalized 200/100/4/0 credit separately from JAM score."]);
+
     public static CompiledProfile Create(KeyChart source, O2JamOptions? options = null)
     {
         options ??= new O2JamOptions();
@@ -42,9 +47,6 @@ public static class O2JamProfile
             var id when id == O2JamResults.MISS => -1440.0 / maximumLife,
             _ => throw new InvalidOperationException($"Undefined O2Jam health result {context.Event.Result}."),
         }, _ => false, _ => true);
-        var descriptor = new ProfileDescriptor("o2jam-open2jam-v1", "11384b3ca957828ae66a72c9e28edd42c97952d5", EvidenceLevel.CommunityCompatibility,
-            ["https://github.com/open2jamorg/open2jam/tree/11384b3ca957828ae66a72c9e28edd42c97952d5/src/org/open2jam"],
-            ["Open2Jam rules, not original-client binary parity. Accuracy reports normalized 200/100/4/0 credit separately from JAM score."]);
         return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, createScore(), health, ProfileSupport.Oldest), descriptor);
     }
 

@@ -7,6 +7,14 @@ namespace RhythmEngine.Profiles.Bms;
 
 public static class Lr2Beta3Profile
 {
+    /// <summary>Identity and provenance shared by charts compiled with this preset.</summary>
+    private static readonly ProfileDescriptor descriptor = new("lr2-beta3-100201", "LR2body-a46ef15343e4", EvidenceLevel.StaticBinary,
+        ["https://www.mediafire.com/file/96m0wbp0aw343pu/LR2_100201.zip/file", "https://archive.org/details/lr2beta3"],
+        [
+            "Pins the unmodified beta3 100201 executable. Normal integer-millisecond key play, LN and four standard gauges.",
+            "The compiler uses integer-millisecond chart times and expects normalized positive TOTAL. PMS, dynamic RANK events, judge mods, course gauges and client frame/audio scheduling are outside this preset.",
+        ]);
+
     /// <summary>The size of one LR2 judgement clock tick in microseconds.</summary>
     private const long clock_tick = 1000;
 
@@ -31,12 +39,6 @@ public static class Lr2Beta3Profile
             return new ChartNote(note.Id, note.Lane, start, end, isHold ? hold : tap);
         }), source.Notes.SelectMany(note => BmsProfiles.CreateScoringOpportunities(note.Id, note.Kind)));
         var score = BmsProfiles.CreateScore();
-        var descriptor = new ProfileDescriptor("lr2-beta3-100201", "LR2body-a46ef15343e4", EvidenceLevel.StaticBinary,
-            ["https://www.mediafire.com/file/96m0wbp0aw343pu/LR2_100201.zip/file", "https://archive.org/details/lr2beta3"],
-            [
-                "Pins the unmodified beta3 100201 executable. Normal integer-millisecond key play, LN and four standard gauges.",
-                "The compiler uses integer-millisecond chart times and expects normalized positive TOTAL. PMS, dynamic RANK events, judge mods, course gauges and client frame/audio scheduling are outside this preset.",
-            ]);
         return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, score, createHealth(source.Notes.Length, options), context =>
         {
             var active = context.Candidates.Where(c => c.Priority == 0).OrderBy(c => c.StartTime).ThenBy(c => c.NoteIndex).Take(1).ToImmutableArray();

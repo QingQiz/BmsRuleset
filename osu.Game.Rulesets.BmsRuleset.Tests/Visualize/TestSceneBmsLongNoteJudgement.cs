@@ -15,10 +15,8 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
-using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.Mods;
@@ -26,6 +24,8 @@ using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Tests.Visual;
+
+using ActionPoint = osu.Game.Rulesets.BmsRuleset.Tests.Visualize.BmsTestReplays.ActionPoint;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 
@@ -243,7 +243,7 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
                 actionPoints.Add(new ActionPoint(hitObject.GetEndTime() + cleanup_release_delay, action.Value, false));
         }
 
-        return materialise(actionPoints);
+        return BmsTestReplays.Materialise(actionPoints);
     }
 
     private static BmsBeatmap createLongNoteBeatmap()
@@ -274,30 +274,6 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
 
         beatmap.TextEvents = new BmsTextEvents(string.Empty, textEvents.ToArray());
         return beatmap;
-    }
-
-    private static IList<ReplayFrame> materialise(List<ActionPoint> actionPoints)
-    {
-        var activeActions = new List<BmsAction>();
-        var frames = new List<ReplayFrame> { new BmsReplayFrame(0) };
-
-        foreach (var group in actionPoints.GroupBy(p => p.Time).OrderBy(g => g.Key))
-        {
-            foreach (var point in group.OrderBy(p => p.Press))
-            {
-                if (point.Press)
-                {
-                    if (!activeActions.Contains(point.Action))
-                        activeActions.Add(point.Action);
-                }
-                else
-                    activeActions.Remove(point.Action);
-            }
-
-            frames.Add(new BmsReplayFrame(group.Key, activeActions.ToArray()));
-        }
-
-        return frames;
     }
 
     private static IReadOnlyList<LongNoteVisualCase> createCases()
@@ -801,7 +777,6 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
 
     private readonly record struct RelativeInput(double OffsetFromHead, bool Press);
 
-    private readonly record struct ActionPoint(double Time, BmsAction Action, bool Press);
 
     private readonly record struct CaseSnapshot(
         IReadOnlyDictionary<HitResult, int> ResultCounts,

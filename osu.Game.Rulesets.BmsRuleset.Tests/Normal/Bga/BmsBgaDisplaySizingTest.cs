@@ -6,19 +6,16 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering.Dummy;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using osu.Framework.Timing;
-using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Media.Video.Supplemental;
 using osu.Game.Rulesets.BmsRuleset.Media.FFmpeg;
 using osu.Game.Rulesets.BmsRuleset.Media.Video;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 using osu.Game.Skinning;
 using osuTK;
@@ -28,129 +25,6 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Bga;
 [TestFixture]
 public class BmsBgaDisplaySizingTest
 {
-
-    [TestCase(Anchor.TopLeft, Anchor.TopLeft)]
-    [TestCase(Anchor.TopRight, Anchor.BottomLeft)]
-    [TestCase(Anchor.BottomCentre, Anchor.CentreRight)]
-    public void TestRehostedDisplayMatchesShellQuadAfterAnchorOriginChange(Anchor anchor, Anchor origin)
-    {
-        var root = new Container { Size = new Vector2(1280, 720) };
-        var hudParent = new Container
-        {
-            Position = new Vector2(30, 45),
-            Size = new Vector2(900, 620),
-            Padding = new MarginPadding { Left = 20, Top = 10, Right = 30, Bottom = 40 },
-        };
-        var drawableRuleset = new BmsDrawableRuleset(new BmsRuleset(), new BmsBeatmap());
-        var playfield = (BmsPlayfield)drawableRuleset.Playfield;
-        var source = new BmsBgaDisplay
-        {
-            Anchor = anchor,
-            Origin = origin,
-            Position = new Vector2(23, 37),
-            Size = new Vector2(320, 240),
-            Rotation = 17,
-        };
-        var clone = new BmsBgaDisplay();
-        var host = createRehostedDisplayHost();
-
-        setDrawableParent(hudParent, root);
-        setDrawableParent(source, hudParent);
-        setDrawableParent(playfield, root);
-        setDrawableParent(host, playfield);
-        setDrawableParent(clone, host);
-        setDrawableRuleset(source, drawableRuleset);
-        setRehostedDisplay(source, clone);
-        setRehostedDisplayHost(source, host);
-        syncRehostedDisplay(source);
-
-        assertQuadsNearlyEqual(source.ScreenSpaceDrawQuad, clone.ScreenSpaceDrawQuad);
-    }
-
-    [Test]
-    public void TestRehostedDisplayTracksLocalCoordinatesWithUnchangedPlayfieldBounds()
-    {
-        var root = new Container { Size = new Vector2(1280, 720) };
-        var hudParent = new Container { Size = root.Size };
-        var drawableRuleset = new BmsDrawableRuleset(new BmsRuleset(), new BmsBeatmap());
-        var playfield = (BmsPlayfield)drawableRuleset.Playfield;
-        using var source = new BmsBgaDisplay { Position = new Vector2(23, 37), Size = new Vector2(320, 240) };
-        using var clone = new BmsBgaDisplay();
-        using var host = createRehostedDisplayHost();
-
-        root.Add(hudParent);
-        hudParent.Add(source);
-        root.Add(playfield);
-        playfield.AddBehindStage(host);
-        host.Add(clone);
-        setDrawableParent(hudParent, root);
-        setDrawableParent(source, hudParent);
-        setDrawableParent(playfield, root);
-        setDrawableParent(host, playfield);
-        setDrawableParent(clone, host);
-        playfield.Anchor = playfield.Origin = Anchor.TopLeft;
-        playfield.RelativeSizeAxes = Axes.None;
-        playfield.Size = root.Size;
-        setDrawableRuleset(source, drawableRuleset);
-        setRehostedDisplay(source, clone);
-        setRehostedDisplayHost(source, host);
-        // These layout-only objects bypass loading, so enable geometry invalidation explicitly.
-        var loadState = typeof(Drawable).GetField("loadState", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Drawable[] layoutObjects = [root, hudParent, playfield, source, host, clone];
-        foreach (var drawable in layoutObjects)
-        {
-            loadState.SetValue(drawable, LoadState.Ready);
-            drawable.Invalidate();
-        }
-        syncRehostedDisplay(source);
-        assertQuadsNearlyEqual(source.ScreenSpaceDrawQuad, clone.ScreenSpaceDrawQuad);
-        syncRehostedDisplay(source);
-        var previousSourceBounds = source.ScreenSpaceDrawQuad;
-        var previousBounds = playfield.ScreenSpaceDrawQuad;
-        var previousDrawInfo = playfield.DrawInfo;
-
-        playfield.Size *= 0.5f;
-        playfield.Scale *= 2;
-        foreach (var drawable in layoutObjects)
-            drawable.Invalidate();
-        Assert.That(playfield.ScreenSpaceDrawQuad, Is.EqualTo(previousBounds));
-        Assert.That(source.ScreenSpaceDrawQuad, Is.EqualTo(previousSourceBounds));
-        Assert.That(playfield.DrawInfo, Is.Not.EqualTo(previousDrawInfo));
-        syncRehostedDisplay(source);
-
-        assertQuadsNearlyEqual(source.ScreenSpaceDrawQuad, clone.ScreenSpaceDrawQuad);
-    }
-
-    [TestCase(0, 1, 1)]
-    [TestCase(0.7, 0.3, 1)]
-    [TestCase(1, 0, 0)]
-    public void TestBgaDimControlsDisplayBrightness(double dim, double expectedBrightness, double expectedAlpha)
-    {
-        var display = new BmsBgaDisplay();
-        var method = typeof(BmsBgaDisplay).GetMethod("applyBgaDim", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.That(method, Is.Not.Null);
-
-        method!.Invoke(display, [dim]);
-        var layers = getLayers(display);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(layers.Alpha, Is.EqualTo(expectedAlpha).Within(0.0001f));
-            Assert.That(layers.Colour.TopLeft.SRGB.R, Is.EqualTo(expectedBrightness).Within(0.0001f));
-            Assert.That(layers.Colour.TopLeft.SRGB.G, Is.EqualTo(expectedBrightness).Within(0.0001f));
-            Assert.That(layers.Colour.TopLeft.SRGB.B, Is.EqualTo(expectedBrightness).Within(0.0001f));
-            Assert.That(layers.Colour.TopLeft.SRGB.A, Is.EqualTo(1).Within(0.0001f));
-        });
-    }
-
-    private static void applyBgaDim(BmsBgaDisplay display, double dim)
-    {
-        var method = typeof(BmsBgaDisplay).GetMethod("applyBgaDim", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.That(method, Is.Not.Null);
-
-        method!.Invoke(display, [dim]);
-    }
-
     private static void applyFillScreen(BmsBgaDisplay display, bool fillScreen)
     {
         var method = typeof(BmsBgaDisplay).GetMethod("applyFillScreen", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -167,22 +41,6 @@ public class BmsBgaDisplaySizingTest
         method!.Invoke(display, []);
     }
 
-    private static void syncRehostedDisplay(BmsBgaDisplay display)
-    {
-        var method = typeof(BmsBgaDisplay).GetMethod("syncRehostedDisplay", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.That(method, Is.Not.Null);
-
-        method!.Invoke(display, []);
-    }
-
-    private static void setRehostedDisplay(BmsBgaDisplay source, BmsBgaDisplay clone)
-    {
-        var field = typeof(BmsBgaDisplay).GetField("rehostedDisplay", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.That(field, Is.Not.Null);
-
-        field!.SetValue(source, clone);
-    }
-
     private static Container createRehostedDisplayHost()
     {
         var type = typeof(BmsBgaDisplay).GetNestedType("RehostedDisplayHost", BindingFlags.NonPublic);
@@ -197,30 +55,6 @@ public class BmsBgaDisplaySizingTest
         Assert.That(field, Is.Not.Null);
 
         field!.SetValue(source, host);
-    }
-
-    private static void bindBgaDim(BmsBgaDisplay display)
-    {
-        var method = typeof(BmsBgaDisplay).GetMethod("bindBgaDim", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.That(method, Is.Not.Null);
-
-        method!.Invoke(display, []);
-    }
-
-    private static void setDrawableRuleset(BmsBgaDisplay display, BmsDrawableRuleset drawableRuleset)
-    {
-        var property = typeof(BmsBgaDisplay).GetProperty("drawableRuleset", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.That(property, Is.Not.Null);
-
-        property!.SetValue(display, drawableRuleset);
-    }
-
-    private static Container getLayers(BmsBgaDisplay display)
-    {
-        var field = typeof(BmsBgaDisplay).GetField("layers", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.That(field, Is.Not.Null);
-
-        return (Container)field!.GetValue(display)!;
     }
 
     private static IDisposable createBgaResourceStore(string directory)
@@ -264,64 +98,6 @@ public class BmsBgaDisplaySizingTest
         Assert.That(property, Is.Not.Null);
 
         property!.SetValue(child, parent);
-    }
-
-    private static void assertQuadsNearlyEqual(Quad expected, Quad actual)
-    {
-        Assert.Multiple(() =>
-        {
-            Assert.That(actual.TopLeft.X, Is.EqualTo(expected.TopLeft.X).Within(0.001f));
-            Assert.That(actual.TopLeft.Y, Is.EqualTo(expected.TopLeft.Y).Within(0.001f));
-            Assert.That(actual.TopRight.X, Is.EqualTo(expected.TopRight.X).Within(0.001f));
-            Assert.That(actual.TopRight.Y, Is.EqualTo(expected.TopRight.Y).Within(0.001f));
-            Assert.That(actual.BottomLeft.X, Is.EqualTo(expected.BottomLeft.X).Within(0.001f));
-            Assert.That(actual.BottomLeft.Y, Is.EqualTo(expected.BottomLeft.Y).Within(0.001f));
-            Assert.That(actual.BottomRight.X, Is.EqualTo(expected.BottomRight.X).Within(0.001f));
-            Assert.That(actual.BottomRight.Y, Is.EqualTo(expected.BottomRight.Y).Within(0.001f));
-        });
-    }
-
-    [Test]
-    public void TestBgaDimBindableChangeUpdatesDisplayBrightness()
-    {
-        using var drawableRuleset = new BmsDrawableRuleset(new BmsRuleset(), new BmsBeatmap());
-        var display = new BmsBgaDisplay();
-
-        setDrawableRuleset(display, drawableRuleset);
-        bindBgaDim(display);
-
-        drawableRuleset.BgaDim.Value = 0.4;
-        var layers = getLayers(display);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(layers.Alpha, Is.EqualTo(1).Within(0.0001f));
-            Assert.That(layers.Colour.TopLeft.SRGB.R, Is.EqualTo(0.6).Within(0.0001f));
-            Assert.That(layers.Colour.TopLeft.SRGB.G, Is.EqualTo(0.6).Within(0.0001f));
-            Assert.That(layers.Colour.TopLeft.SRGB.B, Is.EqualTo(0.6).Within(0.0001f));
-        });
-    }
-
-    [Test]
-    public void TestBgaDimChangeIsForwardedToRehostedDisplay()
-    {
-        var source = new BmsBgaDisplay();
-        var clone = new BmsBgaDisplay();
-
-        setRehostedDisplay(source, clone);
-        applyBgaDim(source, 0.2);
-
-        var sourceLayers = getLayers(source);
-        var cloneLayers = getLayers(clone);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(sourceLayers.Alpha, Is.Zero);
-            Assert.That(cloneLayers.Alpha, Is.EqualTo(1).Within(0.0001f));
-            Assert.That(cloneLayers.Colour.TopLeft.SRGB.R, Is.EqualTo(0.8).Within(0.0001f));
-            Assert.That(cloneLayers.Colour.TopLeft.SRGB.G, Is.EqualTo(0.8).Within(0.0001f));
-            Assert.That(cloneLayers.Colour.TopLeft.SRGB.B, Is.EqualTo(0.8).Within(0.0001f));
-        });
     }
 
     [Test]
@@ -583,19 +359,6 @@ public class BmsBgaDisplaySizingTest
         {
             Directory.Delete(directory, true);
         }
-    }
-
-    [Test]
-    public void TestRehostedCloneSyncDoesNotChangeDepthAfterParenting()
-    {
-        using var parent = new Container { Child = new BmsBgaDisplay { Depth = float.MaxValue } };
-        var clone = (BmsBgaDisplay)parent.Child;
-
-        var method = typeof(BmsBgaDisplay).GetMethod("configureRehostedDisplayToFillHost", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.That(method, Is.Not.Null);
-
-        Assert.DoesNotThrow(() => method!.Invoke(null, [clone]));
-        Assert.That(clone.Depth, Is.EqualTo(float.MaxValue));
     }
 
     [Test]

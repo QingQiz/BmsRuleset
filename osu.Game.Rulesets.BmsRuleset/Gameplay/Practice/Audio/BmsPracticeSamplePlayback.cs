@@ -30,15 +30,12 @@ internal partial class BmsPracticeSamplePlayback(BmsBeatmap beatmap, IReadOnlyLi
         => preparation = Task.Run(async () =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var usages = BmsGameplayAudioController.GetSampleUsages(beatmap, compiled).ToArray();
-            var plan = new BmsPracticeAudioPreparation(usages);
+            var plan = new BmsPracticeAudioPreparation(BmsGameplayAudioController.GetSampleUsages(beatmap, compiled), targetTime);
             using var store = new BmsAudioResourceStore(BmsGameplayAudioController.ResolveBeatmapSource(beatmap), cancellationToken);
-            var resources = beatmap.SampleDefinitions.Where(pair => !string.IsNullOrEmpty(pair.Value.Path))
-                .Select(pair => (pair.Key, Path: store.ResolveSamplePath(pair.Value.Path)))
-                .Where(pair => pair.Path != null).ToDictionary(pair => pair.Key, pair => pair.Path!);
-            var candidates = plan.GetDurationResources(targetTime, resources);
+            var candidates = plan.GetDurationResources(key => beatmap.SampleDefinitions.TryGetValue(key, out var definition)
+                && !string.IsNullOrEmpty(definition.Path) ? store.ResolveSamplePath(definition.Path) : null);
             var result = await durations.GetAsync(candidates.Values, cancellationToken).ConfigureAwait(false);
-            plan.SetDurations(candidates.ToDictionary(pair => pair.Key, pair =>
+            var (usages, offsets, knownLengths) = plan.Complete(candidates.ToDictionary(pair => pair.Key, pair =>
             {
                 var duration = result[pair.Value];
                 if (duration.State == BmsSampleDurationState.Failed)
@@ -50,16 +47,16 @@ internal partial class BmsPracticeSamplePlayback(BmsBeatmap beatmap, IReadOnlyLi
             }));
             cancellationToken.ThrowIfCancellationRequested();
 
-            var prepared = CreatePlaybackSession(plan.GetPlaybackUsages(usages, targetTime));
+            var prepared = CreatePlaybackSession(usages);
             try
             {
-                prepared.Initialise(cancellationToken, targetTime, waitForInitialAssets: false, knownLengths: plan.KnownLengths);
+                prepared.Initialise(cancellationToken, targetTime, waitForInitialAssets: false, knownLengths: knownLengths);
                 if (prepared.Controller is { } controller)
                 {
                     try
                     {
                         await controller.WaitForPreparedSamplesAsync(cancellationToken,
-                            plan.GetResumeOffsets(targetTime)).ConfigureAwait(false);
+                            offsets).ConfigureAwait(false);
                     }
                     catch (TimeoutException exception)
                     {

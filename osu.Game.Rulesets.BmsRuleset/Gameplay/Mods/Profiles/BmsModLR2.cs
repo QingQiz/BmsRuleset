@@ -18,7 +18,7 @@ using osu.Game.Rulesets.Mods;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 
-public class BmsModLr2 : Mod, IApplicableToGameplayProfile,
+public partial class BmsModLr2 : Mod, IApplicableToGameplayProfile,
                          IApplicableAfterBeatmapConversion, IApplicableToScoreSelection,
                          IApplicableToDifficulty, IScoreSelectionRule, IRequiresStandardLongNotes
 {

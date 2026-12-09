@@ -80,6 +80,8 @@ public partial class BmsDifficultyTableIntegrationTest
     {
         runIntegrationTest(async (_, storage) =>
         {
+            const string md5 = "11111111111111111111111111111111";
+            var sha256 = new string('a', 64);
             var path = Path.Combine(storage.GetFullPath(string.Empty), "replacement.json");
             await File.WriteAllTextAsync(path, """
                 {"name":"Updated", "symbol":"ST", "charts":[{"md5":"11111111111111111111111111111111","level":"2"}]}
@@ -88,10 +90,18 @@ public partial class BmsDifficultyTableIntegrationTest
             var oldTable = new global::osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable.DifficultyTable
             {
                 Name = "Original", SourcePath = path, Symbol = "ST",
-                Entries = [new TableEntry { Md5Hash = "11111111111111111111111111111111", Level = "1" }],
+                Entries = [new TableEntry { Md5Hash = md5, Level = "1" }],
             };
             var before = new global::osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable.DifficultyTable { Name = "Before" };
-            var after = new global::osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable.DifficultyTable { Name = "After" };
+            var after = new global::osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable.DifficultyTable
+            {
+                Name = "After",
+                Entries =
+                [
+                    new TableEntry { Sha256Hash = sha256, Level = "4" },
+                    new TableEntry { Md5Hash = md5, Sha256Hash = sha256, Level = "3" },
+                ],
+            };
             store.RestoreTable(before);
             store.RestoreTable(oldTable);
             store.RestoreTable(after);
@@ -106,7 +116,10 @@ public partial class BmsDifficultyTableIntegrationTest
 
             Assert.That(result, Is.Not.Null);
             Assert.That(store.Tables, Is.EqualTo(new[] { before, result!.Table, after }));
-            Assert.That(store.GetMarkers("11111111111111111111111111111111").Single().entry.Level, Is.EqualTo("2"));
+            Assert.That(store.GetMarkers(md5).Select(match => match.entry.Level), Is.EqualTo(new[] { "2", "3" }));
+            Assert.That(store.GetMarkers(md5, sha256).Select(match => match.entry.Level), Is.EqualTo(new[] { "2", "3", "4" }));
+            Assert.That(UnavailableTableBeatmapFactory.Resolve(md5, store)?.Level, Is.EqualTo("2"));
+            Assert.That(UnavailableTableBeatmapFactory.Resolve(sha256, store)?.Level, Is.EqualTo("4"));
             Assert.That((rebuilds, refreshes, tableChanges), Is.EqualTo((1, 1, 1)));
         });
     }

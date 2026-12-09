@@ -52,7 +52,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("test.wav"), 100, false)]),
@@ -78,7 +78,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-delayed-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ =>
@@ -113,7 +113,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-delayed-sample-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ =>
@@ -149,7 +149,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-initial-batch-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
             var events = Enumerable.Range(1, 18)
                 .Select(key => new BmsSampleEvent(0, (ushort)key, 100))
@@ -176,7 +176,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
         {
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-delayed-restore-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
-            writePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ => BmsEventPreviewTimeline.CreateSingleFile("test.wav"),
@@ -216,9 +216,9 @@ public partial class BmsPreviewTrackTest : OsuTestScene
         {
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-prefetch-boundary-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
-            writePcmWave(Path.Combine(directory, "first.wav"), TimeSpan.FromSeconds(1));
-            writePcmWave(Path.Combine(directory, "second.wav"), TimeSpan.FromSeconds(1));
-            writePcmWave(Path.Combine(directory, "third.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "first.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "second.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "third.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ => BmsEventPreviewTimeline.Create(
@@ -274,7 +274,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-trim-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
             track = createTrack(
                 [new BmsSampleEvent(2000, 1, 100)],
@@ -298,7 +298,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-single-timeline-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav"),
@@ -327,7 +327,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-long-bgm-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(6));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(6));
 
             track = createTrack(
                 [new BmsSampleEvent(0, 1, 100), new BmsSampleEvent(2000, 1, 80)],
@@ -354,7 +354,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
         {
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-short-restore-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav"),
@@ -382,7 +382,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
         {
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-long-restore-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(31));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(31));
 
             track = new BmsEventPreviewTrack(
                 _ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav"),
@@ -413,7 +413,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-broken-short-restore-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, "preview.wav"), "not audio");
-            writePcmWave(Path.Combine(directory, "fallback.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "fallback.wav"), TimeSpan.FromSeconds(1));
 
             track = createTrack(
                 [
@@ -442,7 +442,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-broken-long-restore-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, "preview.wav"), "not audio");
-            writePcmWave(Path.Combine(directory, "fallback.wav"), TimeSpan.FromSeconds(31));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "fallback.wav"), TimeSpan.FromSeconds(31));
 
             track = createTrack(
                 [
@@ -501,8 +501,8 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-priority-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "declared.wav"), TimeSpan.FromSeconds(1));
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "declared.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
 
             track = createTrack(
                 [
@@ -541,8 +541,8 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-disabled-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "declared.wav"), TimeSpan.FromSeconds(1));
-            writePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "declared.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ =>
@@ -572,7 +572,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-folder-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
 
             track = createTrack(
                 [_ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav")],
@@ -596,7 +596,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-events-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
 
             track = createTrack(
                 [new BmsSampleEvent(0, 1, 100)],
@@ -624,7 +624,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             Directory.CreateDirectory(directory);
 
             File.WriteAllText(Path.Combine(directory, "preview.wav"), "not audio");
-            writePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
 
             track = createTrack(
                 [
@@ -668,7 +668,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             Directory.CreateDirectory(directory);
 
             File.WriteAllText(Path.Combine(directory, "preview.wav"), "not audio");
-            writePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(2));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(2));
 
             track = createTrack(
                 [
@@ -699,7 +699,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-suppressed-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
 
             track = createTrack(
                 [
@@ -728,7 +728,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
         {
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-past-keysound-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
-            writePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
 
             track = new BmsEventPreviewTrack(
                 _ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(1000, 1, new BmsSampleDefinition("event.wav"), 100, false)]),
@@ -760,7 +760,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-resume-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(3));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(3));
 
             track = createTrack(
                 [new BmsSampleEvent(0, 1, 100)],
@@ -791,8 +791,8 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-seek-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "first.wav"), TimeSpan.FromSeconds(3));
-            writePcmWave(Path.Combine(directory, "second.wav"), TimeSpan.FromSeconds(3));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "first.wav"), TimeSpan.FromSeconds(3));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "second.wav"), TimeSpan.FromSeconds(3));
 
             track = createTrack(
                 [
@@ -835,7 +835,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
         {
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-seek-fade-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
-            writePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(3));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(3));
 
             track = new BmsEventPreviewTrack(
                 _ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("bgm.wav"), 100, true)]),
@@ -873,7 +873,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             var directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"bms-preview-lazy-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
 
-            writePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
 
             track = createTrack(
                 [new BmsSampleEvent(0, 1, 100)],
@@ -947,39 +947,6 @@ public partial class BmsPreviewTrackTest : OsuTestScene
     private static double getPlaybackOutputGain(BmsPreviewTrack track) => BmsAudioTestAccess.GetPreviewOutputGain(track);
 
     private static string getFirstTimelineSamplePath(BmsPreviewTrack track) => BmsAudioTestAccess.GetFirstPreviewSamplePath(track);
-
-    private static void writePcmWave(string path, TimeSpan duration)
-    {
-        const int sample_rate = 44100;
-        const short channels = 1;
-        const short bits_per_sample = 16;
-
-        var sampleCount = (int)(sample_rate * duration.TotalSeconds);
-        var dataSize = sampleCount * channels * bits_per_sample / 8;
-
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream);
-
-        writer.Write("RIFF"u8);
-        writer.Write(36 + dataSize);
-        writer.Write("WAVE"u8);
-        writer.Write("fmt "u8);
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write(channels);
-        writer.Write(sample_rate);
-        writer.Write(sample_rate * channels * bits_per_sample / 8);
-        writer.Write((short)(channels * bits_per_sample / 8));
-        writer.Write(bits_per_sample);
-        writer.Write("data"u8);
-        writer.Write(dataSize);
-
-        for (var i = 0; i < sampleCount; i++)
-        {
-            var value = (short)(Math.Sin(i * Math.Tau * 440 / sample_rate) * short.MaxValue * 0.2);
-            writer.Write(value);
-        }
-    }
 
     private BmsPreviewTrack createTrack(
         IReadOnlyList<BmsSampleEvent> sampleEvents,

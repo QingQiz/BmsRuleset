@@ -809,6 +809,34 @@ public class BmsBeatmapDecoderTest
     }
 
     [Test]
+    public void TestDeterministicConversionKeepsCachedPreviewAndIndependentAttempts()
+    {
+        var decoded = BmsBeatmapDecoder.DecodeBytes("""
+            #BPM 120
+            #WAV01 note.wav
+            #00112:01
+            #00111:01
+            #00251:0101
+            """u8.ToArray());
+        var converter = new BmsBeatmapConverter(decoded, new BmsRuleset())
+        {
+            BranchRandomValueSelector = _ => throw new InvalidOperationException("The chart has no runtime decisions."),
+        };
+        var first = (BmsBeatmap)converter.Convert();
+        first.HitObjects[0].Column = 7;
+        first.ControlPointInfo.Clear();
+        var second = (BmsBeatmap)converter.Convert();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(second.HitObjects.Select(note => note.Column), Is.EqualTo(decoded.HitObjects.Cast<BmsHitObject>().Select(note => note.Column)));
+            Assert.That(second.HitObjects[0], Is.Not.SameAs(decoded.HitObjects[0]));
+            Assert.That(second.HitObjects[0].Beatmap, Is.SameAs(second));
+            Assert.That(second.ControlPointInfo.TimingPoints.Single().BeatLength, Is.EqualTo(500));
+        });
+    }
+
+    [Test]
     public void TestConverterMaterialisesBranchDecisionsAtPlayConversion()
     {
         var decoded = decode("""

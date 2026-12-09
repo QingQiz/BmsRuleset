@@ -7,6 +7,7 @@ using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Bms;
 using osu.Framework.Timing;
 using osu.Game.Replays;
+using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
@@ -104,11 +105,11 @@ internal static class BmsReplaySimulation
 
     internal static void AdvanceTo(BmsBeatmap beatmap, Replay replay, IReadOnlyList<Mod> mods, BmsJudgementEngine engine,
                                    int columnCount, double targetTime, Action<double> updateClock, CancellationToken cancellationToken = default,
-                                   BmsReplayPosition? resume = null)
-        => advanceTo(beatmap, replay, replay.Frames.OfType<BmsReplayFrame>().OrderBy(frame => frame.Time).ToArray(),
+                                   BmsReplayPosition? resume = null, IReadOnlyList<ReplayFrame>? orderedFrames = null)
+        => advanceTo(beatmap, replay, orderedFrames ?? replay.Frames.OfType<BmsReplayFrame>().OrderBy(frame => frame.Time).ToArray(),
             mods, engine, columnCount, targetTime, updateClock, cancellationToken, resume);
 
-    private static void advanceTo(BmsBeatmap beatmap, Replay replay, BmsReplayFrame[] frames, IReadOnlyList<Mod> mods, BmsJudgementEngine engine,
+    private static void advanceTo(BmsBeatmap beatmap, Replay replay, IReadOnlyList<ReplayFrame> frames, IReadOnlyList<Mod> mods, BmsJudgementEngine engine,
                                   int columnCount, double targetTime, Action<double> updateClock, CancellationToken cancellationToken,
                                   BmsReplayPosition? resume)
     {
@@ -116,7 +117,7 @@ internal static class BmsReplaySimulation
         var rates = mods.OfType<IApplicableToRate>().ToArray();
         var pressed = new HashSet<BmsAction>();
         var nextInput = 0;
-        var firstFrameTime = frames.Length > 0 ? frames[0].Time : 0;
+        var firstFrameTime = frames.Count > 0 ? frames[0].Time : 0;
         var cadence = ReplayCadence.Create(engine.ReplayFrameInterval, beatmap.HitObjects.FirstOrDefault()?.StartTime - 2000 ?? 0, firstFrameTime);
         var start = cadence?.StartTime ?? Math.Min(0, Math.Min(firstFrameTime, engine.EarliestInputTime));
         var time = resume?.Time ?? Math.Min(targetTime, start);
@@ -124,7 +125,7 @@ internal static class BmsReplaySimulation
 
         if (resume?.LastFrame is { } lastFrame)
         {
-            nextInput = Array.IndexOf(frames, lastFrame) + 1;
+            nextInput = findFrameIndex(frames, lastFrame) + 1;
             pressed.UnionWith(lastFrame.Actions);
         }
 
@@ -136,12 +137,12 @@ internal static class BmsReplaySimulation
             var frame = frameAt(time);
 
             var firstInput = nextInput;
-            while (nextInput < frames.Length && frames[nextInput].Time == time)
+            while (nextInput < frames.Count && frames[nextInput].Time == time)
             {
                 if (cadence.HasValue && nextInput != firstInput)
                     break;
 
-                var input = frames[nextInput++];
+                var input = (BmsReplayFrame)frames[nextInput++];
                 if (pressed.SetEquals(input.Actions))
                     continue;
 
@@ -168,17 +169,17 @@ internal static class BmsReplaySimulation
             if (time == idleTime)
                 idleTime = cadence!.Value.NextIdleTimeAfter(time);
             // Aborted attempts also settle held tails at their recorded endpoint.
-            if (replay.HasReceivedAllFrames && nextInput > firstInput && nextInput == frames.Length)
+            if (replay.HasReceivedAllFrames && nextInput > firstInput && nextInput == frames.Count)
                 engine.CompleteLongNotesAtEnd(frame, frameAt);
 
-            if (time == targetTime && (nextInput == frames.Length || frames[nextInput].Time > time))
+            if (time == targetTime && (nextInput == frames.Count || frames[nextInput].Time > time))
             {
                 updateClock(targetTime);
                 return;
             }
 
             previousTime = time;
-            var nextTime = nextInput < frames.Length ? frames[nextInput].Time : double.PositiveInfinity;
+            var nextTime = nextInput < frames.Count ? frames[nextInput].Time : double.PositiveInfinity;
             time = Math.Min(Math.Min(nextTime, idleTime), targetTime);
         }
 
@@ -193,6 +194,29 @@ internal static class BmsReplaySimulation
             if (BmsKeyBindingConfiguration.ActionToColumn(action, beatmap.LayoutVariant) is { } index && index < columnCount)
                 engine.QueueInput(inputTime, index, down, BmsKeyBindingConfiguration.IsReverseScratch(action));
         }
+    }
+
+    private static int findFrameIndex(IReadOnlyList<ReplayFrame> frames, BmsReplayFrame target)
+    {
+        var low = 0;
+        var high = frames.Count;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (frames[middle].Time < target.Time)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        // Advance from the exact edge already delivered, including multiple inputs at one time.
+        for (var i = low; i < frames.Count && frames[i].Time == target.Time; i++)
+        {
+            if (ReferenceEquals(frames[i], target))
+                return i;
+        }
+
+        return -1;
     }
 
     internal sealed class SimulationOutput(BmsScoreProcessor score, BmsHealthProcessor health, Action<double> recordGauge) : IBmsJudgementOutput

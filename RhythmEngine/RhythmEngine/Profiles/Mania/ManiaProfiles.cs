@@ -85,15 +85,13 @@ public static class ManiaProfiles
 
     public static CompiledProfile CreateStable(KeyChart source, ManiaOptions? options = null) => compile(source, options ?? new ManiaOptions(), true);
 
-    private static CompiledProfile compile(KeyChart source, ManiaOptions options, bool stable)
+    private static readonly ProfileDescriptor stable_descriptor = createDescriptor(true);
+    private static readonly ProfileDescriptor lazer_descriptor = createDescriptor(false);
+
+    private static ProfileDescriptor createDescriptor(bool stable)
     {
-        ProfileSupport.RequireRange(options.DrainRate, 0, 10, nameof(options.DrainRate));
-        var windows = CreateHitWindows(options, stable);
-        var chart = compileChart(source, windows, stable);
-        var score = stable ? stableScore(chart.ScorePlan) : lazerScore(chart.ScorePlan);
-        var health = createHealth(options.DrainRate, stable, ManiaHealthCalibration.ComputeRecoveryMultiplier(source, options.DrainRate, options.DrainStartTime, !stable));
         var id = stable ? "osu-stable-mania-score-v1" : "osu-lazer-mania-standardised";
-        var descriptor = new ProfileDescriptor(id, stable ? "osu-stable-3adc2d001aac" : "9a10d935b05a3b896f4bd811d620f2023331db93",
+        return new ProfileDescriptor(id, stable ? "osu-stable-3adc2d001aac" : "9a10d935b05a3b896f4bd811d620f2023331db93",
             stable ? EvidenceLevel.StaticBinary : EvidenceLevel.PublicSource,
             stable
                 ?
@@ -107,8 +105,18 @@ public static class ManiaProfiles
                     ? "Pins original CIL hold resolution and score/Bonus/Combo/HP arithmetic, with static manager/calibration comparisons. Binary-equivalent input uses integer millisecond chart times and the stable song clock; complete frame/input routing remains outside the CIL fixture."
                     : "Normal gameplay; mod-specific score multipliers and pre-v8 beatmap break drain are not inferred from difficulty values.",
             ]);
+    }
+
+    private static CompiledProfile compile(KeyChart source, ManiaOptions options, bool stable)
+    {
+        ProfileSupport.RequireRange(options.DrainRate, 0, 10, nameof(options.DrainRate));
+        var windows = CreateHitWindows(options, stable);
+        var chart = compileChart(source, windows, stable);
+        var score = stable ? stableScore(chart.ScorePlan) : lazerScore(chart.ScorePlan);
+        var health = createHealth(options.DrainRate, stable, ManiaHealthCalibration.ComputeRecoveryMultiplier(source, options.DrainRate, options.DrainStartTime, !stable));
+        var descriptor = stable ? stable_descriptor : lazer_descriptor;
         var endTime = source.EndTime;
-        return new CompiledProfile(chart, new SessionConfiguration(id, score, health, context =>
+        return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, score, health, context =>
                 !stable && context.State.Held == context.State.PreviouslyHeld ? [] : ProfileSupport.Oldest(context),
             context => context.Time >= endTime && context.NotesRetired)
         {

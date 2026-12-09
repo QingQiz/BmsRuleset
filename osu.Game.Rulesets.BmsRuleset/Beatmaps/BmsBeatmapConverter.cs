@@ -122,9 +122,9 @@ public class BmsBeatmapConverter(IBeatmap beatmap, Ruleset ruleset) : BeatmapCon
             BeatmapVersion = original.BeatmapVersion,
         };
 
-        if (original is BmsDecodedBeatmap { RawLines.Length: > 0 } decoded)
+        if (original is BmsDecodedBeatmap { BranchSourceLines: { } branchLines })
         {
-            materialiseDecodedBeatmap(decoded, converted, cancellationToken);
+            materialiseBranch(branchLines, converted, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             return converted;
         }
@@ -151,19 +151,21 @@ public class BmsBeatmapConverter(IBeatmap beatmap, Ruleset ruleset) : BeatmapCon
         else
             throw new InvalidDataException("Only native BMS beatmaps and supported mania 7K beatmaps can be converted.");
 
-        converted.HitObjects = converted.HitObjects.OrderBy(h => h.StartTime).ToList();
+        // Native decoders already established order, including ties at exact musical positions.
+        if (original is not BmsDecodedBeatmap)
+            converted.HitObjects = converted.HitObjects.OrderBy(h => h.StartTime).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return converted;
     }
 
-    private void materialiseDecodedBeatmap(BmsDecodedBeatmap decoded, BmsBeatmap converted, CancellationToken cancellationToken)
+    private void materialiseBranch(string[] branchLines, BmsBeatmap converted, CancellationToken cancellationToken)
     {
         var selector = BranchRandomValueSelector;
 
         if (!string.IsNullOrWhiteSpace(BranchReplayDecisions))
             selector = BmsChartParser.CreateReplayDecisionSelector(BmsChartParser.DeserialiseBranchDecisions(BranchReplayDecisions));
 
-        var parseResult = BmsChartParser.Parse(decoded.RawLines, decoded.BeatmapInfo.Path, selector);
+        var parseResult = BmsChartParser.Parse(branchLines, converted.BeatmapInfo.Path, selector);
         converted.CopyFrom(parseResult);
         converted.ControlPointInfo = new ControlPointInfo();
         BmsBeatmapDecoder.PopulateTiming(converted, parseResult.TimingMap.BpmEvents);

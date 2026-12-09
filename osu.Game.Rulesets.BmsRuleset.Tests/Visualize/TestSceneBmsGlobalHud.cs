@@ -3,6 +3,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
@@ -14,6 +15,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
+using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 using osu.Game.Screens.Edit;
 using osu.Game.Skinning;
@@ -129,6 +131,79 @@ public partial class TestSceneBmsGlobalHud : BmsPlayerTestScene
 
         void waitForFullScreenSwitch() => AddUntilStep("full-screen switch is ready", () => editor.ChildrenOfType<FormCheckBox>()
             .Any(control => control.Caption.Equals(BmsStrings.BgaFillScreen) && control.IsLoaded));
+    }
+
+    [TestCase(Anchor.TopLeft, Anchor.TopLeft)]
+    [TestCase(Anchor.TopRight, Anchor.BottomLeft)]
+    [TestCase(Anchor.BottomCentre, Anchor.CentreRight)]
+    public void TestRehostedBgaTracksLayoutAndDimming(Anchor anchor, Anchor origin)
+    {
+        BmsBgaDisplay shell() => Player.HUDOverlay.ChildrenOfType<BmsBgaDisplay>().Single();
+        BmsBgaDisplay renderer() => Playfield.ChildrenOfType<BmsBgaDisplay>().Single();
+        Container layers(BmsBgaDisplay display) => display.ChildrenOfType<Container>().First();
+        var previousPlayfield = default(Quad);
+        var previousShell = default(Quad);
+
+        AddStep("load player", LoadPlayer);
+        AddUntilStep("BGA renderer loaded and player entry complete", () => Player.IsLoaded && Player.Scale == Vector2.One
+            && Playfield.ChildrenOfType<BmsBgaDisplay>().SingleOrDefault()?.IsLoaded == true);
+        AddStep("move and rotate the BGA in the HUD", () =>
+        {
+            Playfield.RelativeSizeAxes = Axes.None;
+            Playfield.Anchor = Playfield.Origin = Anchor.TopLeft;
+            Playfield.Size = new Vector2(1280, 720);
+            Playfield.Scale = Vector2.One;
+
+            var display = shell();
+            display.FillScreen.Value = false;
+            display.Anchor = anchor;
+            display.Origin = origin;
+            display.Position = new Vector2(23, 37);
+            display.Size = new Vector2(320, 240);
+            display.Rotation = 17;
+        });
+        AddAssert("the renderer follows all four corners", matchesShell);
+        AddStep("change playfield coordinates while preserving its on-screen quad", () =>
+        {
+            previousPlayfield = Playfield.ScreenSpaceDrawQuad;
+            previousShell = shell().ScreenSpaceDrawQuad;
+            Playfield.Size *= 0.5f;
+            Playfield.Scale *= 2;
+        });
+        AddStep("check the unchanged on-screen bounds", () =>
+        {
+            var currentPlayfield = Playfield.ScreenSpaceDrawQuad;
+            var currentShell = shell().ScreenSpaceDrawQuad;
+            Assert.Multiple(() =>
+            {
+                Assert.That(quadsMatch(previousPlayfield, currentPlayfield), Is.True, $"Playfield: {previousPlayfield} -> {currentPlayfield}");
+                Assert.That(quadsMatch(previousShell, currentShell), Is.True, $"Shell: {previousShell} -> {currentShell}");
+            });
+        });
+        AddAssert("the renderer still matches the HUD geometry", matchesShell);
+        AddAssert("the renderer remains behind the stage", () => renderer().Depth == float.MaxValue);
+
+        foreach (var (dim, brightness, alpha) in new[] { (0d, 1f, 1f), (0.7, 0.3f, 1f), (1, 0f, 0f) })
+        {
+            AddStep($"set BGA dim to {dim}", () => ((BmsDrawableRuleset)Player.DrawableRuleset).BgaDim.Value = dim);
+            AddAssert("the rendered BGA uses the selected brightness", () =>
+            {
+                var layer = layers(renderer());
+                var colour = layer.Colour.TopLeft.SRGB;
+                return layers(shell()).Alpha == 0 && layer.Alpha == alpha
+                       && System.Math.Abs(colour.R - brightness) < 0.0001f
+                       && System.Math.Abs(colour.G - brightness) < 0.0001f
+                       && System.Math.Abs(colour.B - brightness) < 0.0001f;
+            });
+        }
+
+        bool matchesShell() => quadsMatch(shell().ScreenSpaceDrawQuad, renderer().ScreenSpaceDrawQuad);
+
+        static bool quadsMatch(Quad expected, Quad actual) =>
+            (actual.TopLeft - expected.TopLeft).Length < 0.01f
+            && (actual.TopRight - expected.TopRight).Length < 0.01f
+            && (actual.BottomLeft - expected.BottomLeft).Length < 0.01f
+            && (actual.BottomRight - expected.BottomRight).Length < 0.01f;
     }
 
     [Test]

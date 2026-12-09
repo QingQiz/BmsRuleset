@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,6 +12,39 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Audio;
 
 internal static class BmsPcmTestHelpers
 {
+    internal static void WritePcmWave(string path, TimeSpan duration)
+    {
+        const int sample_rate = 44100;
+        const short channels = 1;
+        const short bits_per_sample = 16;
+
+        var sampleCount = (int)(sample_rate * duration.TotalSeconds);
+        var dataSize = sampleCount * channels * bits_per_sample / 8;
+
+        using var stream = File.Create(path);
+        using var writer = new BinaryWriter(stream);
+
+        writer.Write("RIFF"u8);
+        writer.Write(36 + dataSize);
+        writer.Write("WAVE"u8);
+        writer.Write("fmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write(channels);
+        writer.Write(sample_rate);
+        writer.Write(sample_rate * channels * bits_per_sample / 8);
+        writer.Write((short)(channels * bits_per_sample / 8));
+        writer.Write(bits_per_sample);
+        writer.Write("data"u8);
+        writer.Write(dataSize);
+
+        for (var i = 0; i < sampleCount; i++)
+        {
+            var value = (short)(Math.Sin(i * Math.Tau * 440 / sample_rate) * short.MaxValue * 0.2);
+            writer.Write(value);
+        }
+    }
+
     internal static BmsPcmAsset CreateAsset(IEnumerable<BmsPcmChunk> chunks, int sampleRate = 44100, int channels = 2)
     {
         var asset = new BmsPcmAsset(sampleRate, channels);

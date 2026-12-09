@@ -49,22 +49,7 @@ internal static class UnavailableTableBeatmapFactory
         IsUnavailable(beatmap) ? Resolve(beatmap.MD5Hash, store) : null;
 
     internal static TableEntry? Resolve(string? hash, DifficultyTableStore? store)
-    {
-        if (string.IsNullOrEmpty(hash) || store == null)
-            return null;
-
-        foreach (var table in store.Tables)
-        {
-            var entry = table.Entries.FirstOrDefault(entry =>
-                string.Equals(entry.Md5Hash, hash, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(entry.Sha256Hash, hash, StringComparison.OrdinalIgnoreCase));
-
-            if (entry != null)
-                return entry;
-        }
-
-        return null;
-    }
+        => string.IsNullOrEmpty(hash) ? null : store?.FindEntry(hash);
 
     internal static string? GetDownloadUrl(TableEntry? entry) =>
         entry == null ? null : validWebUrl(entry.Url) ?? validWebUrl(entry.UrlDiff);

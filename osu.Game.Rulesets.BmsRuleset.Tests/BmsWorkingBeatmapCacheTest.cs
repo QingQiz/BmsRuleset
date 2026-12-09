@@ -226,7 +226,7 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
         {
             Directory.CreateDirectory(directory);
             createdDirectories.Add(directory);
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(5));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(5));
 
             var working = new BmsWorkingBeatmap(new StubWorkingBeatmap(audio, new BmsBeatmap(), directory), audio);
             previewTrack = (BmsPreviewTrack)working.LoadTrack();
@@ -280,7 +280,7 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
         {
             Directory.CreateDirectory(directory);
             createdDirectories.Add(directory);
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
 
             var working = new BmsWorkingBeatmap(new StubWorkingBeatmap(audio, new BmsBeatmap(), directory), audio);
             previewTrack = (BmsPreviewTrack)working.LoadTrack();
@@ -310,7 +310,7 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
             Directory.CreateDirectory(directory);
             createdDirectories.Add(directory);
             File.WriteAllBytes(Path.Combine(directory, "preview.wav"), [1, 2, 3, 4]);
-            writePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(1));
 
             var beatmap = new BmsBeatmap
             {
@@ -336,7 +336,7 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
         {
             Directory.CreateDirectory(directory);
             createdDirectories.Add(directory);
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
 
             var working = new BmsWorkingBeatmap(new StubWorkingBeatmap(audio, new BmsBeatmap(), directory), audio);
             previewTrack = (BmsPreviewTrack)working.LoadTrack();
@@ -364,7 +364,7 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
         {
             Directory.CreateDirectory(directory);
             createdDirectories.Add(directory);
-            writePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(5));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(5));
 
             var working = new BmsWorkingBeatmap(new StubWorkingBeatmap(audio, new BmsBeatmap(), directory), audio);
             previewTrack = (BmsPreviewTrack)working.LoadTrack();
@@ -394,7 +394,7 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
         {
             Directory.CreateDirectory(directory);
             createdDirectories.Add(directory);
-            writePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(1));
+            BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(1));
 
             var beatmap = new BmsBeatmap
             {
@@ -988,39 +988,6 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
 
     private static bool getBackgroundAudioPaused(BmsDrawableRuleset drawableRuleset) =>
         drawableRuleset.BackgroundAudioPaused.Value;
-
-    private static void writePcmWave(string path, TimeSpan duration)
-    {
-        const int sample_rate = 44100;
-        const short channels = 1;
-        const short bits_per_sample = 16;
-
-        var sampleCount = (int)(sample_rate * duration.TotalSeconds);
-        var dataSize = sampleCount * channels * bits_per_sample / 8;
-
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream);
-
-        writer.Write("RIFF"u8);
-        writer.Write(36 + dataSize);
-        writer.Write("WAVE"u8);
-        writer.Write("fmt "u8);
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write(channels);
-        writer.Write(sample_rate);
-        writer.Write(sample_rate * channels * bits_per_sample / 8);
-        writer.Write((short)(channels * bits_per_sample / 8));
-        writer.Write(bits_per_sample);
-        writer.Write("data"u8);
-        writer.Write(dataSize);
-
-        for (var i = 0; i < sampleCount; i++)
-        {
-            var value = (short)(Math.Sin(i * Math.Tau * 440 / sample_rate) * short.MaxValue * 0.2);
-            writer.Write(value);
-        }
-    }
 
     [BackgroundDependencyLoader]
     private void load(GameHost host, AudioManager audio)

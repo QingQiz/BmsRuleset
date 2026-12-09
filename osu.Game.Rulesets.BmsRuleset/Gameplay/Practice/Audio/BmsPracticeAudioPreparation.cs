@@ -1,61 +1,80 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Practice.Audio;
 
-internal sealed class BmsPracticeAudioPreparation(IEnumerable<BmsSampleUsage> usages)
+internal sealed class BmsPracticeAudioPreparation
 {
-    private readonly BmsSampleUsage[] backgroundEvents = usages.Where(usage => usage.ResumeAfterSeek).OrderBy(usage => usage.Time).ToArray();
-    private IReadOnlyDictionary<int, BmsSampleDuration>? durations;
+    /// <summary>Latest resumable trigger for each sample at the target, in reverse trigger order.</summary>
+    private readonly List<BmsSampleUsage> latest;
 
-    internal void SetDurations(IReadOnlyDictionary<int, BmsSampleDuration> result) => durations = result;
+    /// <summary>Usages still eligible to play after the target.</summary>
+    private readonly List<BmsSampleUsage> future = [];
 
-    internal IReadOnlyDictionary<int, double> KnownLengths => durations?.Where(pair => pair.Value.State == BmsSampleDurationState.Known)
-        .ToDictionary(pair => pair.Key, pair => pair.Value.Milliseconds) ?? new Dictionary<int, double>();
+    /// <summary>Chart time in milliseconds at which playback will resume.</summary>
+    private readonly double targetTime;
 
-    internal BmsSampleUsage[] GetPlaybackUsages(IEnumerable<BmsSampleUsage> usages, double targetTime)
+    internal BmsPracticeAudioPreparation(IEnumerable<BmsSampleUsage> usages, double targetTime)
     {
-        var offsets = GetResumeOffsets(targetTime);
-        return usages.Where(usage => usage.ResumeAfterSeek ? usage.Time > targetTime : usage.LatestTriggerTime >= targetTime)
-            .Concat(getLatestEvents(targetTime).Where(usage => offsets.ContainsKey(usage.SampleKey)))
-            .ToArray();
+        this.targetTime = targetTime;
+        var latestBySample = new Dictionary<int, (BmsSampleUsage Usage, int Index)>();
+        var index = 0;
+        foreach (var usage in usages)
+        {
+            if (usage.ResumeAfterSeek ? usage.Time > targetTime : usage.LatestTriggerTime >= targetTime)
+                future.Add(usage);
+            else if (usage.ResumeAfterSeek && usage.Time <= targetTime
+                     && (!latestBySample.TryGetValue(usage.SampleKey, out var prior) || prior.Usage.Time <= usage.Time))
+                latestBySample[usage.SampleKey] = (usage, index);
+
+            index++;
+        }
+
+        // Ties retain the authored trigger precedence used by background seek recovery.
+        latest = latestBySample.Values.OrderByDescending(entry => entry.Usage.Time).ThenByDescending(entry => entry.Index)
+            .Select(entry => entry.Usage).ToList();
     }
 
-    internal IReadOnlyDictionary<int, string> GetDurationResources(double targetTime, IReadOnlyDictionary<int, string> resolvedResources)
-        => getLatestEvents(targetTime).Where(usage => resolvedResources.ContainsKey(usage.SampleKey))
-            .ToDictionary(usage => usage.SampleKey, usage => resolvedResources[usage.SampleKey]);
-
-    internal IReadOnlyDictionary<int, double> GetResumeOffsets(double targetTime)
+    internal Dictionary<int, string> GetDurationResources(Func<int, string?> resolve)
     {
-        var result = new Dictionary<int, double>();
-        foreach (var usage in getLatestEvents(targetTime))
+        var resources = new Dictionary<int, string>();
+        foreach (var usage in latest)
         {
-            double? length = null;
-            if (durations != null && durations.TryGetValue(usage.SampleKey, out var duration))
+            if (resolve(usage.SampleKey) is { } resource)
+                resources.Add(usage.SampleKey, resource);
+        }
+
+        return resources;
+    }
+
+    internal (BmsSampleUsage[] Usages, Dictionary<int, double> Offsets, Dictionary<int, double> KnownLengths)
+        Complete(IReadOnlyDictionary<int, BmsSampleDuration> durations)
+    {
+        var offsets = new Dictionary<int, double>();
+        var lengths = new Dictionary<int, double>();
+        var resumable = new List<BmsSampleUsage>();
+        foreach (var usage in latest)
+        {
+            var offset = targetTime - usage.Time;
+            if (durations.TryGetValue(usage.SampleKey, out var duration))
             {
                 if (duration.State == BmsSampleDurationState.Failed)
                     continue;
                 if (duration.State == BmsSampleDurationState.Known)
-                    length = duration.Milliseconds;
+                {
+                    lengths.Add(usage.SampleKey, duration.Milliseconds);
+                    if (offset >= duration.Milliseconds)
+                        continue;
+                }
             }
-            var offset = targetTime - usage.Time;
-            // Unknown durations need decoder preparation before they can be safely excluded.
-            if (length == null || offset < length)
-                result[usage.SampleKey] = offset;
+
+            // An unknown duration remains eligible until PCM preparation can resolve it.
+            offsets.Add(usage.SampleKey, offset);
+            resumable.Add(usage);
         }
 
-        return result;
-    }
-
-    private IEnumerable<BmsSampleUsage> getLatestEvents(double targetTime)
-    {
-        var seen = new HashSet<int>();
-        for (var i = backgroundEvents.Length - 1; i >= 0; i--)
-        {
-            var usage = backgroundEvents[i];
-            if (usage.Time <= targetTime && seen.Add(usage.SampleKey))
-                yield return usage;
-        }
+        return ([.. future, .. resumable], offsets, lengths);
     }
 }

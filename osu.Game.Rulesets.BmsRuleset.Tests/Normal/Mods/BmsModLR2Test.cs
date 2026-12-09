@@ -208,17 +208,15 @@ public class BmsModLr2Test
         [
             $"#RANK {rank}", "#WAV01 note.wav", $"#EXRANK01 {exRank}", "#00011:01", "#001A0:01", "#00111:01",
         ];
-        var source = createDecodedBeatmap(BmsChartParser.Parse(lines, path));
-        source.RawLines = lines;
-        source.BeatmapInfo.BeatmapSet = new BeatmapSetInfo
+        var info = new BeatmapInfo { Hash = "chart" };
+        info.BeatmapSet = new BeatmapSetInfo
         {
-            Files = { new RealmNamedFileUsage(new RealmFile { Hash = source.BeatmapInfo.Hash }, path) },
+            Files = { new RealmNamedFileUsage(new RealmFile { Hash = info.Hash }, path) },
         };
+        var source = BmsBeatmapDecoder.DecodeBytes(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', lines)), info);
         var sourceNotes = source.HitObjects.Cast<BmsHitObject>().ToArray();
         Assert.That(BmsEngineRules.RateFor(sourceNotes[0]), Is.EqualTo(rank == 4 ? 1.25 : .33));
         Assert.That(BmsEngineRules.RateFor(sourceNotes[1]), Is.EqualTo(rank == 4 ? 1.2525 : .336).Within(1e-12));
-        // A stale materialised override must not replace the difficulty in the native chart text.
-        sourceNotes[0].ExRank = 200;
         var sourceRates = sourceNotes.Select(note => BmsEngineRules.RateFor(note)).ToArray();
 
         var beatmap = convertBeatmap(source);

@@ -1,4 +1,3 @@
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +8,9 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
 using osu.Game.Rulesets.Scoring;
 
@@ -44,11 +46,19 @@ internal static class BmsTestJudgementSelector
         }).ToArray();
         beatmap.HitObjects.AddRange(objects);
         var output = new BmsRecordingJudgementOutput();
+        var mods = new List<Mod>();
+        if (modifiers.HasFlag(BmsJudgementModifiers.Lr2oraja))
+            mods.Add(new BmsModLr2());
+        if (modifiers.HasFlag(BmsJudgementModifiers.NoBad))
+            mods.Add(new BmsModNoBad());
+        if (modifiers.HasFlag(BmsJudgementModifiers.NoGood))
+            mods.Add(new BmsModNoGood());
+        if (modifiers.HasFlag(BmsJudgementModifiers.NoGreat))
+            mods.Add(new BmsModNoGreat());
+
         var engine = BmsEngineTestAccess.CreateEngine(beatmap,
             Enumerable.Range(0, BmsLayout.GetTotalColumns(layout)).Select(index => new BmsJudgementColumnDefinition(index, output)).ToArray(),
-            profile: modifiers.HasFlag(BmsJudgementModifiers.Lr2oraja)
-                ? new Lr2OrajaGameplayProfile(modifiers & ~BmsJudgementModifiers.Lr2oraja)
-                : new BmsGameplayProfile(modifiers));
+            profile: GameplayProfile.FromMods(mods));
 
         foreach (var candidate in ordered.Where(c => c.Column == column && (c.IsJudged || c.HasMistake)))
         {

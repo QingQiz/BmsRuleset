@@ -237,9 +237,8 @@ public class BmsBassFixedRatePcmProcessorTest
                 [1] = new("long.wav"), [2] = new("short.wav"), [3] = new("long.wav"), [4] = new("long.wav"), [5] = new("short.wav"),
             };
             using var store = new BmsAudioResourceStore(directory);
-            var resolved = definitions.ToDictionary(pair => pair.Key, pair => store.ResolveSamplePath(pair.Value.Path)!);
-            var plan = new BmsPracticeAudioPreparation(usages);
-            var resources = plan.GetDurationResources(chartTime, resolved);
+            var plan = new BmsPracticeAudioPreparation(usages, chartTime);
+            var resources = plan.GetDurationResources(key => store.ResolveSamplePath(definitions[key].Path));
             Assert.That(resources.Keys, Is.EquivalentTo((ushort[])[1, 2, 3, 5]));
             var calls = 0;
             var cache = new BmsSampleDurationCache(path =>
@@ -250,11 +249,11 @@ public class BmsBassFixedRatePcmProcessorTest
             var durations = await cache.GetAsync(resources.Values, default);
             await cache.GetAsync(resources.Values, default);
             Assert.That(calls, Is.EqualTo(2), "Sample aliases and repeated attempts share one query per resource.");
-            plan.SetDurations(resources.ToDictionary(pair => pair.Key, pair => durations[pair.Value]));
-            using var controller = new BmsPcmPlaybackController(definitions, directory, rate, plan.GetPlaybackUsages(usages, chartTime),
+            var (playbackUsages, offsets, knownLengths) = plan.Complete(resources.ToDictionary(pair => pair.Key, pair => durations[pair.Value]));
+            using var controller = new BmsPcmPlaybackController(definitions, directory, rate, playbackUsages,
                 new BindableDouble(1), () => chartTime, new BmsPcmVoiceMixer());
-            controller.Initialise(default, chartTime, knownLengths: plan.KnownLengths);
-            await controller.WaitForPreparedSamplesAsync(default, plan.GetResumeOffsets(chartTime));
+            controller.Initialise(default, chartTime, knownLengths: knownLengths);
+            await controller.WaitForPreparedSamplesAsync(default, offsets);
             Assert.That(controller.PreparedSampleKeys, Is.EquivalentTo((ushort[])[1, 3, 4]));
             Assert.That(controller.IsSampleReady(1, 800), Is.True);
             Assert.That(controller.GetSampleLength(1), Is.EqualTo(2000).Within(1));

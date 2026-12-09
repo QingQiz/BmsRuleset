@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Timing;
 using osu.Game.Replays;
+using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
@@ -39,7 +40,8 @@ public sealed partial class BmsPlayfield
         FinishReplaySeekInput();
     }
 
-    internal bool SeekReplay(Replay replay, IReadOnlyList<Mod> mods, double time, BmsReplayPosition? position = null, Func<bool>? allowFailure = null)
+    internal bool SeekReplay(Replay replay, IReadOnlyList<Mod> mods, double time, BmsReplayPosition? position = null,
+                             Func<bool>? allowFailure = null, IReadOnlyList<ReplayFrame>? orderedFrames = null)
     {
         if (scoreProcessor is not { } score || healthProcessor is not { } health)
             return false;
@@ -74,7 +76,7 @@ public sealed partial class BmsPlayfield
                 {
                     manualClock.CurrentTime = currentTime;
                     clock.ProcessFrame();
-                }, resume: resume);
+                }, resume: resume, orderedFrames: orderedFrames);
             }
             finally
             {

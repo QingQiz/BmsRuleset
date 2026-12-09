@@ -42,5 +42,6 @@ internal class BmsDecodedBeatmap : Beatmap, IBmsBeatmap
 
     public string? Banner { get; set; }
 
-    public string[] RawLines { get; set; } = [];
+    /// <summary>Text retained for selecting runtime or replay branches. Null when conversion can use the decoded chart.</summary>
+    internal string[]? BranchSourceLines { get; set; }
 }
