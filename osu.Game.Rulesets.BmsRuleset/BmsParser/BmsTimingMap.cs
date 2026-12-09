@@ -101,7 +101,7 @@ public sealed class BmsTimingMap
         ScrollReferenceBpm = explicitScrollReferenceBpm ?? initialBpm();
         this.explicitScrollReferenceBpm = explicitScrollReferenceBpm;
         measureMetric = metric ?? new BmsMeasureMetric(this.measures);
-        points = buildTimingPoints();
+        points = buildTimingPoints(projection);
         positionTimeConverter = projection ?? new BmsTimelineTimeConverter(this.bpmEvents, this.stopEvents, measureMetric);
     }
 
@@ -225,7 +225,7 @@ public sealed class BmsTimingMap
 
     // ── Build: precompute all timing points ───────────────────────────────────
 
-    private TimingPoint[] buildTimingPoints()
+    private TimingPoint[] buildTimingPoints(BmsTimelineTimeConverter? chartProjection)
     {
         var result = new List<TimingPoint>();
 
@@ -254,15 +254,20 @@ public sealed class BmsTimingMap
             if (nextPosition > currentPosition)
             {
                 var distance = measureMetric.BeatsBetween(currentPosition, nextPosition);
-                var duration = beatsToMilliseconds(distance, currentBpm);
 
-                if (duration > 0)
+                // Imported notes and SCROLL boundaries share the parser's clock. Accumulating
+                // time over extra SCROLL subdivisions can put a note on the wrong side of a reversal.
+                // Standalone maps can supply BPM changes by position without authored timestamps.
+                var nextTime = chartProjection?.ProjectPositionToTime(nextPosition)
+                               ?? currentTime + beatsToMilliseconds(distance, currentBpm);
+
+                if (nextTime > currentTime)
                 {
-                    result.Add(new TimingPoint(currentTime, currentTime + duration,
+                    result.Add(new TimingPoint(currentTime, nextTime,
                         scrollBeats, currentBpm, currentScroll, currentSpeed, currentDir, false));
                 }
 
-                currentTime += duration;
+                currentTime = nextTime;
                 scrollBeats += distance * currentScroll * currentDir;
                 currentPosition = nextPosition;
             }

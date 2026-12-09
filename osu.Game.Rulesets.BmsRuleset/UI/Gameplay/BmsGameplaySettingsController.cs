@@ -8,6 +8,7 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 
 internal sealed class BmsGameplaySettingsController : IDisposable
 {
+    private readonly Bindable<double>? scrollSpeed;
     private readonly Bindable<bool>? unlockFrameRateLimit;
     private readonly GameHost host;
     private readonly FrameworkConfigManager frameworkConfig;
@@ -32,7 +33,14 @@ internal sealed class BmsGameplaySettingsController : IDisposable
             config.BindWith(BmsRulesetSetting.LongNoteTailVisualOffset, playfield.LongNoteTailVisualOffset);
             config.BindWith(BmsRulesetSetting.SoftConstant, playfield.ScrollController.SoftConstant);
             config.BindWith(BmsRulesetSetting.SoftConstantFadeIn, playfield.ScrollController.SoftConstantFadeIn);
-            playfield.ScrollController.SetConfiguredScrollSpeed(config.Get<double>(BmsRulesetSetting.ScrollSpeed));
+            scrollSpeed = config.GetBindable<double>(BmsRulesetSetting.ScrollSpeed);
+            playfield.ScrollController.SetConfiguredScrollSpeed(scrollSpeed.Value);
+            scrollSpeed.BindValueChanged(change =>
+            {
+                playfield.ScrollController.SetConfiguredScrollSpeed(change.NewValue);
+                if (playfield.IsLoaded)
+                    playfield.RefreshAllLifetimes();
+            });
 
             unlockFrameRateLimit = config.GetBindable<bool>(BmsRulesetSetting.UnlockFrameRateLimit);
             unlockFrameRateLimit.BindValueChanged(onUnlockFrameRateLimitChanged, true);
@@ -43,6 +51,7 @@ internal sealed class BmsGameplaySettingsController : IDisposable
 
     public void Dispose()
     {
+        scrollSpeed?.UnbindAll();
         unlockFrameRateLimit?.UnbindAll();
         frameRateUnlockLease?.Dispose();
         frameRateUnlockLease = null;
