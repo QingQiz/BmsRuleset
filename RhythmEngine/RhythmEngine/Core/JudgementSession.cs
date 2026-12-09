@@ -165,17 +165,7 @@ public sealed class JudgementSession
         while (split < inputs.Length && inputs[split].Time == CurrentTime)
             split++;
 
-        if (split == 0)
-            return advance(time, inputs);
-
-        // A later batch at the closed timestamp must retain the timer and input order already published.
-        var appended = AppendInputs(inputs[..split]);
-        var advanced = advance(time, inputs[split..]);
-        return new JudgementBatch(appended.Transitions.AddRange(advanced.Transitions),
-            appended.Inputs.AddRange(advanced.Inputs.Select(input => input with
-            {
-                FirstTransitionIndex = input.FirstTransitionIndex + appended.Transitions.Length,
-            })));
+        return advance(time, inputs, split);
     }
 
     private void validateAdvance(long time, ReadOnlySpan<InputEvent> inputs, bool allowCurrentTime)
@@ -196,31 +186,38 @@ public sealed class JudgementSession
         }
     }
 
-    private JudgementBatch advance(long time, ReadOnlySpan<InputEvent> inputs)
+    private JudgementBatch advance(long time, ReadOnlySpan<InputEvent> inputs, int closedInputCount = 0)
     {
         var transitions = new List<NoteTransition>();
         var dispatched = ImmutableArray.CreateBuilder<InputDispatch>();
-        var index = 0;
+
+        // A later batch at the closed timestamp must retain the timer and input order already published.
+        appendInputs(inputs[..closedInputCount], transitions, dispatched);
+        List<(InputEvent Event, LaneInput State)>? changedInputs = null;
+        var index = closedInputCount;
 
         while (index < inputs.Length)
         {
             var inputTime = inputs[index].Time;
             if (configuration.FrameTimerOrder == null)
                 runTimers(inputTime, TimerOrder.BeforeInput, transitions);
-            var changedInputs = new List<(InputEvent Event, LaneInput State)>();
-
             do
             {
                 var input = inputs[index++];
                 if (updateInputState(input) is { } state)
-                    changedInputs.Add((input, state));
+                    (changedInputs ??= []).Add((input, state));
             } while (index < inputs.Length && inputs[index].Time == inputTime);
 
             // Sampled hazards observe the physical state for this instant before note judgements mutate scores or health.
             if (configuration.FrameTimerOrder == null)
                 runTimers(inputTime, TimerOrder.AfterInputState, transitions);
-            foreach (var input in changedInputs)
-                dispatched.Add(applyInput(input.Event, input.State, transitions));
+            if (changedInputs != null)
+            {
+                foreach (var input in changedInputs)
+                    dispatched.Add(applyInput(input.Event, input.State, transitions));
+
+                changedInputs.Clear();
+            }
 
             finishFrame(inputTime, transitions);
         }
@@ -274,14 +271,17 @@ public sealed class JudgementSession
 
         var transitions = new List<NoteTransition>();
         var dispatched = ImmutableArray.CreateBuilder<InputDispatch>();
+        appendInputs(inputs, transitions, dispatched);
+        return new JudgementBatch([.. transitions], dispatched.ToImmutable());
+    }
 
+    private void appendInputs(ReadOnlySpan<InputEvent> inputs, List<NoteTransition> transitions, ImmutableArray<InputDispatch>.Builder dispatched)
+    {
         foreach (var input in inputs)
         {
             if (updateInputState(input) is { } state)
                 dispatched.Add(applyInput(input, state, transitions));
         }
-
-        return new JudgementBatch([.. transitions], dispatched.ToImmutable());
     }
 
     private InputDispatch applyInput(InputEvent input, LaneInput laneInput, List<NoteTransition> transitions)

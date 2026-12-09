@@ -20,7 +20,7 @@ args = parser.parse_args()
 if args.unicorn_library:
     sys.path.insert(0, str(args.unicorn_library))
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP, UC_X86_REG_EIP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_FPCW, UC_X86_REG_FPTAG, UC_X86_REG_FPSW
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ESP, UC_X86_REG_EIP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_FPCW, UC_X86_REG_FPTAG, UC_X86_REG_FPSW
 
 binary = args.binary.read_bytes()
 digest = hashlib.sha256(binary).hexdigest()

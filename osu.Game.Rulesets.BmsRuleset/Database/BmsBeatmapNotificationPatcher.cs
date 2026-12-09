@@ -290,7 +290,8 @@ internal static class BmsBeatmapNotificationPatcher
 
     private sealed class StoreState
     {
-        internal bool Pending { get; private set; }
+        /// <summary>Whether a frozen or detaching snapshot still needs to reach the carousel.</summary>
+        internal bool Pending => latest != null || task != null;
 
         internal long Generation { get; private set; }
 
@@ -305,7 +306,6 @@ internal static class BmsBeatmapNotificationPatcher
             latest = sender.Freeze();
             Generation = generation;
             revision++;
-            Pending = true;
         }
 
         internal void Reset()
@@ -313,7 +313,6 @@ internal static class BmsBeatmapNotificationPatcher
             latest?.Realm.Dispose();
             latest = null;
             revision++;
-            Pending = false;
             task = null;
         }
 
@@ -332,7 +331,6 @@ internal static class BmsBeatmapNotificationPatcher
                 if (result != null && taskRevision == revision)
                 {
                     snapshot = result;
-                    Pending = false;
                     return true;
                 }
 

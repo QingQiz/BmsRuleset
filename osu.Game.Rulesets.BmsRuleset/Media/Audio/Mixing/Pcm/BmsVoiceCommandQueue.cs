@@ -27,9 +27,8 @@ internal sealed class BmsVoiceCommandQueue
             return;
 
         var next = new Segment(segment_capacity);
-        if (!tryEnqueue(next, command))
-            throw new InvalidOperationException("A new command segment could not accept one command.");
-
+        next.Commands[0] = command;
+        next.WriteIndex = 1;
         publishNextSegment(segment, next);
     }
 
@@ -44,9 +43,8 @@ internal sealed class BmsVoiceCommandQueue
             return;
 
         var next = new Segment(Math.Max(segment_capacity, batch.Length));
-        if (!tryEnqueue(next, batch))
-            throw new InvalidOperationException("A new command segment could not accept its initial batch.");
-
+        batch.CopyTo(next.Commands);
+        next.WriteIndex = batch.Length;
         publishNextSegment(segment, next);
     }
 
@@ -65,30 +63,6 @@ internal sealed class BmsVoiceCommandQueue
             var next = Volatile.Read(ref segment.Next);
             if (next == null)
                 return false;
-
-            readSegment = next;
-        }
-    }
-
-    internal bool TryPeek(out BmsVoiceCommand command)
-    {
-        while (true)
-        {
-            var segment = readSegment;
-            var read = segment.ReadIndex;
-
-            if (read != Volatile.Read(ref segment.WriteIndex))
-            {
-                command = segment.Commands[read];
-                return true;
-            }
-
-            var next = Volatile.Read(ref segment.Next);
-            if (next == null)
-            {
-                command = default;
-                return false;
-            }
 
             readSegment = next;
         }

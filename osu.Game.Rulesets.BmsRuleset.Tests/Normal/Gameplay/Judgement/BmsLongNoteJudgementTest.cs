@@ -130,28 +130,6 @@ public class BmsLongNoteJudgementTest
         Assert.DoesNotThrow(() => processor.HitEvents.CalculateUnstableRate());
     }
 
-    [Test]
-    public void TestApplySyntheticLongNoteEndpointDoesNotCrashForNullSource()
-    {
-        var processor = new BmsScoreProcessor();
-        var beatmap = new BmsBeatmap
-        {
-            LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
-            HitObjects = { new BmsLongNote { StartTime = 1000, Duration = 500, Column = 1 } },
-        };
-        processor.ApplyBeatmap(bindNotes(beatmap));
-
-        // Create a synthetic endpoint manually and apply it via the public ApplyResult path.
-        // The ApplySyntheticLongNoteEndpoint method itself handles null by throwing naturally.
-        Assert.DoesNotThrow(() =>
-        {
-            var endpoint = new BmsNote { StartTime = 2000, Column = 1 };
-            var result = new BmsJudgementResult(endpoint, endpoint.CreateJudgement()) { Type = HitResult.Perfect };
-            processor.ApplyTestResult(result);
-        });
-    }
-
     // --- Score processor synthetic endpoint tests ---
 
     [Test]

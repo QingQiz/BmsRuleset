@@ -63,7 +63,6 @@ using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
 using osu.Game.Utils;
-using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
 using BeatmapSetLookupResult = osu.Game.Screens.Select.SongSelect.BeatmapSetLookupResult;
@@ -94,32 +93,6 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
     public const float WEDGE_CONTENT_MARGIN = CORNER_RADIUS_HIDE_OFFSET + OsuGame.SCREEN_EDGE_MARGIN;
     public const float CORNER_RADIUS_HIDE_OFFSET = 20f;
     public const float ENTER_DURATION = 600;
-
-    /// <summary>
-    /// Whether this song select instance should take control of the global track,
-    /// applying looping and preview offsets.
-    /// </summary>
-    private bool controlGlobalMusic { get; init; } = true;
-
-    /// <summary>
-    /// Whether this song select instance should allow scoping down to a specific beatmap set,
-    /// exposing other difficulties that are otherwise hidden by filter criteria.
-    /// </summary>
-    protected bool SupportScoping
-    {
-        init => scopedBeatmapSet.Disabled = !value;
-    }
-
-    /// <summary>
-    /// Whether the osu! logo should be shown at the bottom-right of the screen.
-    /// </summary>
-    protected bool ShowOsuLogo { get; init; } = true;
-
-    /// <summary>
-    /// Additional padding to be added to the title wedge.
-    /// Generally set to show external content in this space.
-    /// </summary>
-    public float TopPadding { get; init; }
 
     internal ModSelectOverlay ModSelectOverlay = null!;
     private ModSpeedHotkeyHandler modSpeedHotkeyHandler = null!;
@@ -257,10 +230,7 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
                                                     Direction = FillDirection.Vertical,
                                                     Children =
                                                     [
-                                                        new ShearAligningWrapper(TitleWedge = new BeatmapTitleWedge
-                                                        {
-                                                            TopPadding = TopPadding,
-                                                        }),
+                                                        new ShearAligningWrapper(TitleWedge = new BeatmapTitleWedge()),
                                                         new InputBlockingContainer
                                                         {
                                                             RelativeSizeAxes = Axes.X,
@@ -428,8 +398,7 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
             if (!this.IsCurrentScreen())
                 return;
 
-            if (ShowOsuLogo)
-                logo?.FadeTo(v.NewValue == Visibility.Visible ? 0f : 1f, 200, Easing.OutQuint);
+            logo?.FadeTo(v.NewValue == Visibility.Visible ? 0f : 1f, 200, Easing.OutQuint);
         });
     }
 
@@ -519,9 +488,6 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
     /// </summary>
     private void ensurePlayingSelected()
     {
-        if (!controlGlobalMusic)
-            return;
-
         ITrack track = music.CurrentTrack;
 
         var isNewTrack = !lastTrack.TryGetTarget(out var last) || last != track;
@@ -665,7 +631,7 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
         // If there was no beatmap selected, pick a random one.
         if (Beatmap.IsDefault)
         {
-            validSelection = Carousel.NextRandom();
+            Carousel.NextRandom();
             performDebounceSelection();
             return;
         }
@@ -836,13 +802,9 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
 
         validateSelectionAfterResume();
 
-        if (controlGlobalMusic)
-        {
-            // restart playback on returning to song select, regardless.
-            // not sure this should be a permanent thing (we may want to leave a user pause paused even on returning)
-            music.ResetTrackAdjustments();
-            music.Play(requestedByUser: true);
-        }
+        // Resume the active track when returning to song select.
+        music.ResetTrackAdjustments();
+        music.Play(requestedByUser: true);
     }
 
     public override void OnSuspending(ScreenTransitionEvent e)
@@ -874,23 +836,19 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
 
         Carousel.VisuallyFocusSelected = false;
 
-        if (controlGlobalMusic)
+        // Duck before setting up looping so it observes the correct imminent playback state.
+        if (!music.IsPlaying)
         {
-            // Avoid abruptly starting playback at preview point.
-            // Importantly, this should be done before looping is setup to ensure we get the correct imminent `IsPlaying` state.
-            if (!music.IsPlaying)
+            music.DuckMomentarily(0, new DuckParameters
             {
-                music.DuckMomentarily(0, new DuckParameters
-                {
-                    DuckDuration = 0,
-                    DuckVolumeTo = 0,
-                    RestoreDuration = 800,
-                    RestoreEasing = Easing.OutQuint,
-                });
-            }
-
-            beginLooping();
+                DuckDuration = 0,
+                DuckVolumeTo = 0,
+                RestoreDuration = 800,
+                RestoreEasing = Easing.OutQuint,
+            });
         }
+
+        beginLooping();
 
         Beatmap.BindValueChanged(updateVariousState, true);
     }
@@ -933,9 +891,6 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
     {
         base.LogoArriving(logo, resuming);
 
-        if (!ShowOsuLogo)
-            return;
-
         if (logo.Alpha > 0.8f && resuming)
             Footer?.StartTrackingLogo(logo, 400, Easing.OutQuint);
         else
@@ -959,18 +914,12 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
     {
         base.LogoSuspending(logo);
 
-        if (!ShowOsuLogo)
-            return;
-
         Footer?.StopTrackingLogo();
     }
 
     protected override void LogoExiting(OsuLogo logo)
     {
         base.LogoExiting(logo);
-
-        if (!ShowOsuLogo)
-            return;
 
         Footer?.StopTrackingLogo();
 

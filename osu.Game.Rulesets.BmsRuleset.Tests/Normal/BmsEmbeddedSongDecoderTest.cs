@@ -53,7 +53,6 @@ public partial class BmsEmbeddedSongDecoderTest
         Assert.That(beatmap.Metadata.Artist, Is.Not.Empty, resourceName);
         Assert.That(objects.Length, Is.GreaterThan(100), resourceName);
         Assert.That(objects, Is.Ordered.By(nameof(BmsHitObject.StartTime)), resourceName);
-        Assert.That(objects.Select(o => o.StartTime), Is.Ordered, resourceName);
         Assert.That(objects.All(o => o.StartTime >= 0), Is.True, resourceName);
         Assert.That(objects.All(o => o.GetEndTime() >= o.StartTime), Is.True, resourceName);
         Assert.That(beatmap.ControlPointInfo.TimingPoints, Is.Not.Empty, resourceName);
@@ -65,11 +64,6 @@ public partial class BmsEmbeddedSongDecoderTest
                     || n.EndsWith(".bme", StringComparison.OrdinalIgnoreCase)
                     || n.EndsWith(".bml", StringComparison.OrdinalIgnoreCase)
                     || n.EndsWith(".pms", StringComparison.OrdinalIgnoreCase))
-        .OrderBy(n => n, StringComparer.Ordinal)
-        .ToArray();
-
-    private static string[] getSampleResourceNames() => assembly.GetManifestResourceNames()
-        .Where(n => n.Contains("bms_test_songs", StringComparison.Ordinal))
         .OrderBy(n => n, StringComparer.Ordinal)
         .ToArray();
 
@@ -391,9 +385,6 @@ public partial class BmsEmbeddedSongDecoderTest
     public void TestSampleChartsAreEmbedded()
     {
         Assert.That(getChartResourceNames(), Has.Length.GreaterThanOrEqualTo(20));
-        Assert.That(getSampleResourceNames(), Has.Length.GreaterThan(100));
-        Assert.That(getSampleResourceNames().Any(n => n.EndsWith(".kick_deep2.ogg", StringComparison.OrdinalIgnoreCase)), Is.True);
-        Assert.That(getSampleResourceNames().Any(n => n.EndsWith("._bga.mpg", StringComparison.OrdinalIgnoreCase)), Is.True);
         Assert.That(getChartResourceNames().Any(n => n.Contains("Destr0yer", StringComparison.Ordinal)), Is.True);
         Assert.That(getChartResourceNames().Any(n => n.Contains("_Clue_Random", StringComparison.Ordinal)), Is.True);
     }

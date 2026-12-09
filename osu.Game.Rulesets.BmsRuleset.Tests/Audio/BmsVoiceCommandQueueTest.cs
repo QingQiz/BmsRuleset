@@ -43,9 +43,7 @@ public class BmsVoiceCommandQueueTest
 
         Assert.That(queue.HasDueCommand(4095), Is.False);
         Assert.That(queue.HasDueCommand(4096), Is.True);
-        Assert.That(queue.TryPeek(out var remaining), Is.True);
-        Assert.That(remaining, Is.EqualTo(command(4096)));
-        Assert.That(queue.TryDequeue(out remaining), Is.True);
+        Assert.That(queue.TryDequeue(out var remaining), Is.True);
         Assert.That(remaining, Is.EqualTo(command(4096)));
         Assert.That(queue.HasDueCommand(long.MaxValue), Is.False);
     }

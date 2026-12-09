@@ -15,10 +15,9 @@ internal sealed class BmsBeatmapCarouselFilterMatching(Func<FilterCriteria> getC
 {
     public int BeatmapItemsCount { get; private set; }
 
-    public async Task<List<CarouselItem>> Run(IEnumerable<CarouselItem> items, CancellationToken cancellationToken) => await Task.Run(() =>
+    public Task<List<CarouselItem>> Run(IEnumerable<CarouselItem> items, CancellationToken cancellationToken) => Task.Run(() =>
     {
         var criteria = getCriteria();
-        var countMatching = 0;
         var result = new List<CarouselItem>();
 
         foreach (var item in items)
@@ -28,13 +27,12 @@ internal sealed class BmsBeatmapCarouselFilterMatching(Func<FilterCriteria> getC
             if (beatmap.Hidden || !Matches(beatmap, criteria))
                 continue;
 
-            countMatching++;
             result.Add(item);
         }
 
-        BeatmapItemsCount = countMatching;
+        BeatmapItemsCount = result.Count;
         return result;
-    }, cancellationToken).ConfigureAwait(false);
+    }, cancellationToken);
 
     internal static bool Matches(BeatmapInfo beatmap, FilterCriteria criteria)
     {

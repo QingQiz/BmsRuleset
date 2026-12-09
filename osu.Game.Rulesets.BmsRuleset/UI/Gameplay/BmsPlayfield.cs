@@ -43,11 +43,7 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 [Cached]
 public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsAction>
 {
-    #region Constants
-
-    private const float minimum_side_padding = 20;
-
-    #endregion
+    private const float health_reserve = 64;
 
     #region Construction
 
@@ -117,7 +113,12 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
     {
         ScrollController.ScrollSpeedChanged -= onScrollSpeedChanged;
         Stage.SkinHitTargetPositionChanged -= onSkinHitTargetPositionChanged;
-        NewResult -= onNewResult;
+        foreach (var column in Stage.Columns)
+        {
+            if (column is Playfield playfield)
+                playfield.NewResult -= onNewResult;
+        }
+
         parentSkin.SourceChanged -= updateEmbeddedSkinFallback;
         base.Dispose(isDisposing);
         skinCache.Dispose();
@@ -414,8 +415,6 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         return base.UpdateSubTree();
     }
 
-    internal double DisplayTime { get; private set; }
-
     internal static double ComputeDisplayTime(double currentTime, double visualOffset, double playbackRate) =>
         currentTime + visualOffset * playbackRate;
 
@@ -480,8 +479,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
 
     private void updateScrollPosition()
     {
-        DisplayTime = ComputeDisplayTime(Time.Current, VisualOffset.Value, ScrollController.PlaybackRate);
-        ScrollController.Update(DisplayTime);
+        ScrollController.Update(ComputeDisplayTime(Time.Current, VisualOffset.Value, ScrollController.PlaybackRate));
     }
 
     #endregion
@@ -504,8 +502,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         if (!Stage.IsLoaded || Stage.DrawWidth <= 0 || DrawWidth <= 0)
             return;
 
-        var healthReserve = Math.Max(64, minimum_side_padding);
-        var availableWidth = Math.Max(1, DrawWidth - healthReserve * 2);
+        var availableWidth = Math.Max(1, DrawWidth - health_reserve * 2);
         var scale = Math.Min(1, availableWidth / Stage.FullLayoutWidth);
 
         if (float.IsFinite(scale) && scale > 0)

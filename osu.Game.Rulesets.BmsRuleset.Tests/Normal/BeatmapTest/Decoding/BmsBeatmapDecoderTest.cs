@@ -14,11 +14,8 @@ using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
-using osu.Game.Rulesets.Objects;
-using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.BeatmapTest.Decoding;
 
@@ -173,87 +170,6 @@ public class BmsBeatmapDecoderTest
 
     private static double computeStarRating(IReadOnlyList<BmsNoteTiming> noteTimings, int totalColumns, int rank) =>
         noteTimings.Count == 0 ? 0 : new BmsStarRatingProcessor().Compute(noteTimings, totalColumns, rank).StarRating;
-
-    [Test]
-    public void DiagnoseLnAutoplayTimingForCautionChart()
-    {
-        // Find the actual resource name
-        var allResources = typeof(BmsBeatmapDecoderTest).Assembly.GetManifestResourceNames();
-        var resourceName = allResources.FirstOrDefault(n => n.EndsWith("99_outlaw_caution.bms", StringComparison.OrdinalIgnoreCase))
-                           ?? throw new InvalidOperationException("Resource not found in: " + string.Join(", ", allResources.Where(n => n.Contains("outlaw"))));
-
-        using var stream = typeof(BmsBeatmapDecoderTest).Assembly.GetManifestResourceStream(resourceName)
-                           ?? throw new InvalidOperationException($"Missing: {resourceName}");
-        using var reader = new LineBufferedReader(stream);
-
-        var decoded = new BmsBeatmapDecoder().Decode(reader);
-        var beatmap = (BmsBeatmap)new BmsBeatmapConverter(decoded, new BmsRuleset()).Convert();
-        var hitObjects = beatmap.HitObjects;
-
-        var lns = hitObjects.OfType<BmsLongNote>().ToList();
-        var table = BmsEngineRules.GetTiming(beatmap.LayoutVariant, 1, beatmap.Rank, false);
-        var pgreat = table.FrameworkWindowFor(HitResult.Perfect);
-        var great = table.FrameworkWindowFor(HitResult.Great);
-        var good = table.FrameworkWindowFor(HitResult.Good);
-        var bad = table.SlowWindowFor(HitResult.Ok);
-
-        var issues = new List<string>();
-
-        foreach (var ln in lns)
-        {
-            var autoplayPress = ln.StartTime;
-            var autoplayRelease = ln.GetEndTime(); // calculateReleaseTime for LN with Duration>0
-
-            // Check press timing
-            var pressOffset = autoplayPress - ln.StartTime; // should be 0
-            var pressJudgement = table.HitAt(pressOffset);
-            var pressOk = pressOffset >= -pgreat && pressOffset <= pgreat;
-
-            // Check release timing
-            var releaseOffset = autoplayRelease - ln.GetEndTime(); // should be 0
-            var releaseJudgement = table.HitAt(releaseOffset);
-            var releaseOk = releaseOffset >= -pgreat && releaseOffset <= pgreat;
-
-            if (!pressOk || !releaseOk || pressJudgement != HitResult.Perfect || releaseJudgement != HitResult.Perfect)
-            {
-                var issue = $"LN start={ln.StartTime:F3}ms col={ln.Column} " +
-                            $"Duration={ln.Duration:F3}ms " +
-                            $"pressOffset={pressOffset:F3}ms→{pressJudgement} " +
-                            $"releaseOffset={releaseOffset:F3}ms→{releaseJudgement}";
-                issues.Add(issue);
-            }
-        }
-
-        var summary = $"Chart: {beatmap.Metadata.Title}  Rank: {beatmap.Rank}  " +
-                      $"PGREAT={pgreat}ms GREAT={great}ms GOOD={good}ms BAD={bad}ms  " +
-                      $"Total LNs: {lns.Count}  Notes: {hitObjects.Count(h => h is not BmsLandmine && h is not BmsLongNote)}  " +
-                      $"Mines: {hitObjects.Count(h => h is BmsLandmine)}";
-
-        if (issues.Count > 0)
-            Assert.Fail($"{summary}\n=== LNs with timing issues ===\n{string.Join("\n", issues)}");
-
-        // Find short LNs and LNs with potential issues
-        var shortLns = lns.Where(ln => ln.Duration <= great * 2).OrderBy(ln => ln.Duration).ToList();
-        var shortLnsReport = string.Join("\n  ", shortLns.Take(20).Select(ln =>
-            $"start={ln.StartTime:F1}ms col={ln.Column} dur={ln.Duration:F1}ms " +
-            $"start={ln.StartTime:F1}ms end={ln.GetEndTime():F1}ms"));
-
-        // Also show LNs around combo 190 (roughly 190 notes in)
-        var normalNotes = hitObjects.Where(h => h is not BmsLandmine).ToList();
-        var aroundCombo190 = lns.Skip(Math.Max(0, normalNotes.Take(190).Count(h => h is BmsLongNote) - 3)).Take(7)
-            .Select(ln => $"start={ln.StartTime:F1}ms col={ln.Column} dur={ln.Duration:F1}ms " +
-                          $"start={ln.StartTime:F0}ms end={ln.GetEndTime():F0}ms");
-        var around190 = string.Join("\n  ", aroundCombo190);
-
-        var outputPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "caution_ln_diag.txt");
-
-        File.WriteAllText(outputPath,
-            $"{summary}\nAll LNs PGREAT.\n" +
-            $"=== Shortest LNs (dur < {great * 2:F0}ms, {shortLns.Count} total, showing first 20) ===\n  {shortLnsReport}\n" +
-            $"=== LNs around combo ~190 ===\n  {around190}");
-
-        Assert.Pass($"Diagnostic written to {outputPath}");
-    }
 
     [Test]
     public void TestBareExRankSetsInitialJudgementRate()

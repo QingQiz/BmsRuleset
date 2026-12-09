@@ -15,8 +15,6 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Course;
 
 internal partial class BmsCourseDetailsArea : VisibilityContainer
 {
-    internal float TopPadding { get; init; }
-
     private readonly IBindable<BmsCourseDefinition?> selectedCourse;
     private OsuSpriteText tableText = null!;
     private OsuSpriteText titleText = null!;
@@ -49,7 +47,7 @@ internal partial class BmsCourseDetailsArea : VisibilityContainer
                 Direction = FillDirection.Vertical,
                 Padding = new MarginPadding
                 {
-                    Top = osu.Game.Screens.Select.SongSelect.WEDGE_CONTENT_MARGIN + TopPadding,
+                    Top = osu.Game.Screens.Select.SongSelect.WEDGE_CONTENT_MARGIN,
                     Left = osu.Game.Screens.Select.SongSelect.WEDGE_CONTENT_MARGIN,
                     Right = 36,
                     Bottom = 18,

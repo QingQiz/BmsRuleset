@@ -37,7 +37,8 @@ internal sealed class BmsDifficultyRefresh(
     private readonly SemaphoreSlim runLock = new(1);
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? request;
-    private BeatmapInfo[] library = [];
+    /// <summary>Hashes in the last refresh request, independent of display metadata and ordering.</summary>
+    private HashSet<string> libraryHashes = [];
     private readonly Lock stateLock = new();
     private Task processingTask = Task.CompletedTask;
     private CancellationTokenSource? activeCalculation;
@@ -48,13 +49,14 @@ internal sealed class BmsDifficultyRefresh(
         var charts = beatmaps.Where(beatmap => !UnavailableTableBeatmapFactory.IsUnavailable(beatmap)
                                                && (beatmap.Ruleset.ShortName == Constant.SHORT_NAME || Mania7KBeatmapConverter.CanConvert(beatmap)))
             .DistinctBy(beatmap => beatmap.Hash).ToArray();
+        var hashes = charts.Select(beatmap => beatmap.Hash).ToHashSet();
         lock (stateLock)
         {
             // Score history and display metadata updates do not change difficulty inputs.
-            if (charts.Select(beatmap => beatmap.Hash).ToHashSet().SetEquals(library.Select(beatmap => beatmap.Hash)))
+            if (hashes.SetEquals(libraryHashes))
                 return;
 
-            library = charts;
+            libraryHashes = hashes;
             request?.Cancel();
             request?.Dispose();
             request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -183,16 +185,20 @@ internal sealed class BmsDifficultyRefresh(
         }
         catch (Exception exception)
         {
-            lock (progressLock)
-                failed++;
+            failed++;
             BmsLogger.Error(exception, "Failed to refresh BMS song-select difficulties.");
         }
         finally
         {
             cache.Flush();
-            lock (progressLock)
+            try
+            {
                 ProgressChanged?.Invoke(new Progress(token, processed, total, failed, true));
-            runLock.Release();
+            }
+            finally
+            {
+                runLock.Release();
+            }
         }
     }
 

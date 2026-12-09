@@ -33,11 +33,11 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
     private const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly Func<Drawable, ulong, int, bool, DrawNode?> generate = typeof(Drawable)
         .GetMethod("GenerateDrawNodeSubtree", flags)!.CreateDelegate<Func<Drawable, ulong, int, bool, DrawNode?>>();
-    private static readonly Func<DrawNode, IDrawable> sourceOf = typeof(DrawNode).GetProperty("Source", flags)!.GetMethod!
+    private static readonly Func<DrawNode, IDrawable> source_of = typeof(DrawNode).GetProperty("Source", flags)!.GetMethod!
         .CreateDelegate<Func<DrawNode, IDrawable>>();
-    private static readonly Func<DrawNode, DrawColourInfo> colourOf = typeof(DrawNode).GetProperty("DrawColourInfo", flags)!.GetMethod!
+    private static readonly Func<DrawNode, DrawColourInfo> colour_of = typeof(DrawNode).GetProperty("DrawColourInfo", flags)!.GetMethod!
         .CreateDelegate<Func<DrawNode, DrawColourInfo>>();
-    private static readonly PropertyInfo forceBatch = typeof(osu.Framework.Graphics.Containers.CompositeDrawable).GetProperty("ForceLocalVertexBatch")!;
+    private static readonly PropertyInfo force_batch = typeof(osu.Framework.Graphics.Containers.CompositeDrawable).GetProperty("ForceLocalVertexBatch")!;
     private BmsTestSkins.SkinKind skin;
     private BmsColumnHitObjectContainer column = null!;
     private ulong frame;
@@ -72,7 +72,7 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
             AddStep("native mines at height scale " + scale, () =>
             {
                 Playfield.Stage.SetNoteHeightScale(scale);
-                forceBatch.SetValue(column, true);
+                force_batch.SetValue(column, true);
             });
             AddUntilStep("all native mines ready", () => !column.BatchMinesActive
                 && Playfield.AllColumnAliveObjects().Count(d => d.HitObject is BmsLandmine && d.IsPresent) == 128);
@@ -81,7 +81,7 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
                 Playfield.UpdateSubTreeMasking();
                 expected = read(generate(column, ++frame, 0, true)!);
                 Assert.That(expected.Count(s => s.Note is BmsLandmine), Is.EqualTo(128));
-                forceBatch.SetValue(column, false);
+                force_batch.SetValue(column, false);
             });
             AddUntilStep("dense mines batched again", () => column.BatchMinesActive && residentMines() == 1);
             AddStep("compare all buffer slots", () =>
@@ -107,13 +107,13 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
             Assert.That(read(retained), Is.EqualTo(retainedStates));
         });
         AddWaitStep("allow replacement sprite to update", 3);
-        AddStep("restore native comparison after skin reload", () => forceBatch.SetValue(column, true));
+        AddStep("restore native comparison after skin reload", () => force_batch.SetValue(column, true));
         AddUntilStep("replacement native mines ready", () => !column.BatchMinesActive && residentMines() == 128);
         AddStep("capture replacement skin reference", () =>
         {
             Playfield.UpdateSubTreeMasking();
             expected = read(generate(column, ++frame, 0, true)!);
-            forceBatch.SetValue(column, false);
+            force_batch.SetValue(column, false);
         });
         AddUntilStep("replacement mine template active", () => column.BatchMinesActive && residentMines() == 1);
         seek(6000);
@@ -123,7 +123,7 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
         });
         seek(4800);
         AddUntilStep("rewound batch restored", () => column.BatchMinesActive && residentMines() == 1);
-        AddStep("restore native reference after replay rebuild", () => forceBatch.SetValue(column, true));
+        AddStep("restore native reference after replay rebuild", () => force_batch.SetValue(column, true));
         AddUntilStep("rewound native mines ready", () => !column.BatchMinesActive && residentMines() == 128);
         AddStep("capture rewound native geometry and order", () =>
         {
@@ -135,7 +135,7 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
             compare(expected.OrderBy(state => Array.IndexOf(objects, state.Note)).ToArray(),
                 restored.OrderBy(state => Array.IndexOf(objects, state.Note)).ToArray());
             expected = restored;
-            forceBatch.SetValue(column, false);
+            force_batch.SetValue(column, false);
         });
         AddUntilStep("rewound mine batch active again", () => column.BatchMinesActive && residentMines() == 1);
         AddStep("rewound snapshots preserve native geometry", () =>
@@ -157,8 +157,8 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
             var duration = BmsGameplayScrollController.ComputeScrollTime(scroll.ScrollSpeed) * scroll.ScrollRangeScale;
             scroll.SoftConstant.Value = true;
             scroll.SoftConstantFadeIn.Value = -200;
-            Player.GameplayClockContainer.Seek(4800 + 5000 - Playfield.DisplayTime - (duration - 100) * scroll.PlaybackRate);
-            forceBatch.SetValue(column, true);
+            Player.GameplayClockContainer.Seek(4800 + 5000 - scroll.DisplayTime - (duration - 100) * scroll.PlaybackRate);
+            force_batch.SetValue(column, true);
         });
         AddUntilStep("native mines partially visible", () => !column.BatchMinesActive && residentMines() == 128
             && Math.Abs(Playfield.ScrollController.GetSoftConstantAlpha(5000) - .5f) < .00001);
@@ -168,7 +168,7 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
             expected = read(generate(column, ++frame, 0, true)!);
             Assert.That(expected.Count(s => s.Note is BmsLandmine), Is.EqualTo(128));
             Assert.That(expected.Where(s => s.Note is BmsLandmine).All(s => s.Colour.Colour.MinAlpha is > 0 and < 1), Is.True);
-            forceBatch.SetValue(column, false);
+            force_batch.SetValue(column, false);
         });
         AddUntilStep("partial mine batch active", () => column.BatchMinesActive && residentMines() == 1);
         AddStep("compare partial opacity in all buffer slots", () =>
@@ -202,7 +202,7 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
             health = Player.HealthProcessor.Health.Value;
             damageTimes = ((BmsScoreProcessor)Player.ScoreProcessor).JudgementEvents
                 .Where(e => e.Source.Kind == BmsJudgementSourceKind.Landmine).Select(e => e.TimingObservations.Single().ActualTime).ToArray();
-            forceBatch.SetValue(column, true);
+            force_batch.SetValue(column, true);
         });
         seek(4800);
         AddUntilStep("native mines restored before crossing", () => !column.BatchMinesActive && residentMines() == 128);
@@ -313,10 +313,10 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
             }
             if (BmsSpriteDrawNodeSnapshot.IsSprite(node))
             {
-                var drawable = sourceOf(node) as Drawable;
+                var drawable = source_of(node) as Drawable;
                 while (drawable != null && drawable is not DrawableBmsHitObject) drawable = drawable.Parent;
                 if (drawable is DrawableBmsHitObject note)
-                    result.Add(new State(note.HitObject, BmsSpriteDrawNodeSnapshot.ReadTexture(node), BmsSpriteDrawNodeSnapshot.ReadQuad(node), colourOf(node)));
+                    result.Add(new State(note.HitObject, BmsSpriteDrawNodeSnapshot.ReadTexture(node), BmsSpriteDrawNodeSnapshot.ReadQuad(node), colour_of(node)));
             }
             if (node is ICompositeDrawNode { Children: { } children }) foreach (var child in children) visit(child);
         }

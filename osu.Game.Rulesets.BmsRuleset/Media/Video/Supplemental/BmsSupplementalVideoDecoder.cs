@@ -185,52 +185,41 @@ internal sealed unsafe class BmsSupplementalVideoDecoder : IDisposable
                     return false;
                 }
 
-                try
+                if (packet->stream_index != stream->index)
                 {
-                    if (packet->stream_index != stream->index)
-                    {
-                        ffmpeg.av_packet_unref(packet);
-                        continue;
-                    }
-
-                    var sendPacketResult = ffmpeg.avcodec_send_packet(codecContext, packet);
-                    if (sendPacketResult == -BmsSupplementalFFmpegFuncs.EAGAIN)
-                    {
-                        // FFmpeg can ask us to back off before accepting the packet, so the packet must stay intact for a retry.
-                        if (tryReceiveDecodedFrame(decodedFrame, rgbaFrame, out frame, out error))
-                            return true;
-
-                        return false;
-                    }
-
                     ffmpeg.av_packet_unref(packet);
+                    continue;
+                }
 
-                    if (sendPacketResult < 0)
-                    {
-                        error = $"Supplemental FFmpeg packet submission failed: {getErrorMessage(sendPacketResult)}";
-                        return false;
-                    }
-
+                var sendPacketResult = ffmpeg.avcodec_send_packet(codecContext, packet);
+                if (sendPacketResult == -BmsSupplementalFFmpegFuncs.EAGAIN)
+                {
+                    // FFmpeg can ask us to back off before accepting the packet, so the packet must stay intact for a retry.
                     if (tryReceiveDecodedFrame(decodedFrame, rgbaFrame, out frame, out error))
                         return true;
 
-                    if (error != null)
-                        return false;
+                    return false;
                 }
-                finally
+
+                ffmpeg.av_packet_unref(packet);
+
+                if (sendPacketResult < 0)
                 {
-                    ffmpeg.av_frame_unref(decodedFrame);
+                    error = $"Supplemental FFmpeg packet submission failed: {getErrorMessage(sendPacketResult)}";
+                    return false;
                 }
+
+                if (tryReceiveDecodedFrame(decodedFrame, rgbaFrame, out frame, out error))
+                    return true;
+
+                if (error != null)
+                    return false;
             }
         }
         catch (Exception ex)
         {
             error = $"Supplemental FFmpeg frame decode failed: {ex.Message}";
             return false;
-        }
-        finally
-        {
-            ffmpeg.av_frame_unref(decodedFrame);
         }
     }
 
@@ -332,27 +321,30 @@ internal sealed unsafe class BmsSupplementalVideoDecoder : IDisposable
         frame = null;
         error = null;
 
-        while (true)
+        var receiveFrameResult = ffmpeg.avcodec_receive_frame(codecContext, decodedFrame);
+        if (receiveFrameResult == BmsSupplementalFFmpegFuncs.AVERROR_EOF)
         {
-            var receiveFrameResult = ffmpeg.avcodec_receive_frame(codecContext, decodedFrame);
-            if (receiveFrameResult == BmsSupplementalFFmpegFuncs.AVERROR_EOF)
-            {
-                IsFullyDrained = true;
-                return false;
-            }
+            IsFullyDrained = true;
+            return false;
+        }
 
-            if (receiveFrameResult == -BmsSupplementalFFmpegFuncs.EAGAIN)
-                return false;
+        if (receiveFrameResult == -BmsSupplementalFFmpegFuncs.EAGAIN)
+            return false;
 
-            if (receiveFrameResult < 0)
-            {
-                error = $"Supplemental FFmpeg frame receive failed: {getErrorMessage(receiveFrameResult)}";
-                return false;
-            }
+        if (receiveFrameResult < 0)
+        {
+            error = $"Supplemental FFmpeg frame receive failed: {getErrorMessage(receiveFrameResult)}";
+            return false;
+        }
 
+        try
+        {
             frame = convertFrame(decodedFrame, rgbaFrame);
-            ffmpeg.av_frame_unref(decodedFrame);
             return true;
+        }
+        finally
+        {
+            ffmpeg.av_frame_unref(decodedFrame);
         }
     }
 

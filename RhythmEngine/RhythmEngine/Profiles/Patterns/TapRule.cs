@@ -122,7 +122,7 @@ public sealed class TapRule : INoteRule, INoteTiming
 
     private TapState resolvedState(ChartNote note, long time)
     {
-        var expiry = Configuration.ResolvedWindows?.Entries.Max(w => w.Late) is { } late ? checked(note.StartTime + late + 1) : time;
+        var expiry = Configuration.ResolvedWindows == null ? time : checked(note.StartTime + Timing.ResolvedHeadDeadline + 1);
         if (Configuration.BlockResolvedUntilStart)
             expiry = Math.Max(expiry, note.StartTime);
         return expiry > time ? new TapState(new NoteTimer(expiry), false, true) : new TapState(null, true, true);

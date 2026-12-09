@@ -71,7 +71,7 @@ public sealed partial class BmsColumnHitObjectContainer : HitObjectContainer
         InvalidateCoreOrder();
         base.RemoveDrawable(entry, drawable);
         if (drawable is DrawableBmsHitObject removed)
-            JudgementBridge.UnbindRemovedNote(removed);
+            JudgementBridge.Unbind(removed, removed.BindingGeneration);
     }
 
     internal void BeginGameplayFrame()

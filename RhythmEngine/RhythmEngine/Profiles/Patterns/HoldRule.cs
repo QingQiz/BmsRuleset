@@ -228,13 +228,13 @@ public sealed class HoldRule : INoteRule, INoteTiming
 
         var endTime = context.Note.EndTime + Configuration.AutomaticEndOffset;
 
-        if (!state.TailResolved && Configuration.EndMode != HoldEndMode.Release && context.Time >= endTime)
+        if (Configuration.EndMode != HoldEndMode.Release && context.Time >= endTime)
         {
             var held = state.Holding || state.DropDeadline > context.Time;
             return resolve(context, state, held ? Configuration.AutomaticResult : Configuration.DropResult, null, HoldResolution.Automatic, emissions);
         }
 
-        if (!state.TailResolved && context.Time > context.Note.EndTime + Configuration.TailDeadline)
+        if (context.Time > context.Note.EndTime + Configuration.TailDeadline)
             return resolve(context, state, Configuration.MissResult, null, HoldResolution.Timeout, emissions);
 
         return new NoteUpdate(schedule(context.Note, state, context.Time, context.Input.Held), emissions.ToImmutable());

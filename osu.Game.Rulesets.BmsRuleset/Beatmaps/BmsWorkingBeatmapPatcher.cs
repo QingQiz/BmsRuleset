@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using osu.Framework.Logging;
@@ -27,16 +26,10 @@ public static class BmsWorkingBeatmapPatcher
             var target = AccessTools.Method(typeof(WorkingBeatmapCache), nameof(WorkingBeatmapCache.GetWorkingBeatmap), [typeof(BeatmapInfo)]);
             var postfixMethod = AccessTools.Method(typeof(BmsWorkingBeatmapPatcher), nameof(postfix));
 
-            var missingMembers = new[]
-            {
-                (name: "WorkingBeatmapCache.GetWorkingBeatmap", member: target),
-            }.Where(m => m.member == null).Select(m => m.name).ToArray();
-
-            if (missingMembers.Length > 0)
+            if (target == null)
             {
                 BmsLogger.Log(
-                    "BMS WorkingBeatmapPatcher: Cannot install Harmony patch. Missing: "
-                    + $"{string.Join(", ", missingMembers)}. BMS preview audio will not be available.",
+                    "BMS WorkingBeatmapPatcher: WorkingBeatmapCache.GetWorkingBeatmap is unavailable. BMS preview audio will not be available.",
                     level: LogLevel.Error);
                 return false;
             }
@@ -58,10 +51,8 @@ public static class BmsWorkingBeatmapPatcher
     public static bool IsInstalled { get; private set; }
 
     // ReSharper disable InconsistentNaming
-    private static void postfix(WorkingBeatmapCache __instance, BeatmapInfo? beatmapInfo, ref WorkingBeatmap __result)
+    private static void postfix(WorkingBeatmapCache __instance, ref WorkingBeatmap __result)
     {
-        _ = beatmapInfo;
-
         if (__result is BmsWorkingBeatmap)
             return;
 

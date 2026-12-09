@@ -282,7 +282,7 @@ public abstract partial class DrawableBmsHitObject : DrawableHitObject<BmsHitObj
     protected override void OnFree()
     {
         // ApplyDefaults also frees the representation; its logical registration stays in place.
-        ParentColumn?.JudgementBridge.UnbindNoteRepresentation(this, BindingGeneration);
+        ParentColumn?.JudgementBridge.Unbind(this, BindingGeneration);
         base.OnFree();
     }
 

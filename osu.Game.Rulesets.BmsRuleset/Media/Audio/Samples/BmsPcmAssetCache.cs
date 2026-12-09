@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,7 +15,8 @@ internal sealed class BmsPcmAssetCache : IDisposable
     private readonly Func<string, CancellationToken, Task<BmsFixedRatePcmProcessor>> sourceFactory;
     private readonly SemaphoreSlim processingSlots;
     private readonly CancellationTokenSource disposalCancellation = new();
-    private readonly ConcurrentDictionary<string, CacheEntry> entries = new();
+    /// <summary>Current assets by resource identity, owned under <see cref="lifecycleLock"/>.</summary>
+    private readonly Dictionary<string, CacheEntry> entries = new();
     private readonly object lifecycleLock = new();
 
     /// <summary>Shared notification that an asset's final reference was released.</summary>
@@ -41,7 +42,12 @@ internal sealed class BmsPcmAssetCache : IDisposable
         lock (lifecycleLock)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            var entry = entries.GetOrAdd(resourceIdentity, createEntry);
+            if (!entries.TryGetValue(resourceIdentity, out var entry))
+            {
+                entry = createEntry(resourceIdentity);
+                entries.Add(resourceIdentity, entry);
+            }
+
             entry.Asset.Retain();
             return new BmsPcmAssetLease(entry.Asset, entry.Ready, entry.Asset.Release);
         }
@@ -73,11 +79,10 @@ internal sealed class BmsPcmAssetCache : IDisposable
                 if (Interlocked.Read(ref residentPcmBytes) <= default_soft_budget)
                     break;
 
-                if (!entries.TryRemove(candidate.Key, out var removed))
-                    continue;
+                entries.Remove(candidate.Key);
 
-                var bytes = removed.Asset.ResidentBytes;
-                removed.Asset.DisposePublishedChunks();
+                var bytes = candidate.Value.Asset.ResidentBytes;
+                candidate.Value.Asset.DisposePublishedChunks();
                 Interlocked.Add(ref residentPcmBytes, -bytes);
             }
         }
@@ -94,6 +99,7 @@ internal sealed class BmsPcmAssetCache : IDisposable
 
             disposed = true;
             processingEntries = entries.Values.ToArray();
+            entries.Clear();
         }
 
         disposalCancellation.Cancel();
@@ -106,10 +112,9 @@ internal sealed class BmsPcmAssetCache : IDisposable
         {
         }
 
-        foreach (var entry in entries.Values)
+        foreach (var entry in processingEntries)
             entry.Asset.DisposePublishedChunks();
 
-        entries.Clear();
         Interlocked.Exchange(ref residentPcmBytes, 0);
         processingSlots.Dispose();
         disposalCancellation.Dispose();

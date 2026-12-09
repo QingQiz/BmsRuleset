@@ -48,7 +48,7 @@ public partial class TestSceneBmsLabyrinthVisibility : BmsPlayerTestScene
             Player.GameplayClockContainer.Stop();
             Player.GameplayClockContainer.Seek(chart_time);
         });
-        AddUntilStep("clock at maze", () => Math.Abs(Playfield.DisplayTime - chart_time) < 0.001);
+        AddUntilStep("clock at maze", () => Math.Abs(Playfield.ScrollController.DisplayTime - chart_time) < 0.001);
         AddAssert("later maze rows have entered the window", () => Playfield.ScrollController.TimelineEndTime > 27000);
         AddStep("match the reference recording's HI-SPEED 2.31 at BPM 145", () =>
         {

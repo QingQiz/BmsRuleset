@@ -25,11 +25,6 @@ internal sealed partial class BmsJudgementBridge
             Bind(drawable);
     }
 
-    internal void UnbindRemovedNote(DrawableBmsHitObject drawable) => UnbindNoteRepresentation(drawable, drawable.BindingGeneration);
-
-    internal void UnbindNoteRepresentation(DrawableBmsHitObject drawable, long generation)
-        => Unbind(drawable, generation);
-
     internal void RefreshNoteRepresentation(DrawableBmsHitObject drawable)
     {
         var note = drawable.HitObject;

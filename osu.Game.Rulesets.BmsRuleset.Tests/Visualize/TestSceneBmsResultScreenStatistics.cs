@@ -884,10 +884,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 Origin = Anchor.Centre,
                 Width = 720,
                 Height = 180,
-                Child = marker = new BmsGaugeHistoryGraph.GaugeFailureMarker(
-                    [new BmsGaugeHistoryGraph.GaugePoint(0, 0.5f), failurePoint],
-                    failurePoint,
-                    1.2f),
+                Child = marker = new BmsGaugeHistoryGraph.GaugeFailureMarker(failurePoint),
             };
         });
 

@@ -245,7 +245,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
             Assert.That(context.GetPendingLongNoteTails().Count(n => ReferenceEquals(n, note)), Is.EqualTo(1));
             Assert.That(drawable.Result, Is.SameAs(result));
             Assert.That(result.TimeAbsolute, Is.EqualTo(time), "Reapplying defaults must preserve the scored head time.");
-            ((BmsColumn)Playfield.Stage.Columns[1]).JudgementBridge.UnbindNoteRepresentation(drawable, generation);
+            ((BmsColumn)Playfield.Stage.Columns[1]).JudgementBridge.Unbind(drawable, generation);
             Assert.That(Playfield.GetAliveObjectAtTime(note.StartTime), Is.SameAs(drawable));
             Assert.That(context.GetLongNoteState(note).TailJudged, Is.False);
             Assert.That(JsonSerializer.Serialize(score.JudgementEvents), Is.EqualTo(events));

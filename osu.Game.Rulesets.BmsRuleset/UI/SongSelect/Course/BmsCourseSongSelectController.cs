@@ -111,8 +111,7 @@ internal partial class BmsCourseSongSelectController : CompositeDrawable, IKeyBi
         BmsBeatmapDetailsArea originalDetails,
         FilterControl originalFilter,
         BeatmapCarousel originalCarousel,
-        NoResultsPlaceholder originalNoResults,
-        float topPadding)
+        NoResultsPlaceholder originalNoResults)
     {
         this.catalog = catalog;
         this.songSelect = songSelect;
@@ -141,10 +140,7 @@ internal partial class BmsCourseSongSelectController : CompositeDrawable, IKeyBi
         Size = new osuTK.Vector2(1);
         Alpha = 0;
 
-        courseTitle = new BmsCourseDetailsArea(selectedCourse)
-        {
-            TopPadding = topPadding,
-        };
+        courseTitle = new BmsCourseDetailsArea(selectedCourse);
         courseHistory = new BmsCourseHistoryArea(
             selectedCourse,
             presentCourseScore,

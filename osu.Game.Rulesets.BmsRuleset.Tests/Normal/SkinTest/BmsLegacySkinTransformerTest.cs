@@ -228,26 +228,26 @@ public class BmsLegacySkinTransformerTest
         int VisibleSpritesWhenConfigured,
         int VisibleSpritesWhenMissing);
 
+    private static readonly ImageFallbackCase[] image_cases =
+    [
+        new("NoteImage1", "custom-note", ["mania-note1"], new BmsSkinComponentLookup(BmsSkinComponents.Note, BmsLayoutVariant.Bme7K, 1), 1, 0),
+        new("MineImage1", "custom-mine", ["mania-noteS"], new BmsSkinComponentLookup(BmsSkinComponents.Mine, BmsLayoutVariant.Bme7K, 1), 1, 0),
+        new("KeyImage1", "custom-key", ["mania-key1", "mania-key1D"], new BmsSkinComponentLookup(BmsSkinComponents.KeyArea, BmsLayoutVariant.Bme7K, 1), 2, 1),
+        new("KeyImage1D", "custom-key-down", ["mania-key1", "mania-key1D"], new BmsSkinComponentLookup(BmsSkinComponents.KeyArea, BmsLayoutVariant.Bme7K, 1), 2, 1),
+        new("NoteImage1H", "custom-head", ["mania-note1H"], new BmsSkinComponentLookup(BmsSkinComponents.HoldNoteHead, BmsLayoutVariant.Bme7K, 1), 1, 0),
+        new("NoteImage1T", "custom-tail", ["mania-note1T"], new BmsSkinComponentLookup(BmsSkinComponents.HoldNoteTail, BmsLayoutVariant.Bme7K, 1), 1, 0),
+        new("StageHint", "custom-target", ["mania-stage-hint"], new BmsSkinComponentLookup(BmsSkinComponents.HitTarget), 2, 1),
+        new("StageLeft", "custom-stage-left", ["mania-stage-left", "mania-stage-right"], new BmsSkinComponentLookup(BmsSkinComponents.StageBackground), 2, 1),
+        new("StageRight", "custom-stage-right", ["mania-stage-left", "mania-stage-right"], new BmsSkinComponentLookup(BmsSkinComponents.StageBackground), 2, 1),
+        new("StageBottom", "custom-stage-bottom", ["mania-stage-bottom"], new BmsSkinComponentLookup(BmsSkinComponents.StageForeground), 1, 0),
+        new("StageLight", "custom-stage-light", ["mania-stage-light"], new BmsSkinComponentLookup(BmsSkinComponents.ColumnLight, BmsLayoutVariant.Bme7K, 1), 1, 0),
+        new("LightingN", "custom-lighting-n", ["lightingN"], new BmsSkinComponentLookup(BmsSkinComponents.HitExplosion, BmsLayoutVariant.Bme7K, 1), 1, 0),
+        new("LightingL", "custom-lighting-l", ["lightingL"], new BmsSkinComponentLookup(BmsSkinComponents.HitExplosion, BmsLayoutVariant.Bme7K, 1, true), 1, 0),
+    ];
+
     private static IEnumerable<TestCaseData> imageFallbackCases()
     {
-        ImageFallbackCase[] cases =
-        [
-            new("NoteImage1", "custom-note", ["mania-note1"], new BmsSkinComponentLookup(BmsSkinComponents.Note, BmsLayoutVariant.Bme7K, 1), 1, 0),
-            new("MineImage1", "custom-mine", ["mania-noteS"], new BmsSkinComponentLookup(BmsSkinComponents.Mine, BmsLayoutVariant.Bme7K, 1), 1, 0),
-            new("KeyImage1", "custom-key", ["mania-key1", "mania-key1D"], new BmsSkinComponentLookup(BmsSkinComponents.KeyArea, BmsLayoutVariant.Bme7K, 1), 2, 1),
-            new("KeyImage1D", "custom-key-down", ["mania-key1", "mania-key1D"], new BmsSkinComponentLookup(BmsSkinComponents.KeyArea, BmsLayoutVariant.Bme7K, 1), 2, 1),
-            new("NoteImage1H", "custom-head", ["mania-note1H"], new BmsSkinComponentLookup(BmsSkinComponents.HoldNoteHead, BmsLayoutVariant.Bme7K, 1), 1, 0),
-            new("NoteImage1T", "custom-tail", ["mania-note1T"], new BmsSkinComponentLookup(BmsSkinComponents.HoldNoteTail, BmsLayoutVariant.Bme7K, 1), 1, 0),
-            new("StageHint", "custom-target", ["mania-stage-hint"], new BmsSkinComponentLookup(BmsSkinComponents.HitTarget), 2, 1),
-            new("StageLeft", "custom-stage-left", ["mania-stage-left", "mania-stage-right"], new BmsSkinComponentLookup(BmsSkinComponents.StageBackground), 2, 1),
-            new("StageRight", "custom-stage-right", ["mania-stage-left", "mania-stage-right"], new BmsSkinComponentLookup(BmsSkinComponents.StageBackground), 2, 1),
-            new("StageBottom", "custom-stage-bottom", ["mania-stage-bottom"], new BmsSkinComponentLookup(BmsSkinComponents.StageForeground), 1, 0),
-            new("StageLight", "custom-stage-light", ["mania-stage-light"], new BmsSkinComponentLookup(BmsSkinComponents.ColumnLight, BmsLayoutVariant.Bme7K, 1), 1, 0),
-            new("LightingN", "custom-lighting-n", ["lightingN"], new BmsSkinComponentLookup(BmsSkinComponents.HitExplosion, BmsLayoutVariant.Bme7K, 1), 1, 0),
-            new("LightingL", "custom-lighting-l", ["lightingL"], new BmsSkinComponentLookup(BmsSkinComponents.HitExplosion, BmsLayoutVariant.Bme7K, 1, true), 1, 0),
-        ];
-
-        foreach (var testCase in cases)
+        foreach (var testCase in image_cases)
         {
             yield return new TestCaseData(testCase, true)
                 .SetName($"{testCase.Configuration} configured resource exists");
@@ -258,10 +258,8 @@ public class BmsLegacySkinTransformerTest
 
     private static IEnumerable<TestCaseData> unconfiguredImageFallbackCases()
     {
-        foreach (var configuredCase in imageFallbackCases())
+        foreach (var testCase in image_cases)
         {
-            var testCase = (ImageFallbackCase)configuredCase.Arguments[0]!;
-
             yield return new TestCaseData(testCase, true)
                 .SetName($"{testCase.Configuration} unconfigured default resource exists");
             yield return new TestCaseData(testCase, false)

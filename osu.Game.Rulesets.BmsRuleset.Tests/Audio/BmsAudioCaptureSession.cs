@@ -26,7 +26,6 @@ internal sealed class BmsAudioCaptureSession : IDisposable
 
     public int SampleRate { get; }
     public int Channels { get; }
-    public int FrameCount => state.SampleCount / Channels;
 
     private BmsAudioCaptureSession(int channelHandle, int sampleRate, int channels, int maximumFrames, bool muteOutput, int capturePriority)
     {
@@ -58,7 +57,7 @@ internal sealed class BmsAudioCaptureSession : IDisposable
         }
     }
 
-    public static BmsAudioCaptureSession Start(AudioMixer mixer, TimeSpan maximumDuration, bool muteOutput, int capturePriority = capture_dsp_priority)
+    public static BmsAudioCaptureSession Start(AudioMixer mixer, TimeSpan maximumDuration, bool muteOutput)
     {
         var handle = getMixerHandle(mixer);
 
@@ -66,7 +65,7 @@ internal sealed class BmsAudioCaptureSession : IDisposable
             throw new InvalidOperationException($"The active audio mixer has no valid BASS channel ({Bass.LastError}).");
 
         var maximumFrames = checked((int)Math.Ceiling(maximumDuration.TotalSeconds * info.Frequency));
-        return new BmsAudioCaptureSession(handle, info.Frequency, info.Channels, maximumFrames, muteOutput, capturePriority);
+        return new BmsAudioCaptureSession(handle, info.Frequency, info.Channels, maximumFrames, muteOutput, capture_dsp_priority);
     }
 
     public static (BmsAudioCaptureSession Before, BmsAudioCaptureSession After) StartPair(
@@ -76,16 +75,6 @@ internal sealed class BmsAudioCaptureSession : IDisposable
     {
         var handle = getMixerHandle(mixer);
         return startPair(handle, maximumDuration, muteOutput);
-    }
-
-    public static BmsAudioCaptureSession StartGlobal(AudioManager audioManager, TimeSpan maximumDuration, bool muteOutput, int capturePriority = capture_dsp_priority)
-    {
-        var handle = getGlobalMixerHandle(audioManager);
-        if (!Bass.ChannelGetInfo(handle, out var info))
-            throw new InvalidOperationException("The Windows shared-mode global mixer is unavailable.");
-
-        var maximumFrames = checked((int)Math.Ceiling(maximumDuration.TotalSeconds * info.Frequency));
-        return new BmsAudioCaptureSession(handle, info.Frequency, info.Channels, maximumFrames, muteOutput, capturePriority);
     }
 
     public static (BmsAudioCaptureSession Before, BmsAudioCaptureSession After) StartGlobalPair(

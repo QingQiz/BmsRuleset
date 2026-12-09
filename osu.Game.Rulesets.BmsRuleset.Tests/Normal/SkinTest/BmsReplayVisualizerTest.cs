@@ -45,12 +45,13 @@ public class BmsReplayVisualizerTest
         cursor.Update(simulated.Judgements);
         var stroke = new BmsReplayVisualizer.InputStroke(BmsAction.Key1, 1, 1010.3334, 1990.3334);
 
+        var display = cursor.DescribeInput(stroke, 3000);
         Assert.Multiple(() =>
         {
-            Assert.That(cursor.ForInput(stroke, 3000), Is.EqualTo(HitResult.Perfect));
-            Assert.That(cursor.TimingForInput(stroke, false, 3000), Is.Not.Null);
+            Assert.That(display.Result, Is.EqualTo(HitResult.Perfect));
+            Assert.That(display.Press, Is.Not.Null);
             if (longNote)
-                Assert.That(cursor.TimingForInput(stroke, true, 3000), Is.Not.Null);
+                Assert.That(display.Release, Is.Not.Null);
         });
     }
 
@@ -236,25 +237,25 @@ public class BmsReplayVisualizerTest
         cursor.Update(events);
 
         Assert.That(cursor.At(1, 100, 99), Is.Null);
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 110, 115), 109), Is.Null);
-        Assert.That(cursor.TimingForInput(new(BmsAction.Key1, 1, 110, 115), false, 109), Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 110, 115), 109).Result, Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 110, 115), 109).Press, Is.Null);
         Assert.That(cursor.At(1, 100, 110)?.Result, Is.EqualTo(HitResult.Great));
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 110, 115), 110), Is.EqualTo(HitResult.Great));
-        Assert.That(cursor.TimingForInput(new(BmsAction.Key1, 1, 110, 115), false, 110)?.ExpectedTime, Is.EqualTo(100));
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 110, 115), 110).Result, Is.EqualTo(HitResult.Great));
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 110, 115), 110).Press?.ExpectedTime, Is.EqualTo(100));
         Assert.That(cursor.At(2, 100, 1000), Is.Null);
         events.RemoveAt(1);
         cursor.Update(events);
         Assert.That(cursor.At(1, 200, 1000), Is.Null);
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 210, 220), 1000), Is.Null);
-        Assert.That(cursor.TimingForInput(new(BmsAction.Key1, 1, 210, 220), false, 1000), Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 210, 220), 1000).Result, Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 210, 220), 1000).Press, Is.Null);
         events[0] = judgement(100, HitResult.Perfect);
         cursor.Update(events);
         Assert.That(cursor.At(1, 100, 1000)?.Result, Is.EqualTo(HitResult.Perfect));
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 110, 115), 1000), Is.EqualTo(HitResult.Perfect));
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 110, 115), 1000).Result, Is.EqualTo(HitResult.Perfect));
         cursor.Update(null);
         Assert.That(cursor.At(1, 100, 1000), Is.Null);
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 110, 115), 1000), Is.Null);
-        Assert.That(cursor.TimingForInput(new(BmsAction.Key1, 1, 110, 115), false, 1000), Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 110, 115), 1000).Result, Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 110, 115), 1000).Press, Is.Null);
     }
 
     [Test]
@@ -273,11 +274,11 @@ public class BmsReplayVisualizerTest
         ]);
 
         Assert.That(cursor.At(1, 100, 200)?.Result, Is.EqualTo(HitResult.Great));
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 120, 125), 200), Is.EqualTo(HitResult.Ok));
-        Assert.That(cursor.TimingForInput(new(BmsAction.Key1, 1, 120, 125), false, 200), Is.Null);
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 130, 135), 200), Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 120, 125), 200).Result, Is.EqualTo(HitResult.Ok));
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 120, 125), 200).Press, Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 130, 135), 200).Result, Is.Null);
         Assert.That(cursor.At(1, 300, 330)?.Result, Is.EqualTo(HitResult.Meh));
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 330, 335), 400), Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 330, 335), 400).Result, Is.Null);
     }
 
     [Test]
@@ -292,12 +293,12 @@ public class BmsReplayVisualizerTest
         ]);
 
         Assert.That(cursor.At(1, 100, 80), Is.Null);
-        Assert.That(cursor.TimingForInput(new(BmsAction.Key1, 1, 80, 85), false, 200), Is.Null);
-        Assert.That(BmsReplayVisualizer.ColourFor(cursor.ForInput(new(BmsAction.Key1, 1, 80, 85), 200)),
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 80, 85), 200).Press, Is.Null);
+        Assert.That(BmsReplayVisualizer.ColourFor(cursor.DescribeInput(new(BmsAction.Key1, 1, 80, 85), 200).Result),
             Is.EqualTo((Colour4)BmsHitResultColours.ForHitResult(HitResult.Miss)));
         Assert.That(BmsReplayVisualizer.ColourFor(BmsReplayVisualizer.NoteResult(cursor.At(1, 100, 200), null)),
             Is.EqualTo((Colour4)BmsHitResultColours.ForHitResult(HitResult.Meh)));
-        Assert.That(BmsReplayVisualizer.ColourFor(cursor.ForInput(new(BmsAction.Key1, 1, 81, 85), 200)), Is.EqualTo(Colour4.White));
+        Assert.That(BmsReplayVisualizer.ColourFor(cursor.DescribeInput(new(BmsAction.Key1, 1, 81, 85), 200).Result), Is.EqualTo(Colour4.White));
         Assert.That(BmsReplayVisualizer.ColourFor(BmsReplayVisualizer.NoteResult(null, null)), Is.EqualTo(Colour4.White));
         Assert.That(BmsReplayVisualizer.ColourFor(BmsReplayVisualizer.NoteResult(
             new(BmsTimingObservationKind.Note, 100, 110, 1, HitResult.Miss), null)),
@@ -313,23 +314,23 @@ public class BmsReplayVisualizerTest
         cursor.Update([new BmsJudgementEvent(new BmsJudgementSource(100, 1, BmsJudgementSourceKind.LongNote, 100), HitResult.Good, [head, tail])]);
         var stroke = new BmsReplayVisualizer.InputStroke(BmsAction.Key1, 1, 110, 210);
 
-        Assert.That(cursor.ForInput(stroke, 150), Is.EqualTo(HitResult.Perfect));
-        Assert.That(cursor.TimingForInput(stroke, false, 150), Is.EqualTo(head));
-        Assert.That(cursor.TimingForInput(stroke, true, 150), Is.Null);
-        Assert.That(cursor.ForInput(stroke, 210), Is.EqualTo(HitResult.Good));
-        Assert.That(cursor.TimingForInput(stroke, true, 210), Is.EqualTo(tail));
+        Assert.That(cursor.DescribeInput(stroke, 150).Result, Is.EqualTo(HitResult.Perfect));
+        Assert.That(cursor.DescribeInput(stroke, 150).Press, Is.EqualTo(head));
+        Assert.That(cursor.DescribeInput(stroke, 150).Release, Is.Null);
+        Assert.That(cursor.DescribeInput(stroke, 210).Result, Is.EqualTo(HitResult.Good));
+        Assert.That(cursor.DescribeInput(stroke, 210).Release, Is.EqualTo(tail));
         Assert.That(BmsReplayVisualizer.NoteResult(head, tail), Is.EqualTo(HitResult.Good));
-        Assert.That(cursor.ForInput(new(BmsAction.Key2, 2, 110, 210), 210), Is.Null);
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 105, 110), 210), Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key2, 2, 110, 210), 210).Result, Is.Null);
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 105, 110), 210).Result, Is.Null);
 
         cursor.Update(null);
         cursor.ObserveLongNote(1, head, null, 200);
-        Assert.That(cursor.ForInput(stroke, 150), Is.EqualTo(HitResult.Perfect));
-        Assert.That(cursor.TimingForInput(stroke, false, 150), Is.EqualTo(head));
+        Assert.That(cursor.DescribeInput(stroke, 150).Result, Is.EqualTo(HitResult.Perfect));
+        Assert.That(cursor.DescribeInput(stroke, 150).Press, Is.EqualTo(head));
         cursor.ObserveLongNote(1, head, tail with { Result = HitResult.Meh }, 200);
-        Assert.That(cursor.ForInput(stroke, 210), Is.EqualTo(HitResult.Meh));
+        Assert.That(cursor.DescribeInput(stroke, 210).Result, Is.EqualTo(HitResult.Meh));
         cursor.Update(null);
-        Assert.That(cursor.ForInput(stroke, 210), Is.Null);
+        Assert.That(cursor.DescribeInput(stroke, 210).Result, Is.Null);
     }
 
     [Test]
@@ -344,9 +345,9 @@ public class BmsReplayVisualizerTest
                 [new BmsTimingObservation(BmsTimingObservationKind.LongNoteTail, 200, 400, 1, HitResult.Meh)]),
         ]);
         var stroke = new BmsReplayVisualizer.InputStroke(BmsAction.Key1, 1, 100);
-        Assert.That(cursor.ForInput(stroke, 300), Is.EqualTo(HitResult.Perfect));
-        Assert.That(cursor.ForInput(stroke, 400), Is.EqualTo(HitResult.Meh));
-        Assert.That(cursor.ForInput(new(BmsAction.Key1, 1, 400, 410), 410), Is.Null);
+        Assert.That(cursor.DescribeInput(stroke, 300).Result, Is.EqualTo(HitResult.Perfect));
+        Assert.That(cursor.DescribeInput(stroke, 400).Result, Is.EqualTo(HitResult.Meh));
+        Assert.That(cursor.DescribeInput(new(BmsAction.Key1, 1, 400, 410), 410).Result, Is.Null);
     }
 
     [TestCase(BmsAction.Scratch)]
@@ -363,9 +364,9 @@ public class BmsReplayVisualizerTest
                 [new BmsTimingObservation(BmsTimingObservationKind.LongNoteTail, 200, 210, 1, HitResult.Good)]),
         ]);
         var stroke = new BmsReplayVisualizer.InputStroke(action, column, 210, 220);
-        Assert.That(cursor.ForInput(stroke, 209), Is.Null);
-        Assert.That(cursor.ForInput(stroke, 220), Is.EqualTo(HitResult.Good));
-        Assert.That(cursor.TimingForInput(stroke, false, 220)?.Kind, Is.EqualTo(BmsTimingObservationKind.LongNoteTail));
+        Assert.That(cursor.DescribeInput(stroke, 209).Result, Is.Null);
+        Assert.That(cursor.DescribeInput(stroke, 220).Result, Is.EqualTo(HitResult.Good));
+        Assert.That(cursor.DescribeInput(stroke, 220).Press?.Kind, Is.EqualTo(BmsTimingObservationKind.LongNoteTail));
     }
 
     [Test]
@@ -381,15 +382,13 @@ public class BmsReplayVisualizerTest
         for (var i = 0; i < 256; i++)
             exercise();
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1024));
-        Assert.That(cursor.ForInput(stroke, 210), Is.EqualTo(HitResult.Good));
+        Assert.That(cursor.DescribeInput(stroke, 210).Result, Is.EqualTo(HitResult.Good));
 
         void exercise()
         {
             cursor.Update(events);
             cursor.ObserveLongNote(1, head, tail, 200);
-            _ = cursor.ForInput(stroke, 210);
-            _ = cursor.TimingForInput(stroke, false, 210);
-            _ = cursor.TimingForInput(stroke, true, 210);
+            _ = cursor.DescribeInput(stroke, 210);
         }
     }
 

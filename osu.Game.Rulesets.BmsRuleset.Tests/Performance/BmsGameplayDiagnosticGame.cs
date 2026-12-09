@@ -57,7 +57,6 @@ internal partial class BmsGameplayDiagnosticGame(BmsGameplayDiagnosticOptions op
 
     public int ResultCode { get; private set; } = 1;
 
-    internal double CurrentChartTime => scene?.ChartTime ?? -1;
 
     // This host reads a standalone chart directly. Creating the normal library updater
     // downloads and decompresses online.db in each fresh report directory during sampling.

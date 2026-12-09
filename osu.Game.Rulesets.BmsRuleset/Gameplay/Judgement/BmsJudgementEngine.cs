@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.InteropServices;
 using RhythmEngine.Core;
 using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Common;
@@ -106,8 +107,8 @@ internal sealed class BmsJudgementEngine
 
         try
         {
-            var inputs = pendingInputs.Take(count).ToArray();
-            var advanced = session.AdvanceFrame(Time.FromMilliseconds(frame.SimulationTime), inputs);
+            // The engine consumes the span synchronously. Host callbacks run when the resulting frame is published.
+            var advanced = session.AdvanceFrame(Time.FromMilliseconds(frame.SimulationTime), CollectionsMarshal.AsSpan(pendingInputs));
             publishFrame(advanced, frame, contextAtTime);
             stateChanged?.Invoke(advanced);
         }

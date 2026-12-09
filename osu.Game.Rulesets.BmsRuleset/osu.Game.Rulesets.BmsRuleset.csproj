@@ -73,7 +73,7 @@
             <BmsRepackInputAssemblies Include="@(BmsHarmonyAssembly)" />
             <BmsRepackInputAssemblies Include="@(BmsEngineAssembly)" />
         </ItemGroup>
-        <Error Condition="'@(BmsHarmonyAssembly)' == ''" Text="Unable to locate 0Harmony.dll for BMS ruleset repack. Restore Lib.Harmony before building with BmsRepackRuleset=true." />
+        <Error Condition="'@(BmsHarmonyAssembly)' == ''" Text="Unable to locate 0Harmony.dll for BMS ruleset repack. Restore Lib.Harmony before building." />
         <Error Condition="'@(BmsEngineAssembly)' == ''" Text="RhythmEngine.dll is required for the portable ruleset DLL." />
         <ILRepack
             Parallel="true"

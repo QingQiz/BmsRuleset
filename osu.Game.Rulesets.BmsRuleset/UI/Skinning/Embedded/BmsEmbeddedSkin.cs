@@ -45,7 +45,6 @@ public sealed class BmsEmbeddedSkin : ISkin, IDisposable
     public void Dispose()
     {
         textures.Dispose();
-        Resources.Dispose();
     }
 
     #endregion

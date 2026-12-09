@@ -18,7 +18,6 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 /// </summary>
 public static partial class BmsTestBeatmaps
 {
-    public const double INIT_HEALTH = 0.2;
     public const double FIRST_NOTE_TIME = 2500;
     public const double NORM_SCENARIO_START_TIME = FIRST_NOTE_TIME + 9000;
     public const double LN_SCENARIO_START_TIME = FIRST_NOTE_TIME;

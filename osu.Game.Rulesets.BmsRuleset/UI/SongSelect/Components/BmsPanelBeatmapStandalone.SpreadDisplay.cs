@@ -146,8 +146,7 @@ internal partial class BmsPanelBeatmapStandalone
             StarDifficulty.BindValueChanged(_ => updateBeatmap());
             showConvertedBeatmaps.BindValueChanged(_ => updateBeatmap());
             scopedBeatmapSet.BindValueChanged(_ => updateBeatmap(), true);
-            Selected.BindValueChanged(_ => updateEnabled());
-            scopedBeatmapSet.BindDisabledChanged(_ => updateEnabled(), true);
+            Selected.BindValueChanged(_ => updateEnabled(), true);
             Enabled.BindValueChanged(_ => updateAppearance(), true);
             FinishTransforms(true);
         }
@@ -264,7 +263,7 @@ internal partial class BmsPanelBeatmapStandalone
 
         private void updateEnabled()
         {
-            Enabled.Value = Selected.Value && !scopedBeatmapSet.Disabled;
+            Enabled.Value = Selected.Value;
         }
 
         private void updateAppearance()

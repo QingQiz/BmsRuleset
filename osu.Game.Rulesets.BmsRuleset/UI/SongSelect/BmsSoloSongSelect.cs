@@ -391,8 +391,7 @@ public partial class BmsSoloSongSelect : BmsSongSelect
             DetailsArea,
             FilterControl,
             Carousel,
-            NoResultsPlaceholder,
-            TopPadding)
+            NoResultsPlaceholder)
         {
             Name = "BMS course selector controller",
         };

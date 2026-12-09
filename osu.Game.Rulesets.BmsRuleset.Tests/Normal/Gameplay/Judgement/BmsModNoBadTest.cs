@@ -31,12 +31,15 @@ public class BmsModNoBadTest
             Is.EqualTo(original.Windows.Entries.Where(row => row.Result != BmsResults.BAD)));
         Assert.That(table.PassiveDeadline, Is.EqualTo(original.PassiveDeadline));
 
-        for (var offset = -550d; offset <= 550; offset += 0.5)
+        // A judgement can change only at a window edge or at the passive deadline.
+        var boundaries = original.Windows.Entries.SelectMany(row => new[] { row.Early, row.Late }).Append(original.PassiveDeadline);
+        foreach (var micros in boundaries.SelectMany(boundary => new[] { boundary - 1, boundary, boundary + 1 }).Distinct())
         {
+            var offset = Time.ToMilliseconds(micros);
             var result = original.HitAt(offset);
             Assert.That(table.HitAt(offset), Is.EqualTo(result == HitResult.Ok ? HitResult.None : result), $"offset {offset}");
             Assert.That(table.EmptyPoorAt(offset),
-                Is.EqualTo(original.WindowFor(BmsResults.EMPTY_POOR) is { } miss && miss.Contains(Time.FromMilliseconds(offset)) && result is HitResult.None or HitResult.Ok),
+                Is.EqualTo(original.WindowFor(BmsResults.EMPTY_POOR) is { } miss && miss.Contains(micros) && result is HitResult.None or HitResult.Ok),
                 $"empty POOR at {offset}");
             Assert.That(table.PastDeadline(offset), Is.EqualTo(original.PastDeadline(offset)), $"passive POOR at {offset}");
         }

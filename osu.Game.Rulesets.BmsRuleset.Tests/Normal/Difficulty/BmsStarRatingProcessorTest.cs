@@ -288,6 +288,7 @@ public partial class BmsStarRatingProcessorTest
         }).ToArray();
         var processor = new BmsStarRatingProcessor();
         var result = processor.Compute(notes, 8, 2);
+        processor.Compute(createSparseNoteTimings(), 8, 2);
 
         Assert.Multiple(() =>
         {

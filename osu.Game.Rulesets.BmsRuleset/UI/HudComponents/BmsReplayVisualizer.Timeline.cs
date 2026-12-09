@@ -339,9 +339,6 @@ public sealed partial class BmsReplayVisualizer
                 longNoteInputs[(column, RhythmEngine.Core.Time.FromMilliseconds(release.ActualTime), true)] = new InputJudgement(value, true, null, release);
         }
 
-        public HitResult? ForInput(InputStroke stroke, double now)
-            => DescribeInput(stroke, now).Result;
-
         public InputDisplay DescribeInput(InputStroke stroke, double now)
         {
             var press = findInput(stroke.Column, stroke.StartTime, false, now);
@@ -358,12 +355,6 @@ public sealed partial class BmsReplayVisualizer
             return new InputDisplay(worseResult(result, inputResult(release, stroke.Column, now)),
                 press is { IsScoring: true } head ? head.Timing : null,
                 release is { IsScoring: true } tail ? tail.Timing : null);
-        }
-
-        public BmsTimingObservation? TimingForInput(InputStroke stroke, bool release, double now)
-        {
-            var display = DescribeInput(stroke, now);
-            return release ? display.Release : display.Press;
         }
 
         private InputJudgement? findInput(int column, double time, bool release, double now)

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
@@ -15,28 +14,24 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Skinning.Legacy;
 internal sealed class BmsLegacySkinConfigurationProvider
 {
 
-    public bool HasConfigurations => skinConfigurations.Value.Count > 0;
+    public bool HasConfigurations => skinConfigurations.Value.HasSections;
 
     private readonly ISkin skin;
-    private readonly BmsLayoutVariant layoutVariant;
     private readonly int maniaKeyCount;
-    private readonly Lazy<IReadOnlyList<BmsSkinConfiguration>> skinConfigurations;
+    /// <summary>Decoded section presence and the fallback order for this layout.</summary>
+    private readonly Lazy<(bool HasSections, BmsSkinConfiguration[] LookupOrder)> skinConfigurations;
 
     public BmsLegacySkinConfigurationProvider(ISkin skin, BmsLayoutVariant layoutVariant)
     {
         this.skin = skin;
-        this.layoutVariant = layoutVariant;
         maniaKeyCount = BmsLayout.GetManiaKeyCount(layoutVariant);
-        skinConfigurations = new Lazy<IReadOnlyList<BmsSkinConfiguration>>(() =>
-            skin is BmsEmbeddedSkin embedded
-                ? BmsSkinConfigurationDecoder.Decode(embedded.Resources)
-                : BmsSkinConfigurationDecoder.Decode(skin));
+        skinConfigurations = new(() => orderConfigurations(layoutVariant));
     }
 
     public IBindable<TValue>? GetConfig<TValue>(BmsSkinConfigurationLookup lookup)
         where TValue : notnull
     {
-        foreach (var configuration in getConfigurations())
+        foreach (var configuration in skinConfigurations.Value.LookupOrder)
         {
             var column = getConfigurationColumn(configuration, lookup);
 
@@ -48,54 +43,29 @@ internal sealed class BmsLegacySkinConfigurationProvider
             lookup.ComponentLookup?.ManiaColumnIndex ?? lookup.ColumnIndex));
     }
 
-    private IEnumerable<BmsSkinConfiguration> getConfigurations()
+    private (bool HasSections, BmsSkinConfiguration[] LookupOrder) orderConfigurations(BmsLayoutVariant layout)
     {
-        foreach (var configuration in skinConfigurations.Value.Where(c => c.Section == BmsSkinConfigurationSection.Bms && c.Layout == layoutVariant))
-            yield return configuration;
+        var sections = skin is BmsEmbeddedSkin embedded
+            ? BmsSkinConfigurationDecoder.Decode(embedded.Resources)
+            : BmsSkinConfigurationDecoder.Decode(skin);
+        var firstPlayerLayout = BmsLayout.FirstPlayerVariant(layout);
+        var totalColumns = BmsLayout.GetTotalColumns(layout);
+        var bms = sections.Where(section => section.Section == BmsSkinConfigurationSection.Bms);
+        var mania = sections.Where(section => section.Section == BmsSkinConfigurationSection.Mania);
 
-        var layout1P = BmsLayout.FirstPlayerVariant(layoutVariant);
-        if (layout1P != layoutVariant)
-        {
-            foreach (var configuration in skinConfigurations.Value.Where(c => c.Section == BmsSkinConfigurationSection.Bms && c.Layout == layout1P))
-                yield return configuration;
-        }
+        var ordered = bms.Where(section => section.Layout == layout);
+        if (firstPlayerLayout != layout)
+            ordered = ordered.Concat(bms.Where(section => section.Layout == firstPlayerLayout));
 
-        foreach (var configuration in getManiaFallbackConfigurations())
-            yield return configuration;
-    }
-
-    private IEnumerable<BmsSkinConfiguration> getManiaFallbackConfigurations()
-    {
-        var configurations = skinConfigurations.Value.Where(c => c.Section == BmsSkinConfigurationSection.Mania).ToArray();
-
-        foreach (var keys in getSpecialStyleManiaFallbackKeys())
-        {
-            foreach (var configuration in configurations.Where(c => c.Keys == keys && c.SpecialStyle == 1))
-                yield return configuration;
-        }
-
-        foreach (var keys in getScratchInclusiveManiaFallbackKeys())
-        {
-            foreach (var configuration in configurations.Where(c => c.Keys == keys && c.SpecialStyle != 1))
-                yield return configuration;
-        }
-
-        foreach (var configuration in configurations.Where(c => c.Keys == maniaKeyCount))
-            yield return configuration;
-    }
-
-    private IEnumerable<int> getSpecialStyleManiaFallbackKeys()
-    {
-        foreach (var keys in getScratchInclusiveManiaFallbackKeys())
-            yield return keys;
-    }
-
-    private IEnumerable<int> getScratchInclusiveManiaFallbackKeys()
-    {
-        var totalColumns = BmsLayout.GetTotalColumns(layoutVariant);
-
+        // Scratch-inclusive Mania sections can override the mapping used by a plain Mania section.
         if (totalColumns != maniaKeyCount)
-            yield return totalColumns;
+        {
+            ordered = ordered
+                .Concat(mania.Where(section => section.Keys == totalColumns && section.SpecialStyle == 1))
+                .Concat(mania.Where(section => section.Keys == totalColumns && section.SpecialStyle != 1));
+        }
+
+        return (sections.Count > 0, ordered.Concat(mania.Where(section => section.Keys == maniaKeyCount)).ToArray());
     }
 
     private int? getConfigurationColumn(BmsSkinConfiguration configuration, BmsSkinConfigurationLookup lookup)

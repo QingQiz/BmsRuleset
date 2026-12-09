@@ -286,7 +286,7 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
         const float shadow_width = 4;
         const float line_width = 2;
 
-        return new GaugeFailureMarker(gauge.Points, failurePoint, gauge.LineRadius)
+        return new GaugeFailureMarker(failurePoint)
         {
             Alpha = gauge.LineAlpha,
             Depth = gauge.IsFinalUsedGauge ? final_line_depth : 0,
@@ -385,14 +385,7 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
 
     internal readonly record struct GaugePoint(float Time, float Health);
 
-    internal static Vector2 CalculateFailureMarkerPosition(
-        IReadOnlyList<GaugePoint> points,
-        GaugePoint failurePoint,
-        float pathRadius,
-        Vector2 size)
-        => positionFor(failurePoint, size);
-
-    private static Vector2 positionFor(GaugePoint point, Vector2 size) =>
+    internal static Vector2 CalculateFailureMarkerPosition(GaugePoint point, Vector2 size) =>
         new(point.Time * size.X, (1 - point.Health) * size.Y);
 
     private static bool samePoint(GaugePoint first, GaugePoint second) =>
@@ -469,17 +462,14 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
     {
         public const float SIZE = FAILURE_MARKER_SIZE;
 
-        private readonly IReadOnlyList<GaugePoint> points;
+        /// <summary>The failed position expressed as fractions of chart duration and full health.</summary>
         private readonly GaugePoint failurePoint;
-        private readonly float pathRadius;
         private readonly LayoutValue positionCache = new(Invalidation.RequiredParentSizeToFit);
         private Vector2 lastParentSize = new(float.NaN);
 
-        public GaugeFailureMarker(IReadOnlyList<GaugePoint> points, GaugePoint failurePoint, float pathRadius)
+        public GaugeFailureMarker(GaugePoint failurePoint)
         {
-            this.points = points;
             this.failurePoint = failurePoint;
-            this.pathRadius = pathRadius;
 
             Size = new Vector2(SIZE);
             Origin = Anchor.Centre;
@@ -512,7 +502,7 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
         private void updatePosition(Vector2 parentSize)
         {
             lastParentSize = parentSize;
-            Position = CalculateFailureMarkerPosition(points, failurePoint, pathRadius, parentSize);
+            Position = CalculateFailureMarkerPosition(failurePoint, parentSize);
         }
     }
 }

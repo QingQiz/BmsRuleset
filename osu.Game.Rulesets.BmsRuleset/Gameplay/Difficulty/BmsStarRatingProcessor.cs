@@ -16,8 +16,6 @@ public class BmsStarRatingProcessor
 
     private readonly record struct NoteEntry(int Column, double Head, double Tail);
 
-    public BmsStarRatingResult Result { get; private set; } = new();
-
     public double HitLeniencyX { get; private set; }
 
     public int TotalColumns { get; private set; }
@@ -246,7 +244,7 @@ public class BmsStarRatingProcessor
         // Compatibility rounding can produce exact-zero windows. This model has no finite rating for them;
         // leave them unrated rather than inventing a positive timing tolerance or propagating NaN.
         if (HitLeniencyX == 0)
-            return Result = new BmsStarRatingResult();
+            return new BmsStarRatingResult();
 
         cancellationToken.ThrowIfCancellationRequested();
         getCorners();
@@ -274,22 +272,9 @@ public class BmsStarRatingProcessor
         buildInterpIdxInto(allCorners, aCorners, workspace.AInterpIdx);
 
         computeDifficulty(workspace);
-        var sr = computeStarRating(workspace);
-
-        var percentile93 = Result.Percentile93;
-        var percentile83 = Result.Percentile83;
-        var weightedMean = Result.WeightedMean;
-
-        Result = new BmsStarRatingResult
-        {
-            StarRating = sr,
-            Percentile93 = percentile93,
-            Percentile83 = percentile83,
-            WeightedMean = weightedMean,
-        };
-
+        var result = computeStarRating(workspace);
         cancellationToken.ThrowIfCancellationRequested();
-        return Result;
+        return result;
     }
 
     private void clearWorkingState()
@@ -862,7 +847,7 @@ public class BmsStarRatingProcessor
             }
         }
 
-        for (var i = 0; i < result.Length; i++)
+        for (var i = 0; i < baseCorners.Length; i++)
         {
             var r = result[i] - 0.22;
             result[i] = 1 + Math.Min(result[i] - 0.18, 5 * r * r * r);
@@ -1386,7 +1371,7 @@ public class BmsStarRatingProcessor
         return (p93Sum, p83Sum);
     }
 
-    private double computeStarRating(ComputeWorkspace workspace)
+    private BmsStarRatingResult computeStarRating(ComputeWorkspace workspace)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var d = workspace.D;
@@ -1444,11 +1429,13 @@ public class BmsStarRatingProcessor
         sr = rescaleHigh(sr);
         sr *= 0.975;
 
-        Result.Percentile93 = p93;
-        Result.Percentile83 = p83;
-        Result.WeightedMean = weightedMean;
-
-        return sr;
+        return new BmsStarRatingResult
+        {
+            StarRating = sr,
+            Percentile93 = p93,
+            Percentile83 = p83,
+            WeightedMean = weightedMean,
+        };
     }
 
     // -----End of Helper methods--------

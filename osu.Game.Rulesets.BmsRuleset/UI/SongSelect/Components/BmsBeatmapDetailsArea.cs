@@ -93,10 +93,4 @@ public partial class BmsBeatmapDetailsArea : VisibilityContainer
         contentContainer.Add(currentContent);
         currentContent.Show();
     }
-
-    public void Refresh()
-    {
-        if (currentContent is BmsBeatmapLeaderboardWedge leaderboardWedge)
-            leaderboardWedge.RefetchScores();
-    }
 }

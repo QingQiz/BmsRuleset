@@ -26,9 +26,20 @@ internal sealed record BmsPracticeAttemptResult(
         IReadOnlyList<BmsJudgementEvent> judgements)
     {
         var profile = GameplayProfile.FromMods(score.Mods);
-        var timedHits = score.HitEvents.Where(hit => profile.IsTimingEvent(hit) && profile.CountsForFastSlow(hit.Result)).ToArray();
-        return new BmsPracticeAttemptResult(attempt, score.DeepClone(),
-            timedHits.Count(hit => hit.TimeOffset < 0), timedHits.Count(hit => hit.TimeOffset > 0),
+        var fast = 0;
+        var slow = 0;
+        foreach (var hit in score.HitEvents)
+        {
+            if (!profile.IsTimingEvent(hit) || !profile.CountsForFastSlow(hit.Result))
+                continue;
+
+            if (hit.TimeOffset < 0)
+                fast++;
+            else if (hit.TimeOffset > 0)
+                slow++;
+        }
+
+        return new BmsPracticeAttemptResult(attempt, score.DeepClone(), fast, slow,
             createStatistics(score, beatmap, settings, judgements, gaugeHistory));
     }
 

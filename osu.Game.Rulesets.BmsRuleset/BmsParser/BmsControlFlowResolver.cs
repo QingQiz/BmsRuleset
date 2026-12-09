@@ -216,15 +216,9 @@ internal static partial class BmsChartParser
         return value;
     }
 
-    private static int selectRandomValue(int max)
-    {
-        if (max <= 0)
-            return 0;
-
-        return max == int.MaxValue
-            ? RandomNumberGenerator.GetInt32(max) + 1
-            : RandomNumberGenerator.GetInt32(1, max + 1);
-    }
+    private static int selectRandomValue(int max) => max == int.MaxValue
+        ? RandomNumberGenerator.GetInt32(max) + 1
+        : RandomNumberGenerator.GetInt32(1, max + 1);
 
     private abstract class ControlFrame(bool parentActive)
     {
