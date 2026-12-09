@@ -31,14 +31,18 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
     {
         AddStep("create static chart", () =>
         {
-            var beatmap = new BmsBeatmap
-            {
-                TotalColumns = 8,
-                LayoutVariant = BmsLayoutVariant.Bme7K,
-                TimingMap = BmsChartParser.Parse(["#BPM 120", "#03011:01"]).TimingMap,
-            };
-            beatmap.HitObjects = Enumerable.Range(1, 60).Select(i => (BmsHitObject)new BmsNote { StartTime = i * 1000, Column = i % 8, Beatmap = beatmap }).ToList();
-            beatmap.HitObjects.Add(new BmsLongNote { StartTime = 18000, Duration = 10000, Column = 4, Kind = beatmap.LockedLongNoteMode.ToNoteKind(), Beatmap = beatmap });
+            // The grid derives each measure's subdivisions from its playable heads and tails.
+            var beatmap = BmsTestBeatmaps.CreateBeatmapFromChart("""
+                #BPM 120
+                #00018:00010000000000000000000000000000
+                #00011:0001
+                #00412:00000000000000000000000000000001
+                #00513:00010000000000000000000000000000
+                #00719:0001
+                #00954:01
+                #01454:01
+                #03016:01
+                """);
             settings = new BmsPracticeSettings { StartTime = 10000, EndTime = 20000 };
             Child = new Container
             {
