@@ -39,6 +39,57 @@ public sealed class BmsPracticeGrid
 
     internal bool HasLines => timing != null;
 
+    /// <summary>Expresses the distance to the next note head or this measure's end, whichever comes first.</summary>
+    internal (int Numerator, int Denominator)? GetNoteInterval(double start, double end, bool millisecondPrecision)
+    {
+        var hasIntegerTimestamp = millisecondPrecision && (start == Math.Truncate(start) || double.IsFinite(end) && end == Math.Truncate(end));
+        if (millisecondPrecision)
+        {
+            start = restoreGridTime(start);
+            end = restoreGridTime(end);
+        }
+
+        if (start < barTimes[0] || start >= barTimes[^1])
+            return null;
+
+        var measure = measureAt(start);
+        // Coincident bar lines leave only the last measure with a playable span at this time.
+        while (barTimes[measure + 1] <= start)
+            measure++;
+        end = Math.Min(end, barTimes[measure + 1]);
+
+        var length = timing!.BeatsBetweenTimes(start, end) / 4;
+        const double fraction_epsilon = 1e-8;
+        // Converted mania measures are linear between timing points. Even fitted grid cells can
+        // inherit the millisecond rounding of the next timing point at the closing bar line.
+        var roundingTolerance = hasIntegerTimestamp ? length / (end - start) : 0;
+        (int Numerator, int Denominator)? rounded = null;
+        for (var denominator = 1; denominator <= BmsMeasureInfo.MAX_PRACTICE_DIVISIONS; denominator++)
+        {
+            var numerator = Math.Round(length * denominator);
+            if (numerator is <= 0 or > int.MaxValue)
+                continue;
+
+            var error = Math.Abs(length - numerator / denominator);
+            if (error <= fraction_epsilon)
+                return ((int)numerator, denominator);
+            if (error <= roundingTolerance)
+                rounded ??= ((int)numerator, denominator);
+        }
+
+        return rounded;
+    }
+
+    private double restoreGridTime(double time)
+    {
+        if (time != Math.Truncate(time))
+            return time;
+
+        // Converted mania timestamps can truncate the projected grid time to a millisecond.
+        var snapped = Snap(time);
+        return Math.Floor(snapped + BmsPracticeSettings.BOUNDARY_EPSILON) == time ? snapped : time;
+    }
+
     public double Snap(double time)
     {
         if (!HasLines || !double.IsFinite(time))

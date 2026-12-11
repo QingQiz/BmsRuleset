@@ -174,6 +174,8 @@ public static class BmsStrings
 
     public static LocalisableString PracticeMeasure(int measure) => get("practice_measure", measure);
 
+    internal static LocalisableString PracticeNoteInterval(int numerator, int denominator) => get("practice_note_interval", numerator, denominator);
+
     public static LocalisableString PracticeDensityWindow(double startMs, double endMs, double notesPerSecond)
         => get("practice_density_window", PracticeTime(startMs), PracticeTime(endMs), notesPerSecond);
 

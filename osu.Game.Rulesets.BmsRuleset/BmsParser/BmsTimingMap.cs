@@ -223,6 +223,22 @@ public sealed class BmsTimingMap
     public double ProjectPositionToTime(BmsPosition position, bool afterStop = false) =>
         positionTimeConverter.ProjectPositionToTime(position, afterStop);
 
+    /// <summary>Counts quarter-note beats between two playback times in milliseconds.</summary>
+    internal double BeatsBetweenTimes(double start, double end)
+    {
+        var beats = 0d;
+        for (var i = findPoint(start); start < end; i++)
+        {
+            var point = points[i];
+            var segmentEnd = Math.Min(end, point.NextTime);
+            // STOP advances playback time alone. Scroll changes affect distance on screen alone.
+            if (!point.IsStop)
+                beats += millisecondsToBeats(segmentEnd - start, point.Bpm);
+            start = segmentEnd;
+        }
+        return beats;
+    }
+
     // ── Build: precompute all timing points ───────────────────────────────────
 
     private TimingPoint[] buildTimingPoints(BmsTimelineTimeConverter? chartProjection)

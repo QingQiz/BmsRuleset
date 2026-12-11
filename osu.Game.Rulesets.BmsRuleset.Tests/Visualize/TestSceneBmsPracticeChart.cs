@@ -6,6 +6,8 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
@@ -14,6 +16,8 @@ using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Practice;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Tests.Visual;
 using osuTK;
 using osuTK.Input;
@@ -236,9 +240,9 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
                    && outlines.All(rectangle => Math.Abs(rectangle.Bounds.Top - overviewPositionAt(chart.Viewport.End)) < 0.01
                        && Math.Abs(rectangle.Bounds.Bottom - overviewPositionAt(chart.Viewport.Start)) < 0.01);
         });
-        AddAssert("narrow gutter contains only measure and short endpoint labels", () => chart.TimelineLeft <= 52
-            && chart.ChildrenOfType<OsuSpriteText>().All(text => text.Text.ToString().StartsWith('#')
-                || text.Text.Equals(BmsStrings.PracticeStartLine) || text.Text.Equals(BmsStrings.PracticeEndLine)));
+        AddAssert("measure, interval and endpoint labels fit in the narrow gutter", () => chart.TimelineLeft <= 48
+            && chart.ChildrenOfType<OsuSpriteText>().Where(text => text.X < chart.OverviewLeft)
+                .All(text => chart.ToLocalSpace(text.ScreenSpaceDrawQuad.TopRight).X < chart.TimelineLeft));
     }
 
     [Test]
@@ -293,6 +297,95 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
                 return measure.Bounds.Top == boundary.Bounds.Top && measure.Bounds.Bottom == boundary.Bounds.Bottom;
             });
         });
+    }
+
+    [Test]
+    public void NoteIntervalLabelsFollowPlayableHeadsWithinEachMeasure()
+    {
+        AddStep("show a chord, a mine and a tempo change in a half-length measure", () =>
+        {
+            var beatmap = BmsTestBeatmaps.CreateBeatmapFromChart("""
+                #BPM 120
+                #BPM01 240
+                #STOP01 48
+                #00002:0.5
+                #00011:0101000100000000
+                #00012:01
+                #000D4:0000010000000000
+                #00008:0000000100000000
+                #00009:0001000000000000
+                #00111:00010001
+                """);
+            chart.SetBeatmap(beatmap, new BmsPracticeSettings { StartTime = 1437.5, EndTime = 1937.5 }, true);
+            chart.Viewport.Set(0, 1100);
+            chart.Zoom(1);
+        });
+        AddAssert("the last row ends at its bar line before the next measure's first note", () =>
+        {
+            var intervals = chart.ChildrenOfType<OsuSpriteText>().Where(text => text.Text.ToString().Contains('/')).ToArray();
+            return intervals.Select(text => text.Text.ToString()).SequenceEqual(new[]
+            {
+                BmsStrings.PracticeNoteInterval(1, 16).ToString(),
+                BmsStrings.PracticeNoteInterval(1, 8).ToString(),
+                BmsStrings.PracticeNoteInterval(5, 16).ToString(),
+            }) && intervals.Select(text => text.Y + 8).Zip(new[] { 0d, 125, 875 }, (y, time) => Math.Abs(y - positionAt(time)) < 0.01).All(matches => matches);
+        });
+        AddAssert("the measure number and opening interval share one text column", () =>
+        {
+            var labels = chart.ChildrenOfType<OsuSpriteText>().ToArray();
+            var measure = labels.Single(text => text.Text.Equals(BmsStrings.PracticeMeasure(1)) && text.X < chart.TimelineLeft);
+            var interval = labels.Single(text => text.Text.Equals(BmsStrings.PracticeNoteInterval(1, 16)));
+            return measure.X == interval.X && measure.Origin == interval.Origin
+                   && !measure.ScreenSpaceDrawQuad.AABBFloat.IntersectsWith(interval.ScreenSpaceDrawQuad.AABBFloat);
+        });
+    }
+
+    [Test]
+    public void ConvertedManiaShowsIntervalsAcrossTruncatedTimingPoints()
+    {
+        AddStep("show converted mania notes at a bar-line timing change", () =>
+        {
+            var source = new Beatmap
+            {
+                BeatmapInfo = new BeatmapInfo(new RulesetInfo { OnlineID = 3, ShortName = "mania" }, new BeatmapDifficulty { CircleSize = 7 }),
+                BeatmapVersion = 14,
+                HitObjects =
+                [
+                    new PracticeManiaNote { StartTime = 0 },
+                    new PracticeManiaNote { StartTime = 136 },
+                    new PracticeManiaNote { StartTime = 273 },
+                    new PracticeManiaNote { StartTime = 410 },
+                    new PracticeManiaNote { StartTime = 479 },
+                    new PracticeManiaNote { StartTime = 547 },
+                    new PracticeManiaNote { StartTime = 684 },
+                    new PracticeManiaNote { StartTime = 821 },
+                    new PracticeManiaNote { StartTime = 958 },
+                    new PracticeManiaNote { StartTime = 1499 },
+                ],
+            };
+            source.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 60000d / 219 });
+            source.ControlPointInfo.Add(1095, new TimingControlPoint { BeatLength = 60000d / 222 });
+            var beatmap = (BmsBeatmap)new BmsBeatmapConverter(source, new BmsRuleset()).Convert();
+            settings = new BmsPracticeSettings { StartTime = 0, EndTime = 1600 };
+            chart.SetBeatmap(beatmap, settings, true);
+            chart.Viewport.Set(0, 1600);
+            chart.Zoom(1);
+        });
+        AddAssert("the preview renders the sixteenth-note rows and eighth-note rows", () =>
+        {
+            var intervals = chart.ChildrenOfType<OsuSpriteText>()
+                .Where(text => text.Origin == Anchor.TopRight)
+                .Select(text => text.Text.ToString())
+                .ToArray();
+            return intervals.Count(text => text == BmsStrings.PracticeNoteInterval(1, 16).ToString()) == 2
+                   && intervals.Any(text => text == BmsStrings.PracticeNoteInterval(1, 8).ToString());
+        });
+    }
+
+    private sealed class PracticeManiaNote : HitObject, IHasColumn
+    {
+        /// <summary>Column assigned to this test note.</summary>
+        public int Column { get; set; } = 1;
     }
 
     [Test]
@@ -482,10 +575,11 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
             || text.Text.ToString() == BmsStrings.PracticeEndLine.ToString()), () => Is.EqualTo(2));
         AddAssert("all gutter text stays inside the chart", () => chart.ChildrenOfType<OsuSpriteText>().All(text =>
             chart.ScreenSpaceDrawQuad.AABBFloat.Contains(text.ScreenSpaceDrawQuad.AABBFloat)));
-        AddAssert("boundary details and measure labels do not overlap", () =>
+        AddAssert("gutter labels do not overlap", () =>
         {
-            var bounds = chart.ChildrenOfType<OsuSpriteText>().Select(text => text.ScreenSpaceDrawQuad.AABBFloat).OrderBy(rectangle => rectangle.Top).ToArray();
-            return bounds.Zip(bounds.Skip(1), (earlier, later) => earlier.Bottom <= later.Top + 0.01f).All(separate => separate);
+            var bounds = chart.ChildrenOfType<OsuSpriteText>().Select(text => text.ScreenSpaceDrawQuad.AABBFloat).ToArray();
+            return bounds.SelectMany((_, index) => bounds.Skip(index + 1), (left, right) => (left, right))
+                .All(pair => !pair.left.IntersectsWith(pair.right));
         });
         AddAssert("range lines remain at their exact time positions", () =>
         {

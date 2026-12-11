@@ -28,6 +28,7 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Practice;
 public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
 {
     private const float time_gutter = 48;
+    private const float gutter_label_spacing = 14;
     private const float miniature_width = 48;
     private const float density_width = 40;
     private const float overview_gap = 8;
@@ -39,6 +40,8 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
     private readonly Container labels = new();
     private readonly Dictionary<TouchSource, Vector2> touches = [];
     private readonly Dictionary<BmsHitObject, double> followingNoteIntervals = [];
+    /// <summary>Sorted, unique playable note-head times in milliseconds.</summary>
+    private double[] noteRows = [];
     private BmsBeatmap? beatmap;
     private BmsPracticeSettings settings = new();
     private BmsPracticeGrid grid = BmsPracticeGrid.Create(null);
@@ -119,12 +122,14 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
         settings = range;
         grid = BmsPracticeGrid.Create(value.TimingMap);
         followingNoteIntervals.Clear();
+        var rows = new HashSet<double>();
         foreach (var column in value.HitObjects.Where(note => note is not BmsLandmine and not BmsInvisibleNote).GroupBy(note => note.Column))
         {
             var following = double.PositiveInfinity;
             var current = double.PositiveInfinity;
             foreach (var note in column.OrderByDescending(note => note.StartTime))
             {
+                rows.Add(note.StartTime);
                 if (note.StartTime < current)
                 {
                     following = current;
@@ -133,6 +138,7 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
                 followingNoteIntervals[note] = following - note.StartTime;
             }
         }
+        noteRows = rows.Order().ToArray();
         var bounds = BmsPracticeBeatmap.GetTimeBounds(value);
         Viewport.SetBounds(bounds.StartTime, bounds.EndTime, resetView);
         density = new BmsPracticeDensity(value.HitObjects, bounds.StartTime, bounds.EndTime);
@@ -234,6 +240,7 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
         var selectionBottom = Math.Clamp(yAt(settings.StartTime), 0, DrawHeight);
         rectangle(time_gutter, selectionTop, chartRight - time_gutter, selectionBottom - selectionTop, accent.Opacity(0.10f));
         var boundaryLabels = boundaryLabelPositions();
+        var measureLabelPositions = new List<float>();
         var lastLabelY = float.NegativeInfinity;
         var minimumSpacing = Viewport.Duration * 4 / Math.Max(1, DrawHeight - 2 * edge_margin);
         foreach (var line in grid.VisibleLines(Viewport.Start, Viewport.End, minimumSpacing))
@@ -242,15 +249,19 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
             var lineHeight = line.IsMeasureLine ? 2 : 1;
             rectangle(time_gutter, y - lineHeight / 2f, chartRight - time_gutter, lineHeight,
                 Colour4.White.Opacity(line.IsMeasureLine ? 0.35f : 0.12f));
-            if (line.IsMeasureLine && Math.Abs(y - lastLabelY) >= 18
-                && !overlapsBoundaryLabel(y - 8, 13, boundaryLabels.Start) && !overlapsBoundaryLabel(y - 8, 13, boundaryLabels.End))
+            // Leave the opening note's interval above the bar line and place the measure number below it.
+            var labelY = y + 7;
+            if (line.IsMeasureLine && Math.Abs(labelY - lastLabelY) >= 18
+                && !overlapsBoundaryLabel(labelY, 11, boundaryLabels.Start) && !overlapsBoundaryLabel(labelY, 11, boundaryLabels.End))
             {
-                label(BmsStrings.PracticeMeasure(line.Measure + 1), 6, y - 8, Colour4.White.Opacity(0.7f), 13);
-                lastLabelY = y;
+                label(BmsStrings.PracticeMeasure(line.Measure + 1), time_gutter - 8, labelY, Colour4.White.Opacity(0.7f), 11, Anchor.TopRight);
+                measureLabelPositions.Add(labelY);
+                lastLabelY = labelY;
             }
         }
 
         var millisecondPrecision = beatmap.BeatmapInfo.Ruleset.OnlineID == 3;
+        drawNoteIntervals(millisecondPrecision, boundaryLabels, measureLabelPositions);
         foreach (var note in beatmap.HitObjects)
         {
             var end = note.GetEndTime();
@@ -290,6 +301,37 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
         drawDensity(DensityLeft);
         drawOverviewRange(DensityLeft, density_width, Viewport.Minimum, Viewport.Maximum);
         plot.Commit();
+    }
+
+    private void drawNoteIntervals(bool millisecondPrecision, (float Start, float End) boundaryLabels, List<float> measureLabelPositions)
+    {
+        if (!grid.HasLines)
+            return;
+
+        var first = Array.BinarySearch(noteRows, Viewport.Start);
+        if (first < 0)
+            first = ~first;
+
+        var lastLabelY = float.PositiveInfinity;
+        var colour = (Colour4)palette.Light2;
+        for (var i = first; i < noteRows.Length && noteRows[i] <= Viewport.End; i++)
+        {
+            var time = noteRows[i];
+            var y = yAt(time);
+            var labelY = y - 8;
+            if (lastLabelY - labelY < gutter_label_spacing
+                || overlapsBoundaryLabel(labelY, 11, boundaryLabels.Start) || overlapsBoundaryLabel(labelY, 11, boundaryLabels.End)
+                || measureLabelPositions.Exists(position => Math.Abs(position - labelY) < gutter_label_spacing))
+                continue;
+
+            var next = i + 1 < noteRows.Length ? noteRows[i + 1] : double.PositiveInfinity;
+            if (grid.GetNoteInterval(time, next, millisecondPrecision) is not { } fraction)
+                continue;
+
+            rectangle(time_gutter - 5, y - 0.5f, 5, 1, colour.Opacity(0.7f));
+            label(BmsStrings.PracticeNoteInterval(fraction.Numerator, fraction.Denominator), time_gutter - 8, labelY, colour, 11, Anchor.TopRight);
+            lastLabelY = labelY;
+        }
     }
 
     private float noteHeight(BmsHitObject note)
@@ -386,8 +428,8 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
             plot.Add(new BmsReplayVisualizer.PlotRectangle(new RectangleF(x, y, width, height), colour, outline));
     }
 
-    private void label(LocalisableString text, float x, float y, Colour4 colour, float size)
-        => labels.Add(new OsuSpriteText { Text = text, X = x, Y = y, Colour = colour, Font = OsuFont.GetFont(size: size) });
+    private void label(LocalisableString text, float x, float y, Colour4 colour, float size, Anchor origin = Anchor.TopLeft)
+        => labels.Add(new OsuSpriteText { Text = text, X = x, Y = y, Origin = origin, Colour = colour, Font = OsuFont.GetFont(size: size) });
 
     protected override bool OnScroll(ScrollEvent e)
     {

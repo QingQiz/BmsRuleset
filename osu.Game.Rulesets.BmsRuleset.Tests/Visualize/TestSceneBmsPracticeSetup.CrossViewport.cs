@@ -8,7 +8,6 @@ using osu.Framework.Testing;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
-using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Practice;
 using osu.Game.Tests.Beatmaps;
 using osuTK;
@@ -111,9 +110,9 @@ public partial class TestSceneBmsPracticeSetup
             && Math.Abs(setup.Settings.StartTime - targetStart) < 0.000001);
         AddAssert("separate close views create a range longer than sixty seconds", () => setup.Settings.EndTime - setup.Settings.StartTime,
             () => Is.GreaterThan(60000));
-        AddAssert("the chart only labels measures and boundary names", () => chart.ChildrenOfType<OsuSpriteText>().All(label =>
-            label.Text.Equals(BmsStrings.PracticeStartLine) || label.Text.Equals(BmsStrings.PracticeEndLine)
-            || label.Text.ToString().StartsWith("#", StringComparison.Ordinal)));
+        AddAssert("gutter labels stay clear of the note lanes", () => chart.ChildrenOfType<OsuSpriteText>()
+            .Where(label => label.X < chart.OverviewLeft)
+            .All(label => chart.ToLocalSpace(label.ScreenSpaceDrawQuad.TopRight).X < chart.TimelineLeft));
 
         AddStep("locate the fixed start", () =>
         {

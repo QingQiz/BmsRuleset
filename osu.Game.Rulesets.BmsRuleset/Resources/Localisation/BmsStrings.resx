@@ -547,6 +547,9 @@
   <data name="practice_measure" xml:space="preserve">
     <value>#{0}</value>
   </data>
+  <data name="practice_note_interval" xml:space="preserve">
+    <value>{0}/{1}</value>
+  </data>
   <data name="practice_density_window" xml:space="preserve">
     <value>{0}–{1} · {2:0.0} notes/s</value>
   </data>
