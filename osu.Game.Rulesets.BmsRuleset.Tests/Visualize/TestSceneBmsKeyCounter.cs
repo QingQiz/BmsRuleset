@@ -118,9 +118,11 @@ public partial class TestSceneBmsKeyCounter : BmsPlayerTestScene
             release();
             frames(80, 100, 200, 400);
             var display = Player.HUDOverlay.ChildrenOfType<BmsKeyCounterDisplay>().Single();
+            var counters = display.ChildrenOfType<KeyCounter>().ToArray();
             Assert.Multiple(() =>
             {
-                Assert.That(display.ChildrenOfType<KeyCounter>(), Is.All.InstanceOf<BmsKeyCounter>());
+                Assert.That(counters, Is.All.InstanceOf<BmsKeyCounter>());
+                Assert.That(counters.Select(keyCounter => keyCounter.Trigger.Name), Is.EqualTo(new[] { "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8" }));
                 Assert.That(display.Anchor, Is.EqualTo(Anchor.BottomRight));
                 Assert.That(display.Origin, Is.EqualTo(Anchor.BottomRight));
                 Assert.That(display.Position, Is.EqualTo(new Vector2(-36, -66)));

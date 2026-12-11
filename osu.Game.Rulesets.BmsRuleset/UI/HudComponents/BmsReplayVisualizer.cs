@@ -150,7 +150,14 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
         subscriptions.Clear();
         liveInputs.Clear();
 
-        foreach (var trigger in inputController!.Triggers.OfType<KeyCounterActionTrigger<BmsAction>>())
+        var actionTriggers = inputController!.Triggers.SelectMany<InputTrigger, KeyCounterActionTrigger<BmsAction>>(trigger => trigger switch
+        {
+            BmsScratchCounterTrigger scratch => [scratch.Primary, scratch.Reverse],
+            KeyCounterActionTrigger<BmsAction> key => [key],
+            _ => [],
+        });
+
+        foreach (var trigger in actionTriggers)
         {
             if (BmsKeyBindingConfiguration.ActionToColumn(trigger.Action, layout) is not { } column || column >= columnCount)
                 continue;

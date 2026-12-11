@@ -5,6 +5,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Primitives;
+using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
@@ -19,6 +20,7 @@ using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.HUD;
 using osu.Game.Tests.Visual;
 using osuTK;
 
@@ -283,6 +285,41 @@ public partial class TestSceneBmsReplayVisualizer : BmsPlayerTestScene
         AddAssert("cached release replaces held rectangle across buckets", () => cachedRectangles(cachedVisualizer).Any(rectangle =>
             rectangle.Kind == BmsReplayVisualizer.TimelineKind.Input && rectangle.TopTime == 15000 && rectangle.BottomTime == 2000) &&
             cachedRectangles(cachedVisualizer).All(rectangle => rectangle.Kind != BmsReplayVisualizer.TimelineKind.HeldInput));
+    }
+
+    [Test]
+    public void TestLiveScratchDirectionsShareCounterAndKeepBothStrokes()
+    {
+        AddStep("load live 7K player", () =>
+        {
+            layout = BmsLayoutVariant.Bme7K;
+            useReplay = false;
+            LoadPlayer();
+        });
+        AddUntilStep("live player started", () => Player.IsLoaded && Player.Alpha == 1 && Player.DrawableRuleset.FrameStableClock.CurrentTime >= 0);
+        AddStep("add live input visualizer", () => Player.HUDOverlay.Add(visualizer = new BmsReplayVisualizer
+        {
+            Colour = ColourInfo.GradientHorizontal(Colour4.Cyan, Colour4.White),
+        }));
+        AddUntilStep("HUD loaded", () => visualizer.IsLoaded && Player.HUDOverlay.ChildrenOfType<BmsKeyCounterDisplay>().Any(display => display.IsLoaded));
+
+        AddStep("press both directions and release one at a time", () =>
+        {
+            var counter = Player.HUDOverlay.ChildrenOfType<BmsKeyCounterDisplay>().Single().ChildrenOfType<KeyCounter>()
+                .Single(keyCounter => keyCounter.Trigger.Name == "B1");
+            var input = ((BmsInputManager)((BmsDrawableRuleset)Player.DrawableRuleset).KeyBindingInputManager).KeyBindingContainer;
+            var startCount = counter.CountPresses.Value;
+
+            input.TriggerPressed(BmsAction.Scratch);
+            input.TriggerPressed(BmsAction.ScratchReverse);
+            input.TriggerReleased(BmsAction.Scratch);
+            Assert.That(counter.CountPresses.Value, Is.EqualTo(startCount + 2));
+            Assert.That(counter.IsActive.Value, Is.True);
+
+            input.TriggerReleased(BmsAction.ScratchReverse);
+            Assert.That(counter.IsActive.Value, Is.False);
+        });
+        AddUntilStep("both scratch strokes displayed", () => primitives().Count(drawable => drawable.Kind == BmsReplayVisualizer.PlotElementKind.Input) == 2);
     }
 
     private BmsReplayVisualizer.PlotRectangle[] primitives() => visualizer.Plot.Rectangles.ToArray();
