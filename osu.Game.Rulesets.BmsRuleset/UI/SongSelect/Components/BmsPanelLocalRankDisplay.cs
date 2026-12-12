@@ -205,12 +205,11 @@ internal partial class BmsPanelLocalRankDisplay : CompositeDrawable
                 .Where(s => s.BeatmapHash == beatmapHash && !s.DeletePending)
                 .AsEnumerable()
                 .Where(s => s.UserID == userId || s.UserID <= 1)
-                .ForRuleset(rulesetShortName, currentBeatmap)
-                .ToArray();
+                .ForRuleset(rulesetShortName, currentBeatmap);
 
             if (rulesetShortName == Constant.SHORT_NAME && mods != null)
             {
-                var selection = select(scores, mods);
+                var selection = BmsLampScoreSelector.SelectPanelResult(scores, mods);
                 return (selection.Rank, Lamp: (BmsLamp?)BmsLampCalculator.Calculate(selection.Score));
             }
 
@@ -242,19 +241,6 @@ internal partial class BmsPanelLocalRankDisplay : CompositeDrawable
         scoreQueryCancellation?.Cancel();
         scoreQueryCancellation?.Dispose();
         scoreQueryCancellation = null;
-    }
-
-    private static (ScoreInfo? Score, ScoreRank? Rank) select(IEnumerable<ScoreInfo> scores, IReadOnlyList<Mod> selectedMods)
-    {
-        var scoreList = scores as ScoreInfo[] ?? scores.ToArray();
-        var score = BmsLampScoreSelector.SelectBest(scoreList, selectedMods);
-        var rank = scoreList
-            .Where(s => BmsLampScoreSelector.MatchesSelectedMods(s, selectedMods))
-            .Select(s => (ScoreRank?)s.Rank)
-            .DefaultIfEmpty()
-            .Max();
-
-        return (score, rank);
     }
 
     protected override void Dispose(bool isDisposing)

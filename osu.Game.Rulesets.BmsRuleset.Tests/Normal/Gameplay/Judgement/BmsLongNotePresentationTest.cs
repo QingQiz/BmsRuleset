@@ -54,9 +54,9 @@ public class BmsLongNotePresentationTest
         run.Release(1050);
         run.Repress(next.StartTime);
 
-        var part = run.Column.GetNote(next).Parts.Single(part => part.Part == (nextIsLongNote ? NoteParts.HEAD : NoteParts.TAP));
+        var part = run.Engine.GetNote(next).Parts.Single(part => part.Part == (nextIsLongNote ? NoteParts.HEAD : NoteParts.TAP));
         Assert.That(part.Resolved, Is.True);
-        var result = nextIsLongNote ? run.Column.Profile.HitResultFor(part.Result) : run.Output.GetMainResult(next).Type;
+        var result = nextIsLongNote ? run.Engine.Compiled.Profile.HitResultFor(part.Result) : run.Output.GetMainResult(next).Type;
         Assert.That(result, Is.EqualTo(HitResult.Perfect));
     }
 
@@ -114,7 +114,6 @@ public class BmsLongNotePresentationTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = layout,
-            TotalColumns = layout == BmsLayoutVariant.Popn9K ? 9 : 8,
             Rank = 2,
             LockedLongNoteMode = mode,
         };
@@ -192,7 +191,7 @@ public class BmsLongNotePresentationTest
         run.Press(1000);
         run.Release(1490, 1501);
 
-        Assert.That(run.Column.GetNote(run.Note).Parts[2].Time / 1000.0, Is.EqualTo(1490));
+        Assert.That(run.Engine.GetNote(run.Note).Parts[2].Time / 1000.0, Is.EqualTo(1490));
         Assert.That(run.Presentation(false, 1501).Retired, Is.True);
     }
 

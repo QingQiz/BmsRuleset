@@ -29,6 +29,19 @@ public enum HoldDropMode
     Grace,
 }
 
+/// <summary>Fate of the remaining hold when its head expires without an input.</summary>
+public enum MissedHeadMode
+{
+    /// <summary>Immediately settle the tail as a missed head.</summary>
+    Resolve,
+
+    /// <summary>Keep the tail scheduled without allowing a new press to recover the hold.</summary>
+    Continue,
+
+    /// <summary>Allow a subsequent press to resume holding and judge the tail.</summary>
+    Recover,
+}
+
 /// <summary>Explains why the tail was resolved, allowing scoring and state projections to distinguish completion, timeout and interruption.</summary>
 /// <remarks>This describes the tail decision only. Sustained body processing or resolved-head input windows can remain active afterwards.</remarks>
 public enum HoldResolution
@@ -99,11 +112,11 @@ public sealed record HoldConfiguration(
     HoldDropMode DropMode,
     Func<HoldEvaluation, NoteEmission?> ResolveResult)
 {
-    /// <summary>Allows a press after a missed head to resume holding and makes tail judgement available. Defaults to false.</summary>
-    public bool RecoverMissedHead { get; init; }
+    /// <summary>Head timeout policy. By default the tail settles immediately with the missed head.</summary>
+    public MissedHeadMode MissedHead { get; init; }
 
-    /// <summary>Keeps the tail pending under its own settlement rules when the head expires. Defaults to false.</summary>
-    public bool ContinueAfterMissedHead { get; init; }
+    /// <summary>Optional non-consuming results, recovery and post-settlement input policy for the head.</summary>
+    public EmptyInputPolicy? EmptyInput { get; init; }
 
     /// <summary>Duration in microseconds for a grace-mode regrab or repeat press. The timer starts at the later of the input and head times. Defaults to zero.</summary>
     public long Grace { get; init; }
@@ -135,20 +148,11 @@ public sealed record HoldConfiguration(
     /// <summary>Input ordering for head expiry, release-mode tail expiry and drop-deadline timers. Defaults to <see cref="TimerOrder.BeforeInput"/>.</summary>
     public TimerOrder PassiveOrder { get; init; } = TimerOrder.BeforeInput;
 
-    /// <summary>Head-window results emitted as empty judgements while the head remains pending. Defaults to an empty set.</summary>
-    public ImmutableHashSet<ResultId> NonResolvingHeadResults { get; init; } = ImmutableHashSet<ResultId>.Empty;
-
     /// <summary>Accepted head results that immediately settle the tail. Defaults to an empty set.</summary>
     public ImmutableHashSet<ResultId> TerminalHeadResults { get; init; } = ImmutableHashSet<ResultId>.Empty;
 
     /// <summary>The body balance policy for sustained holds. Null disables balance tracking and emissions.</summary>
     public HoldBalance? Balance { get; init; }
-
-    /// <summary>Maps a head-window or post-settlement empty result to its input arbitration priority. Null uses priority 1.</summary>
-    public Func<ResultId, int>? CandidatePriority { get; init; }
-
-    /// <summary>Head-relative press windows in microseconds that emit an empty judgement after tail settlement. Null disables these windows.</summary>
-    public TimingWindows? ResolvedHeadWindows { get; init; }
 
     /// <summary>Duration in microseconds to wait for a regrab after an eligible early release. Zero disables deferral.</summary>
     public long ReleaseGrace { get; init; }
@@ -156,14 +160,8 @@ public sealed record HoldConfiguration(
     /// <summary>In-window results whose early release is eligible for deferral when <see cref="ReleaseGrace"/> is positive. Defaults to an empty set.</summary>
     public ImmutableHashSet<ResultId> DeferredReleaseResults { get; init; } = ImmutableHashSet<ResultId>.Empty;
 
-    /// <summary>After an empty judgement on the pending head, allows only recovery results and suppresses the head expiry penalty. Defaults to false.</summary>
-    public bool SuppressRepeatedMistakes { get; init; }
-
-    /// <summary>Also suppresses the tail emission's penalty on missed-head settlement when repeated-mistake suppression applies. Defaults to false.</summary>
+    /// <summary>Also suppresses the tail emission's penalty on missed-head settlement when the head has already incurred a penalty. Defaults to false.</summary>
     public bool SuppressMissedHeadPenalty { get; init; }
-
-    /// <summary>Head results that may still be selected after a recorded mistake when repeated-mistake suppression is active. Defaults to an empty set.</summary>
-    public ImmutableHashSet<ResultId> RecoveringHeadResults { get; init; } = ImmutableHashSet<ResultId>.Empty;
 }
 
 /// <summary>The runtime state of a hold and any remaining body or empty-judgement processing.</summary>

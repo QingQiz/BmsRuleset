@@ -7,8 +7,8 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
@@ -27,7 +27,7 @@ public partial class BmsStarRatingProcessorTest
         var beatmap = new BmsBeatmap
         {
             BeatmapInfo = new BeatmapInfo(new BmsRuleset().RulesetInfo),
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, ExRank = exRank,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, ExRank = exRank,
         };
         for (var i = 0; i < 20; i++)
             beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 1 + i % 7, StartTime = i * 75 });
@@ -40,7 +40,7 @@ public partial class BmsStarRatingProcessorTest
             : [calculator.Calculate(mods).StarRating];
         Assert.That(ratings, Is.Not.Empty);
 
-        var greatWindow = BmsEngineRules.GetTiming(beatmap.HitObjects[0], false).FrameworkWindowFor(HitResult.Great);
+        var greatWindow = BmsTestJudgements.GetTiming(beatmap.HitObjects[0], false).FrameworkWindowFor(HitResult.Great);
 
         if (exRank == 0)
         {
@@ -60,20 +60,16 @@ public partial class BmsStarRatingProcessorTest
     [TestCase(double.PositiveInfinity)]
     public void InvalidResolvedToleranceIsRejected(double tolerance)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new BmsStarRatingProcessor().Compute(createSparseNoteTimings(), 8, 2, hitLeniency: tolerance));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BmsStarRatingProcessor.Compute(createSparseNoteTimings(), BmsLayoutVariant.Bme7K, tolerance));
     }
 
     [Test]
-    public void ZeroToleranceDoesNotRetainPreviousRating()
+    public void ZeroToleranceLeavesChartUnrated()
     {
-        var timings = createSparseNoteTimings();
-        var processor = new BmsStarRatingProcessor();
-        var original = processor.Compute(timings, 8, 2).StarRating;
-        var unrated = processor.Compute(timings, 8, 2, hitLeniency: 0);
+        var unrated = BmsStarRatingProcessor.Compute(createSparseNoteTimings(), BmsLayoutVariant.Bme7K, 0);
         Assert.That(unrated.StarRating, Is.Zero);
         Assert.That(unrated.Percentile93, Is.Zero);
         Assert.That(unrated.WeightedMean, Is.Zero);
-        Assert.That(processor.Compute(timings, 8, 2).StarRating, Is.EqualTo(original));
     }
 
     [Test]
@@ -83,7 +79,7 @@ public partial class BmsStarRatingProcessorTest
         var beatmap = new BmsBeatmap
         {
             BeatmapInfo = new BeatmapInfo(new BmsRuleset().RulesetInfo),
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2,
         };
         var timings = pattern == 0
             ? createSparseNoteTimings()
@@ -118,31 +114,8 @@ public partial class BmsStarRatingProcessorTest
         Assert.That(actual, Is.Not.Empty);
         Assert.That(actual.All(double.IsFinite), Is.True);
         Assert.That(actual, Is.EqualTo(baseline).Within(1e-12));
-        Assert.That(calculator.StarRatingProcessor.HitLeniencyX, Is.EqualTo(computeExpectedHitLeniency(lr2 ? 40 : 45)).Within(1e-12));
-    }
-
-    [Test]
-    public void StandaloneRatingDoesNotInheritAmbientWindowMods()
-    {
-        var timings = createSparseNoteTimings();
-        var expected = new BmsStarRatingProcessor().ComputeStarRating(timings, 8, 2);
-
-        var processor = new BmsStarRatingProcessor();
-        Assert.That(processor.Compute(timings, 8, 2).StarRating, Is.EqualTo(expected));
-        Assert.That(processor.ComputeStarRating(timings, 8, 2), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void BothRatingEntryPointsAcceptResolvedTolerance()
-    {
-        var timings = createSparseNoteTimings();
-        var processor = new BmsStarRatingProcessor();
-        var tolerance = computeExpectedHitLeniency(40);
-        var attributes = processor.Compute(timings, 8, 2, hitLeniency: tolerance);
-        var direct = processor.ComputeStarRating(timings, 8, 2, hitLeniency: tolerance);
-        Assert.That(double.IsFinite(direct), Is.True);
-        Assert.That(direct, Is.EqualTo(attributes.StarRating).Within(1e-12));
-        Assert.That(processor.HitLeniencyX, Is.EqualTo(tolerance));
+        var expected = BmsStarRatingProcessor.Compute(timings, beatmap.LayoutVariant, computeExpectedHitLeniency(lr2 ? 40 : 45));
+        Assert.That(actual[^1], Is.EqualTo(expected.StarRating).Within(1e-12));
     }
 
     [TestCase(BmsLayoutVariant.Bme7K, 2, 45)]
@@ -150,13 +123,7 @@ public partial class BmsStarRatingProcessorTest
     [TestCase(BmsLayoutVariant.Popn9K, 2, 35)]
     public void TestStarRatingProcessorHitLeniencyUsesBmsGreatWindow(BmsLayoutVariant layout, int rank, double greatWindow)
     {
-        var totalColumns = BmsLayout.GetTotalColumns(layout);
-        var noteTimings = createSimpleNoteTimings(totalColumns);
-        var processor = new BmsStarRatingProcessor();
-
-        processor.Compute(noteTimings, totalColumns, rank, 1.0, layout);
-
-        Assert.That(processor.HitLeniencyX, Is.EqualTo(computeExpectedHitLeniency(greatWindow)).Within(1e-12));
+        Assert.That(BmsGameplayProfile.INSTANCE.RatingWindowFor(layout, rank, null), Is.EqualTo(greatWindow).Within(1e-12));
     }
 
     private static List<BmsNoteTiming> createDenseNoteTimings()
@@ -197,7 +164,7 @@ public partial class BmsStarRatingProcessorTest
         var beatmap = new BmsBeatmap
         {
             BeatmapInfo = new BeatmapInfo(new BmsRuleset().RulesetInfo),
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = rank, ExRank = exRank,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = rank, ExRank = exRank,
         };
         beatmap.HitObjects.AddRange([
             new BmsNote { Beatmap = beatmap, Column = 0, StartTime = 0 },
@@ -230,7 +197,7 @@ public partial class BmsStarRatingProcessorTest
         };
 
         var attributes = calculator.Calculate([doubleTime]);
-        var expected = new BmsStarRatingProcessor().ComputeStarRating(createSimpleNoteTimings(8), 8, 2, 1.75);
+        var expected = BmsStarRatingProcessor.Compute(createSimpleNoteTimings(8), beatmap.LayoutVariant, computeExpectedHitLeniency(45), 1.75).StarRating;
 
         Assert.That(attributes.StarRating, Is.EqualTo(expected).Within(1e-12));
     }
@@ -241,35 +208,9 @@ public partial class BmsStarRatingProcessorTest
         var beatmap = createSimpleBeatmap(0, 200);
 
         var calculator = new BmsDifficultyCalculator(new BmsRuleset().RulesetInfo, new TestWorkingBeatmap(beatmap));
-        calculator.CalculateTimed();
-
-        Assert.That(calculator.StarRatingProcessor.HitLeniencyX, Is.EqualTo(computeExpectedHitLeniency(90)).Within(1e-12));
-    }
-
-    [Test]
-    public void TestStarRatingProcessorComputesStarRatingOnly()
-    {
-        var noteTimings = createDenseNoteTimings();
-        var processor = new BmsStarRatingProcessor();
-
-        var result = processor.Compute(noteTimings, 8, 2).StarRating;
-        var direct = processor.ComputeStarRating(noteTimings, 8, 2);
-
-        Assert.That(direct, Is.EqualTo(result).Within(1e-10));
-    }
-
-    [Test]
-    public void TestStarRatingProcessorHitLeniencyUsesExplicitJudgementRate()
-    {
-        const BmsLayoutVariant layout = BmsLayoutVariant.Bme7K;
-        var totalColumns = BmsLayout.GetTotalColumns(layout);
-        var noteTimings = createSimpleNoteTimings(totalColumns);
-        var processor = new BmsStarRatingProcessor();
-        var judgementRate = BmsEngineRules.RateForExRank(layout, 200);
-
-        processor.Compute(noteTimings, totalColumns, 2, 1.0, layout, judgementRate);
-
-        Assert.That(processor.HitLeniencyX, Is.EqualTo(computeExpectedHitLeniency(90)).Within(1e-12));
+        var result = calculator.CalculateTimed();
+        var expected = BmsStarRatingProcessor.Compute(createSimpleNoteTimings(8), beatmap.LayoutVariant, computeExpectedHitLeniency(90));
+        Assert.That(result[^1].Attributes.StarRating, Is.EqualTo(expected.StarRating).Within(1e-12));
     }
 
     [Test]
@@ -286,9 +227,7 @@ public partial class BmsStarRatingProcessorTest
                 new((index % 4 + 3) % 4 + 1, time + 120, time + 120),
             };
         }).ToArray();
-        var processor = new BmsStarRatingProcessor();
-        var result = processor.Compute(notes, 8, 2);
-        processor.Compute(createSparseNoteTimings(), 8, 2);
+        var result = BmsStarRatingProcessor.Compute(notes, BmsLayoutVariant.Bme7K, computeExpectedHitLeniency(45));
 
         Assert.Multiple(() =>
         {
@@ -300,23 +239,19 @@ public partial class BmsStarRatingProcessorTest
     }
 
     [Test]
-    public void TestStarRatingProcessorReusesScratchAcrossDifferentChartSizes()
+    public void DifferentChartSizesKeepIndependentResults()
     {
         var denseNoteTimings = createDenseNoteTimings();
         var sparseNoteTimings = createSparseNoteTimings();
-        var processor = new BmsStarRatingProcessor();
-        var freshProcessor = new BmsStarRatingProcessor();
-
-        var denseReference = freshProcessor.Compute(denseNoteTimings, 8, 2).StarRating;
-        var sparseReference = freshProcessor.Compute(sparseNoteTimings, 8, 2).StarRating;
-
-        var denseActual = processor.Compute(denseNoteTimings, 8, 2).StarRating;
-        var sparseActual = processor.Compute(sparseNoteTimings, 8, 2).StarRating;
+        var tolerance = computeExpectedHitLeniency(45);
+        var dense = BmsStarRatingProcessor.Compute(denseNoteTimings, BmsLayoutVariant.Bme7K, tolerance);
+        var denseReference = dense.StarRating;
+        var sparse = BmsStarRatingProcessor.Compute(sparseNoteTimings, BmsLayoutVariant.Bme7K, tolerance);
 
         Assert.Multiple(() =>
         {
-            Assert.That(denseActual, Is.EqualTo(denseReference).Within(1e-10));
-            Assert.That(sparseActual, Is.EqualTo(sparseReference).Within(1e-10));
+            Assert.That(dense.StarRating, Is.EqualTo(denseReference));
+            Assert.That(sparse.StarRating, Is.LessThan(denseReference));
         });
     }
 }

@@ -25,7 +25,7 @@ public partial class TestSceneBmsInvisibleNote : BmsPlayerTestScene
 {
     private BmsRulesetConfigManager config => (BmsRulesetConfigManager)RulesetConfigs.GetConfigFor(new BmsRuleset())!;
 
-    private BmsInvisibleNoteLayer? layer => ((BmsColumn)Playfield.Stage.Columns[1]).InvisibleNoteLayer;
+    private BmsInvisibleNoteLayer? layer => Playfield.Stage.Columns[1].InvisibleNoteLayer;
 
     protected override TestPlayer CreatePlayer(Ruleset ruleset)
         => CreateBmsPlayer(_ => [new BmsReplayFrame(0), new BmsReplayFrame(60000)]);
@@ -35,7 +35,6 @@ public partial class TestSceneBmsInvisibleNote : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             InvisibleNotes = [new BmsInvisibleNote { StartTime = 5000, Column = 1 }],
             HitObjects = [new BmsNote { StartTime = 30000, Column = 2 }],
         };
@@ -115,7 +114,7 @@ public partial class TestSceneBmsInvisibleNote : BmsPlayerTestScene
                 var before = ((IEnumerable<BmsInvisibleNoteLayer.Marker>)field.GetValue(node)!).ToArray();
                 Assert.That(before, Has.Length.EqualTo(1));
                 var scroll = Playfield.ScrollController;
-                var column = (BmsColumn)Playfield.Stage.Columns[1];
+                var column = Playfield.Stage.Columns[1];
                 var position = scroll.GetVisualScrollPosition(5000, Playfield.Beatmap.InvisibleNotes[0].ScrollPositionAtStartTime);
                 var expectedY = drawable.DrawHeight - column.HitTargetPosition - (float)((position - scroll.CurrentScrollPosition) * scroll.ScrollCoordinateScale(drawable.DrawHeight, column.HitTargetPosition));
                 Assert.That(before[0].Y, Is.EqualTo(expectedY).Within(.001));

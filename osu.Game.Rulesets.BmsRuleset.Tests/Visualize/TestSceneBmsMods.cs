@@ -17,7 +17,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Replays;
@@ -84,8 +83,8 @@ public partial class TestSceneBmsMods : BmsPlayerTestScene
         AddAssert("scratch LN is automatically held", () =>
         {
             var note = Playfield.Beatmap.HitObjects.OfType<BmsLongNote>().Single(hold => hold.StartTime == head && hold.Column == 0);
-            var judgement = ((BmsColumn)Playfield.Stage.Columns[note.Column]).Judgements;
-            return judgement.PressedDirections != 0 && judgement.GetLongNoteState(note).HeadJudged;
+            var judgement = Playfield.Stage.Columns[note.Column].Judgements;
+            return Playfield.Stage.Columns[note.Column].IsPressed && judgement.GetLongNoteState(note).HeadJudged;
         });
 
         AddStep("advance across the scratch tail", () => Player.GameplayClockContainer.Seek(end));

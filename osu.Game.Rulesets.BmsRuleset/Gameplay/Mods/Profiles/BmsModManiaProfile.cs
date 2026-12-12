@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using RhythmEngine.Core;
 using RhythmEngine.Profiles.Common;
 using RhythmEngine.Profiles.Mania;
 using osu.Framework.Allocation;
@@ -10,14 +9,15 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.Online.API;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Randomisation;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
-using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -71,6 +71,39 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
     ];
 
     public IScoreSelectionRule ScoreSelectionRule => BmsModTypeScoreSelectionRule<BmsModManiaProfile>.REDUCTION;
+
+    internal static Mod[] FromNativeScore(Mod[] mods)
+    {
+        var difficulty = mods.OfType<ModDifficultyAdjust>().FirstOrDefault();
+        return
+        [
+            .. mods.Select(toDisplayMod),
+            new BmsModHideScratch(),
+            new BmsModManiaProfile
+            {
+                OverallDifficulty = { Value = difficulty?.OverallDifficulty.Value },
+                DrainRate = { Value = difficulty?.DrainRate.Value },
+            },
+        ];
+    }
+
+    // Only translate shared meanings. Mania NR (No Release) is unrelated to BMS NR (Note Random).
+    private static Mod toDisplayMod(Mod mod) => mod.Acronym switch
+    {
+        "DT" or "HT" or "MR" or "IN" or "AT" => new APIMod(mod).ToMod(new BmsRuleset()),
+        "NC" when mod is ModNightcore nc => new BmsModDoubleTime { SpeedChange = { Value = nc.SpeedChange.Value }, AdjustPitch = { Value = true } },
+        "DC" when mod is ModDaycore dc => new BmsModHalfTime { SpeedChange = { Value = dc.SpeedChange.Value }, AdjustPitch = { Value = true } },
+        "CS" => new BmsModConstant(),
+        "RD" when mod is ModRandom { Seed.Value: int seed } => maniaLaneOrder(seed),
+        _ => mod,
+    };
+
+    private static BmsModLaneRandom maniaLaneOrder(int seed)
+    {
+        // Mania sorts by seeded random keys; a BMS shuffle with the same seed would change lanes.
+        var random = new Random(seed);
+        return new BmsModLaneRandom { LaneOrder = { Value = string.Join(',', Enumerable.Range(1, 7).OrderBy(_ => random.Next()).Prepend(0)) } };
+    }
 
     GameplayProfile IApplicableToGameplayProfile.ApplyToGameplayProfile(GameplayProfile profile, IEnumerable<Mod> mods)
     {
@@ -143,8 +176,16 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
         }
     }
 
-    private sealed class ManiaGameplayProfile(float? overallDifficulty, float? drainRate, bool useLazer, double clockRate, bool classicHitWindows) : GameplayProfile
+    private sealed class ManiaGameplayProfile(float? overallDifficulty, float? drainRate, bool useLazer, double clockRate, bool classicHitWindows)
+        : GameplayProfile(useLazer ? ManiaProfiles.LazerResults : ManiaProfiles.StableResults, hit_results)
     {
+        /// <summary>Stable and lazer store their distinct break events in the same ComboBreak slot.</summary>
+        private static readonly HitResultMap hit_results = new([
+            (ManiaResults.PERFECT, HitResult.Perfect), (ManiaResults.GREAT, HitResult.Great), (ManiaResults.GOOD, HitResult.Good),
+            (ManiaResults.OK, HitResult.Ok), (ManiaResults.MEH, HitResult.Meh), (ManiaResults.MISS, HitResult.Miss),
+            (ManiaResults.HOLD_TICK, HitResult.LargeTickHit), (ManiaResults.COMBO_BREAK, HitResult.ComboBreak),
+        ], (ManiaResults.HOLD_BREAK, HitResult.ComboBreak));
+
         private static float originalOd(IBeatmapInfo beatmapInfo)
             => beatmapInfo is { Ruleset.OnlineID: 3 } ? beatmapInfo.Difficulty.OverallDifficulty : default_difficulty;
 
@@ -174,96 +215,17 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
             };
         }
 
-        internal override IEnumerable<KeyValuePair<HitResult, int>> MaximumAuxiliaryResults(ChartNote note)
-            => !useLazer && ManiaProfiles.GetStableHoldTicks(note) is > 0 and var ticks ? [new(HitResult.LargeTickHit, ticks)] : [];
-
         internal override double RatingWindowFor(BmsBeatmap beatmap)
             => ManiaProfiles.CreateHitWindows(new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), ClassicHitWindows: classicHitWindows), !useLazer)
                 .Entries.Single(window => window.Result == ManiaResults.GREAT).Late / 1000.0;
 
-        internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
-                                                                                    Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
+        internal override CompiledProfile Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+                                                  Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
         {
             var options = new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), drainRate ?? originalHp(beatmap.BeatmapInfo), ClockRate: clockRate, ClassicHitWindows: classicHitWindows, FrameJudgements: useLazer);
-            var profile = useLazer ? ManiaProfiles.CreateLazer(source, options) : ManiaProfiles.CreateStable(source, options);
-            return (profile.Chart, profile.Configuration, profile.HoldPresentation!);
+            return useLazer ? ManiaProfiles.CreateLazer(source, options) : ManiaProfiles.CreateStable(source, options);
         }
-
-        internal override HitResult HitResultFor(ResultId? result) => result switch
-        {
-            null => HitResult.None,
-            var id when id == ManiaResults.PERFECT => HitResult.Perfect,
-            var id when id == ManiaResults.GREAT => HitResult.Great,
-            var id when id == ManiaResults.GOOD => HitResult.Good,
-            var id when id == ManiaResults.OK => HitResult.Ok,
-            var id when id == ManiaResults.MEH => HitResult.Meh,
-            var id when id == ManiaResults.MISS => HitResult.Miss,
-            var id when id == ManiaResults.HOLD_TICK => HitResult.LargeTickHit,
-            var id when id == ManiaResults.COMBO_BREAK || id == ManiaResults.HOLD_BREAK => HitResult.ComboBreak,
-            _ => throw new ArgumentOutOfRangeException(nameof(result), result, @"Undefined mania result."),
-        };
-
-        private static ResultId resultId(HitResult result) => result switch
-        {
-            HitResult.Perfect => ManiaResults.PERFECT,
-            HitResult.Great => ManiaResults.GREAT,
-            HitResult.Good => ManiaResults.GOOD,
-            HitResult.Ok => ManiaResults.OK,
-            HitResult.Meh => ManiaResults.MEH,
-            HitResult.Miss => ManiaResults.MISS,
-            _ => throw new ArgumentOutOfRangeException(nameof(result)),
-        };
-
-        internal override int AccuracyValue(HitResult result)
-            => result is HitResult.Perfect or HitResult.Great or HitResult.Good or HitResult.Ok or HitResult.Meh or HitResult.Miss
-                ? (int)(useLazer ? ManiaProfiles.GetLazerResultValue(resultId(result)) : ManiaProfiles.GetStableResultValue(resultId(result))).Accuracy
-                : 0;
-
-        internal override ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results)
-            => ToRank(ManiaProfiles.GradeFor(accuracy, results.Where(pair => pair.Key is HitResult.Perfect or HitResult.Great or HitResult.Good or HitResult.Ok or HitResult.Meh or HitResult.Miss)
-                .ToDictionary(pair => resultId(pair.Key), pair => pair.Value)));
-
-        internal override double AccuracyCutoffFromRank(ScoreRank rank) => ManiaProfiles.Grades.CutoffFor(ToGrade(rank));
-
-        internal override LocalisableString ScoreLabel => BmsStrings.ResultScore;
-
-        internal override double? StoredScore(ScoreInfo score, double? knownMaximum = null) => score.TotalScoreWithoutMods;
-
-        // Aggregate results sum several standardised scores; ScoreInfo does not store their total maximum.
-        internal override double? StoredMaximumScore(ScoreInfo score) => null;
-
-        internal override LocalisableString RankLabel(ScoreRank rank) => BmsStrings.RankLetter(rank switch
-        {
-            ScoreRank.X or ScoreRank.XH => "ss",
-            ScoreRank.S or ScoreRank.SH => "s",
-            ScoreRank.A => "a",
-            ScoreRank.B => "b",
-            ScoreRank.C => "c",
-            ScoreRank.D => "d",
-            _ => "f",
-        });
 
         internal override LocalisableString JudgementLabel(HitResult result) => BmsStrings.ManiaJudgement(result);
-
-        internal override BmsLamp LampFor(ScoreInfo score)
-        {
-            if (score.Rank == ScoreRank.F)
-                return BmsLamp.Failed;
-
-            // Stable tick totals depend on press/release offsets, so full combo is determined by breaks.
-            var maximumCombo = score.GetMaximumAchievableCombo();
-            if (maximumCombo == 0 || (useLazer && score.MaxCombo != maximumCombo)
-                                  || score.Statistics.GetValueOrDefault(HitResult.ComboBreak) > 0
-                                  || score.Statistics.GetValueOrDefault(HitResult.Miss) > 0)
-                return BmsLamp.Clear;
-
-            var played = score.Statistics.Where(pair => pair.Value > 0 && pair.Key.IsBasic()).Select(pair => pair.Key).ToArray();
-            if (played.Length > 0 && played.All(result => result == HitResult.Perfect))
-                return BmsLamp.Max;
-            if (played.Length > 0 && played.All(result => result is HitResult.Perfect or HitResult.Great))
-                return BmsLamp.Perfect;
-
-            return BmsLamp.FullCombo;
-        }
     }
 }

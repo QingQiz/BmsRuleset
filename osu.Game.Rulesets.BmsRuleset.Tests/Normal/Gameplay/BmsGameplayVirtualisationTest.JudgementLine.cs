@@ -15,7 +15,6 @@ public partial class BmsGameplayVirtualisationTest
     {
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.ScrollController.SetHitTargetPosition(playfield.Stage.HitTargetPosition);
@@ -42,7 +41,6 @@ public partial class BmsGameplayVirtualisationTest
     {
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         var originalHitTargetPosition = playfield.Stage.HitTargetPosition;

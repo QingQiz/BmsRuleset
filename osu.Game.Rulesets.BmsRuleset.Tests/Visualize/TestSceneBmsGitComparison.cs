@@ -48,7 +48,7 @@ public partial class TestSceneBmsGitComparison : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = layout, TotalColumns = layout == BmsLayoutVariant.Bme7KDouble ? 16 : layout == BmsLayoutVariant.Popn9K ? 9 : 8,
+            LayoutVariant = layout,
             Rank = 2, Total = 24, LockedLongNoteMode = mode,
             HitObjects =
             [

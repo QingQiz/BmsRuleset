@@ -26,7 +26,6 @@ public partial class BmsGameplayVirtualisationTest
         var scroll = new BmsGameplayScrollController(map) { ConstantScrollActive = constantScroll };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             TimingMap = map,
         }));

@@ -29,7 +29,7 @@ public class BmsHitErrorMeterTest
             Assert.That(domain.RelativePosition(domain.SlowOffset), Is.EqualTo(1));
             Assert.That(domain.RelativePosition(0), Is.EqualTo(0.5f));
 
-            var scratchWindows = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 0, 0.75, tail: false);
+            var scratchWindows = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 0, 0.75, tail: false);
             Assert.That(domain.RelativePosition(-scratchWindows.FastWindowFor(HitResult.Ok)), Is.GreaterThan(0));
             Assert.That(domain.RelativePosition(scratchWindows.SlowWindowFor(HitResult.Ok)), Is.LessThan(1));
         });

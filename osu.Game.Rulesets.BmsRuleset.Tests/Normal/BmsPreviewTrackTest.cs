@@ -54,10 +54,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
 
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("test.wav"), 100, false)]),
-                directory,
-                audio);
+            track = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("test.wav"), 100, false)])], directory, audio);
 
             audio.AddItem(track);
             track.Start();
@@ -80,14 +77,11 @@ public partial class BmsPreviewTrackTest : OsuTestScene
 
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ =>
+            track = new BmsPreviewTrack([_ =>
                 {
                     timelineGate.Wait();
                     return BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("test.wav"), 100, false)]);
-                },
-                directory,
-                audio);
+                }], directory, audio);
 
             audio.AddItem(track);
             track.Start();
@@ -115,14 +109,11 @@ public partial class BmsPreviewTrackTest : OsuTestScene
 
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ =>
+            track = new BmsPreviewTrack([_ =>
                 {
                     timelineGate.Wait();
                     return BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("test.wav"), 100, false)]);
-                },
-                directory,
-                audio);
+                }], directory, audio);
 
             audio.AddItem(track);
             track.Start();
@@ -178,10 +169,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             Directory.CreateDirectory(directory);
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "test.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ => BmsEventPreviewTimeline.CreateSingleFile("test.wav"),
-                directory,
-                audio)
+            track = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.CreateSingleFile("test.wav")], directory, audio)
             {
                 PlaybackMode = BmsPreviewTrackPlaybackMode.GameplayClockOnly,
             };
@@ -220,15 +208,12 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "second.wav"), TimeSpan.FromSeconds(1));
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "third.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ => BmsEventPreviewTimeline.Create(
+            track = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.Create(
                 [
                     new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("first.wav"), 100, false),
                     new BmsPreviewTimelineEntry(10_000, 2, new BmsSampleDefinition("second.wav"), 100, false),
                     new BmsPreviewTimelineEntry(10_001, 3, new BmsSampleDefinition("third.wav"), 100, false),
-                ]),
-                directory,
-                audio);
+                ])], directory, audio);
 
             track.Frequency.Value = 0;
             audio.AddItem(track);
@@ -248,12 +233,9 @@ public partial class BmsPreviewTrackTest : OsuTestScene
 
         AddStep("create timeline without audio loader", () =>
         {
-            track = new BmsEventPreviewTrack(
-                _ => new BmsEventPreviewTimeline(
+            track = new BmsPreviewTrack([_ => new BmsEventPreviewTimeline(
                     [new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("missing.wav"), 100, false)],
-                    1000),
-                null,
-                audio);
+                    1000)], null, audio);
 
             audio.AddItem(track);
             track.Start();
@@ -300,10 +282,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
 
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav"),
-                directory,
-                audio);
+            track = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav")], directory, audio);
 
             audio.AddItem(track);
             track.Start();
@@ -356,10 +335,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             Directory.CreateDirectory(directory);
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav"),
-                directory,
-                audio)
+            track = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav")], directory, audio)
             {
                 PlaybackMode = BmsPreviewTrackPlaybackMode.GameplayClockOnly,
             };
@@ -384,10 +360,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             Directory.CreateDirectory(directory);
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "preview.wav"), TimeSpan.FromSeconds(31));
 
-            track = new BmsEventPreviewTrack(
-                _ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav"),
-                directory,
-                audio)
+            track = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.CreateSingleFile("preview.wav")], directory, audio)
             {
                 PlaybackMode = BmsPreviewTrackPlaybackMode.GameplayClockOnly,
             };
@@ -544,14 +517,11 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "declared.wav"), TimeSpan.FromSeconds(1));
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ =>
+            track = new BmsPreviewTrack([_ =>
                 {
                     eventFactoryInvoked = true;
                     return BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("event.wav"), 100, true)]);
-                },
-                directory,
-                audio);
+                }], directory, audio);
 
             audio.AddItem(track);
             track.Start();
@@ -730,10 +700,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             Directory.CreateDirectory(directory);
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "event.wav"), TimeSpan.FromSeconds(1));
 
-            track = new BmsEventPreviewTrack(
-                _ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(1000, 1, new BmsSampleDefinition("event.wav"), 100, false)]),
-                directory,
-                audio)
+            track = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(1000, 1, new BmsSampleDefinition("event.wav"), 100, false)])], directory, audio)
             {
                 PlaybackMode = BmsPreviewTrackPlaybackMode.GameplayClockOnly,
             };
@@ -837,10 +804,7 @@ public partial class BmsPreviewTrackTest : OsuTestScene
             Directory.CreateDirectory(directory);
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "bgm.wav"), TimeSpan.FromSeconds(3));
 
-            track = new BmsEventPreviewTrack(
-                _ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("bgm.wav"), 100, true)]),
-                directory,
-                audio);
+            track = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.Create([new BmsPreviewTimelineEntry(0, 1, new BmsSampleDefinition("bgm.wav"), 100, true)])], directory, audio);
 
             audio.AddItem(track);
             track.Start();
@@ -954,13 +918,13 @@ public partial class BmsPreviewTrackTest : OsuTestScene
         string? basePath)
     {
         var beatmap = new BmsBeatmap { SampleDefinitions = sampleDefinitions, BackgroundSampleEvents = sampleEvents };
-        return new BmsEventPreviewTrack(token => BmsEventPreviewTimeline.Create(beatmap, beatmap, token), basePath, audio);
+        return new BmsPreviewTrack([token => BmsEventPreviewTimeline.Create(beatmap, beatmap, token)], basePath, audio);
     }
 
     private BmsPreviewTrack createTrack(
         IReadOnlyList<Func<CancellationToken, BmsEventPreviewTimeline>> timelineSources,
         string basePath)
-        => new BmsEventPreviewTrack(timelineSources, basePath, audio);
+        => new BmsPreviewTrack(timelineSources, basePath, audio);
 
     [BackgroundDependencyLoader]
     private void load(AudioManager audio)

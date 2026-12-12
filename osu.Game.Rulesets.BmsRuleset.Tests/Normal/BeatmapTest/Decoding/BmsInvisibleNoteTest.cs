@@ -35,7 +35,7 @@ public class BmsInvisibleNoteTest
             Assert.That(parsed.LayoutVariant, Is.EqualTo(variant));
             Assert.That(parsed.InvisibleNotes.Single().Column, Is.EqualTo(column));
             Assert.That(parsed.HitObjects, Is.Empty);
-            Assert.That(summary.Metadata.KeyCount, Is.EqualTo(parsed.TotalColumns));
+            Assert.That(summary.Metadata.LayoutVariant, Is.EqualTo(parsed.LayoutVariant));
             Assert.That(summary.TotalObjectCount, Is.Zero);
             Assert.That(summary.StarRatingNoteTimings, Is.Empty);
             Assert.That(summary.Length, Is.Zero);
@@ -97,17 +97,17 @@ public class BmsInvisibleNoteTest
         string[] lines = ["#BPM 120", "#RANDOM 2", "#IF 1", "#00131:01", "#ELSE", "#00149:02", "#ENDIF", "#ENDRANDOM"];
         var parsed = BmsChartParser.Parse(lines, randomValueSelector: _ => 1);
         Assert.That(parsed.InvisibleNotes.Single().SampleKey, Is.EqualTo(BmsChartParser.Enc("01")));
-        Assert.That(parsed.TotalColumns, Is.EqualTo(6));
+        Assert.That(BmsLayout.GetTotalColumns(parsed.LayoutVariant), Is.EqualTo(6));
         var bytes = Encoding.UTF8.GetBytes(string.Join('\n', lines));
-        Assert.That(BmsChartParser.ParseImportSummary(bytes, randomValueSelector: _ => 1).Metadata.KeyCount, Is.EqualTo(6));
-        Assert.That(BmsChartParser.ParseImportSummary(bytes, randomValueSelector: _ => 2).Metadata.KeyCount, Is.EqualTo(16));
+        Assert.That(BmsChartParser.ParseImportSummary(bytes, randomValueSelector: _ => 1).Metadata.LayoutVariant, Is.EqualTo(BmsLayoutVariant.Bms5K));
+        Assert.That(BmsChartParser.ParseImportSummary(bytes, randomValueSelector: _ => 2).Metadata.LayoutVariant, Is.EqualTo(BmsLayoutVariant.Bme7KDouble));
     }
 
     [Test]
     public void TestRandomSharesLaneMappingWithoutChangingPlayablePattern()
     {
-        var visibleOnly = new BmsBeatmap { TotalColumns = 8, LayoutVariant = BmsLayoutVariant.Bme7K };
-        var withHidden = new BmsBeatmap { TotalColumns = 8, LayoutVariant = BmsLayoutVariant.Bme7K };
+        var visibleOnly = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
+        var withHidden = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
         for (var i = 0; i < 5; i++)
         {
             visibleOnly.HitObjects.Add(new BmsNote { StartTime = 1000 + 200 * i, Column = 1 });
@@ -125,6 +125,7 @@ public class BmsInvisibleNoteTest
     {
         var beatmap = new BmsBeatmap
         {
+            LayoutVariant = BmsLayoutVariant.Bms5K,
             InvisibleNotes =
             [
                 new BmsInvisibleNote { StartTime = 1000, Column = 1, SampleKey = 1 },
@@ -146,7 +147,6 @@ public class BmsInvisibleNoteTest
         var longNote = new BmsLongNote { StartTime = 1000, Duration = 3000, Column = 1 };
         var beatmap = new BmsBeatmap
         {
-            TotalColumns = 8,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects = [longNote],
             InvisibleNotes = [new BmsInvisibleNote { StartTime = 2000, Column = 1 }],

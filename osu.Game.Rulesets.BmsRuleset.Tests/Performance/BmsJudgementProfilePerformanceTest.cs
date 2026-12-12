@@ -1,7 +1,6 @@
 using NUnit.Framework;
 using RhythmEngine.Profiles.Bms;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Performance;
 
@@ -27,7 +26,7 @@ public class BmsJudgementProfilePerformanceTest
             {
                 for (var i = 0; i < count; i++)
                 {
-                    var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, i % 8, .75, (i & 1) == 0, modifiers);
+                    var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, i % 8, .75, (i & 1) == 0, modifiers);
                     checksum += table.PassiveDeadline / 1000.0;
                 }
             }, () =>

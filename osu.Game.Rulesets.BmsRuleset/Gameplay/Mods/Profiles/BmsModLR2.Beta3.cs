@@ -6,6 +6,7 @@ using RhythmEngine.Profiles.Bms;
 using RhythmEngine.Profiles.Common;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
@@ -54,18 +55,10 @@ public partial class BmsModLr2
         internal override double RatingWindowFor(BmsBeatmap beatmap)
             => Time.ToMilliseconds(Lr2Beta3Profile.GetTiming(originalRank(beatmap.Rank), false).HeadWindows.Entries.Single(window => window.Result == BmsResults.GREAT).Late);
 
-        internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
-                                                                                    Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
-        {
-            var native = Lr2Beta3Profile.Create(source,
-                new Lr2Beta3Options(originalRank(beatmap.Rank), Total: originalTotal(beatmap.Total)));
-            return (native.Chart, native.Configuration with
-            {
-                Health = BmsEngineGauge.CreateDefault(objects, native.Chart.ScorePlan, this),
-                // The host's unquantised chart or practice endpoint also gates completion.
-                IsComplete = context => context.NotesRetired && context.Time >= source.EndTime,
-            }, native.HoldPresentation!);
-        }
+        internal override CompiledProfile Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+                                                  Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
+            => Lr2Beta3Profile.CompileGameplay(source, originalRank(beatmap.Rank), originalTotal(beatmap.Total),
+                BmsLayout.GetModes(beatmap.LayoutVariant).Gauge, beatmap.PracticeFullGaugeOpportunities);
 
         internal override SessionConfiguration ConfigureSession(BmsEngineChart compiled, BmsJudgementAlgorithm? algorithm, HealthConfiguration health)
             => compiled.Configuration with { Health = health };

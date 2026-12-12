@@ -7,6 +7,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -17,7 +18,9 @@ namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 
 public partial class BmsHealthProcessor : HealthProcessor
 {
+    /// <summary>Profile owning the active health model until this play or replay is replaced.</summary>
     private GameplayProfile profile = BmsGameplayProfile.INSTANCE;
+
     private HealthConfiguration? configuration;
     private ScorePlan plan = null!;
     private ScoreState score = new();
@@ -45,32 +48,35 @@ public partial class BmsHealthProcessor : HealthProcessor
         DisplayProfile.BindTo(Model.DisplayProfile);
     }
 
+    /// <summary>Mods selected before gameplay, also used to distinguish attributed tiers from starting gauges.</summary>
     public IReadOnlyList<Mod> Mods
     {
-        get;
+        get => mods;
         set
         {
-            field = value;
-            configuration = null;
+            mods = value;
             var selected = GameplayProfile.FromMods(value);
-            // BMS profiles share a gauge controller so changing the rules does not discard its seed or in-progress gauges.
-            if (profile.GetType() != selected.GetType() && !(profile is BmsGameplayProfile && selected is BmsGameplayProfile))
+            // Applying ordinary gauge mods must not publish an intermediate layout default before their seed.
+            if (!ReferenceEquals(profile, selected))
                 replaceModel(selected);
-            profile = selected;
-            Model.ApplyProfile(selected);
         }
-    } = [];
+    }
+
+    /// <summary>Current play or replay selection, empty before settings are applied.</summary>
+    private IReadOnlyList<Mod> mods = [];
 
     internal void ApplyReplayMods(IReadOnlyList<Mod> mods)
     {
-        // A replacement replay owns a new seed, including when it selects the same gauge types.
+        // A replacement replay owns its own seeds, even when it selects the same tiers.
+        this.mods = mods;
         replaceModel(GameplayProfile.FromMods(mods));
-        Mods = mods;
+        BmsModGauge.ApplyReplayGauges(Model, mods);
     }
 
     private void replaceModel(GameplayProfile selected)
     {
         profile = selected;
+        configuration = null;
         DisplayProfile.UnbindFrom(Model.DisplayProfile);
         Model = profile.CreateHealthModel(Health);
         DisplayProfile.BindTo(Model.DisplayProfile);
@@ -90,7 +96,6 @@ public partial class BmsHealthProcessor : HealthProcessor
     {
         plan = compiled.Chart.ScorePlan;
         configuration = Model.CreateConfiguration(compiled);
-        Model.Apply(configuration.InitialState);
         return configuration;
     }
 
@@ -123,12 +128,7 @@ public partial class BmsHealthProcessor : HealthProcessor
         return Outcome == SessionOutcome.Cleared;
     }
 
-    internal void ResetReplayState()
-    {
-        base.Reset(false);
-        Model.ResetReplayState();
-        Outcome = SessionOutcome.InProgress;
-    }
+    internal void ResetReplayState() => Reset(false);
 
     protected override void Reset(bool storeResults)
     {

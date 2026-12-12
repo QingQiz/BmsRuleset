@@ -58,7 +58,6 @@ public partial class TestSceneBmsReplayVisualizer : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = layout,
-            TotalColumns = BmsLayout.GetTotalColumns(layout),
             HitObjects =
             {
                 new BmsNote { StartTime = 1000, Column = 1 },

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using NUnit.Framework;
+using RhythmEngine.Profiles.Bms;
 using osu.Framework.Bindables;
 using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
@@ -16,7 +17,6 @@ using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.DifficultyTable;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.IO.Import;
 using osu.Game.Rulesets.BmsRuleset.Tests.Normal.BeatmapTest.Decoding;
 
@@ -298,7 +298,7 @@ public partial class BmsFileImporterTest
                 var difficulty = BmsDifficultyInfo.FromOsuDifficulty(chart.Difficulty);
                 return (Count: set.Beatmaps.Count, Title: chart.Metadata.Title, chart.DifficultyName, chart.MD5Hash,
                     chart.Metadata.Source, chart.TotalObjectCount, chart.StarRating,
-                    Rate: BmsEngineRules.RateForExRank(BmsLayout.VariantFromTotalColumns(difficulty.KeyCount), difficulty.ExRank!.Value));
+                    Rate: BmsJudgementRules.For(BmsLayout.GetModes(BmsLayout.VariantFromTotalColumns(difficulty.KeyCount)).Judgement).RateForExRank(difficulty.ExRank!.Value));
             });
             Assert.That(imported.Count, Is.EqualTo(2));
             Assert.That(imported.Title, Is.EqualTo("Song [title]"));

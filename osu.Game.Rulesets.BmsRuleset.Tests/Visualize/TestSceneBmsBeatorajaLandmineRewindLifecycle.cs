@@ -30,7 +30,7 @@ public partial class TestSceneBmsBeatorajaLandmineRewindLifecycle : BmsPlayerTes
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 12,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 12,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects = [new BmsLongNote { Kind = KeyNoteKind.SustainHold, StartTime = 3000, Duration = 2000, Column = 1 },
                 new BmsLandmine { StartTime = 3201, Column = 2, LandmineDamagePercent = 10 },
@@ -177,7 +177,7 @@ public partial class TestSceneBmsBeatorajaLandmineRewindLifecycle : BmsPlayerTes
                 Assert.That(events.Select(e => e.Source.Column), Is.EqualTo(expectedColumns), "source columns " + label);
                 Assert.That(events.Select(e => e.Source.StartTime), Is.EqualTo(expectedSourceTimes), "source times " + label);
                 Assert.That(events.Select(e => e.Source.LandmineDamagePercent), Is.EqualTo(expectedDamage), "mine damage " + label);
-                Assert.That(events.All(e => !e.SuppressPenalty && e.TimingObservations.Count == 1), Is.True, "one unsuppressed observation per event " + label);
+                Assert.That(events.All(e => !e.SuppressPenalty && e.TimingObservations.Length == 1), Is.True, "one unsuppressed observation per event " + label);
                 Assert.That(observations.Select(o => o.Kind), Is.EqualTo(expectedTimingKinds), "timing kinds " + label);
                 Assert.That(observations.Select(o => o.Result), Is.EqualTo(expectedResults), "timing results " + label);
                 Assert.That(observations.Select(o => o.ExpectedTime), Is.EqualTo(expectedSourceTimes), "expected times " + label);

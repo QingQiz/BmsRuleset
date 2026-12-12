@@ -130,7 +130,7 @@ public class BmsBeatmapConversionTest
     {
         var beatmap = new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BMS5_KEY_COLUMNS,
+            LayoutVariant = BmsLayoutVariant.Bms5K,
             TimingMap = BmsChartParser.Parse([]).TimingMap,
             HitObjects =
             {
@@ -356,7 +356,6 @@ public class BmsBeatmapConversionTest
         };
         var beatmap = new BmsBeatmap
         {
-            TotalColumns = 8,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects = { longNote },
         };
@@ -382,7 +381,6 @@ public class BmsBeatmapConversionTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 1,
             TimingMap = BmsChartParser.Parse([]).TimingMap,
             HitObjects =

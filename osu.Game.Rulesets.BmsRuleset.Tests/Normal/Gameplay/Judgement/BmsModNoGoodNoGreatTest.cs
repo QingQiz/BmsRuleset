@@ -1,7 +1,6 @@
 using NUnit.Framework;
 using RhythmEngine.Profiles.Bms;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
@@ -13,7 +12,7 @@ public class BmsModNoGoodNoGreatTest
     public void TestNoGoodDegradesGoodToBad()
     {
         // 7K rank 2: PG=(-15,15), GR=(-45,45), GD=(-112.5,112.5), BD=(-220,220).
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, judgementRate: 0.75, tail: false, modifiers: BmsJudgementModifiers.NoGood);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, judgementRate: 0.75, tail: false, modifiers: BmsJudgementModifiers.NoGood);
 
         Assert.Multiple(() =>
         {
@@ -31,7 +30,7 @@ public class BmsModNoGoodNoGreatTest
     [Test]
     public void TestNoGreatDegradesGreatAndGoodToBad()
     {
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, judgementRate: 0.75, tail: false, modifiers: BmsJudgementModifiers.NoGreat);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, judgementRate: 0.75, tail: false, modifiers: BmsJudgementModifiers.NoGreat);
 
         Assert.Multiple(() =>
         {
@@ -49,7 +48,7 @@ public class BmsModNoGoodNoGreatTest
     [Test]
     public void TestConstraintDoesNotAffectBadAndMissRows()
     {
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, judgementRate: 0.75, tail: false, modifiers: BmsJudgementModifiers.NoGreat);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, judgementRate: 0.75, tail: false, modifiers: BmsJudgementModifiers.NoGreat);
 
         Assert.Multiple(() =>
         {

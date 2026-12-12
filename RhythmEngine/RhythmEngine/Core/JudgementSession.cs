@@ -10,6 +10,9 @@ namespace RhythmEngine.Core;
 /// </summary>
 public sealed class JudgementSession
 {
+    /// <summary>Immutable delta shared by advances with no input or due timer.</summary>
+    private static readonly JudgementBatch empty_batch = new([], []);
+
     /// <summary>Immutable compiled notes, lane indices and scoring opportunities shared by session clones.</summary>
     private readonly Chart chart;
 
@@ -59,11 +62,15 @@ public sealed class JudgementSession
     public bool Completed => completedAt(CurrentTime);
 
     /// <summary>Current progress, clear or failure as evaluated by the health policy.</summary>
-    public SessionOutcome Outcome => outcomeAt(CurrentTime);
+    public SessionOutcome Outcome => OutcomeAt(CurrentTime, out _);
 
     private bool completedAt(long? time) => configuration.IsComplete?.Invoke(new SessionCompletionContext(time, remainingNotes == 0, Score, chart.ScorePlan)) ?? remainingNotes == 0;
 
-    private SessionOutcome outcomeAt(long? time) => configuration.Health.EvaluateOutcome(new SessionOutcomeContext(completedAt(time), Health, Score, chart.ScorePlan));
+    internal SessionOutcome OutcomeAt(long? time, out bool completed)
+    {
+        completed = completedAt(time);
+        return configuration.Health.EvaluateOutcome(new SessionOutcomeContext(completed, Health, Score, chart.ScorePlan));
+    }
 
     /// <summary>Whether the current outcome is a clear.</summary>
     public bool Cleared => Outcome == SessionOutcome.Cleared;
@@ -188,8 +195,15 @@ public sealed class JudgementSession
 
     private JudgementBatch advance(long time, ReadOnlySpan<InputEvent> inputs, int closedInputCount = 0)
     {
+        if (inputs.IsEmpty && (!timers.TryPeek(out _, out var next) || next.Time > time))
+        {
+            // Completion can depend on song time even when no note changes.
+            CurrentTime = time;
+            return empty_batch;
+        }
+
         var transitions = new List<NoteTransition>();
-        var dispatched = ImmutableArray.CreateBuilder<InputDispatch>();
+        var dispatched = ImmutableArray.CreateBuilder<InputDispatch>(inputs.Length);
 
         // A later batch at the closed timestamp must retain the timer and input order already published.
         appendInputs(inputs[..closedInputCount], transitions, dispatched);
@@ -224,7 +238,7 @@ public sealed class JudgementSession
 
         finishFrame(time, transitions);
         CurrentTime = time;
-        return new JudgementBatch([.. transitions], dispatched.ToImmutable());
+        return new JudgementBatch([.. transitions], dispatched.DrainToImmutable());
     }
 
     private LaneInput? updateInputState(InputEvent input)
@@ -240,16 +254,17 @@ public sealed class JudgementSession
 
     public JudgementBatch EndAt(long time)
     {
-        var transitions = new List<NoteTransition>(AdvanceTo(time).Transitions);
+        validateAdvance(time, [], allowCurrentTime: false);
+        var transitions = new List<NoteTransition>();
+        finishFrame(time, transitions);
+        CurrentTime = time;
 
         for (var i = 0; i < states.Length; i++)
         {
             if (states[i].Completed) continue;
 
-            var note = chart.Notes[i];
-            var held = heldControls[note.Lane].Count > 0;
-            var context = new NoteContext(note, states[i], time, new LaneInput(held, held));
-            var update = note.Rule.ApplyEnd(context);
+            var context = contextAt(i, time);
+            var update = context.Note.Rule.ApplyEnd(context);
             if (update.State != states[i] || !update.Emissions.IsEmpty)
                 applyUpdate(i, context, null, update, transitions);
         }
@@ -270,9 +285,9 @@ public sealed class JudgementSession
         }
 
         var transitions = new List<NoteTransition>();
-        var dispatched = ImmutableArray.CreateBuilder<InputDispatch>();
+        var dispatched = ImmutableArray.CreateBuilder<InputDispatch>(inputs.Length);
         appendInputs(inputs, transitions, dispatched);
-        return new JudgementBatch([.. transitions], dispatched.ToImmutable());
+        return new JudgementBatch([.. transitions], dispatched.DrainToImmutable());
     }
 
     private void appendInputs(ReadOnlySpan<InputEvent> inputs, List<NoteTransition> transitions, ImmutableArray<InputDispatch>.Builder dispatched)
@@ -289,8 +304,8 @@ public sealed class JudgementSession
         var firstTransition = transitions.Count;
         ImmutableArray<InputCandidate>.Builder? candidates = null;
 
-        var lane = chart.LaneNotes[input.Lane];
-        var timeOrdered = lane == chart.LaneNotesByTime[input.Lane];
+        var laneIndex = chart.Lanes[input.Lane];
+        var lane = laneIndex.Source;
         ref var prefix = ref completedLanePrefixes[input.Lane];
         while (prefix.FirstIncomplete < lane.Length && states[lane[prefix.FirstIncomplete]].Completed)
         {
@@ -300,7 +315,7 @@ public sealed class JudgementSession
 
         var firstIncomplete = prefix.FirstIncomplete;
 
-        var earliestOffset = chart.LaneCandidateOffsets[input.Lane];
+        var earliestOffset = laneIndex.EarliestOffset;
         var latestStart = earliestOffset == long.MinValue || input.Time >= long.MaxValue + earliestOffset
             ? long.MaxValue
             : input.Time - earliestOffset;
@@ -310,7 +325,7 @@ public sealed class JudgementSession
             var note = chart.Notes[index];
             if (note.StartTime > latestStart)
             {
-                if (timeOrdered)
+                if (laneIndex.IsTimeOrdered)
                     break;
 
                 continue;
@@ -320,37 +335,38 @@ public sealed class JudgementSession
             if (state.Completed)
                 continue;
 
+            // A single target can be handed to arbitration without copying a partially filled buffer.
             if (note.Rule.GetCandidate(new NoteContext(note, state, input.Time, laneInput), input, index) is { } candidate)
-                (candidates ??= ImmutableArray.CreateBuilder<InputCandidate>()).Add(candidate);
+                (candidates ??= ImmutableArray.CreateBuilder<InputCandidate>(1)).Add(candidate);
         }
 
-        foreach (var candidate in configuration.SelectCandidates(new InputArbitrationContext(input, candidates?.ToImmutable() ?? [], laneInput)))
-            applyCandidate(candidate.NoteIndex, input, laneInput, timeOrdered, transitions);
+        foreach (var candidate in configuration.SelectCandidates(new InputArbitrationContext(input, candidates?.DrainToImmutable() ?? [], laneInput)))
+            applyCandidate(candidate.NoteIndex, input, laneInput, transitions);
         var count = transitions.Count - firstTransition;
         if (!input.Pressed || configuration.KeySounds is not { } keySounds)
             return new InputDispatch(input, firstTransition, count);
 
         var soundContext = new KeySoundContext(input, chart, CollectionsMarshal.AsSpan(transitions).Slice(firstTransition, count),
-            this, timeOrdered ? firstIncomplete : 0);
+            this, laneIndex.IsTimeOrdered ? firstIncomplete : 0);
         var decision = keySounds.Select(soundContext, keySoundMemory![input.Lane]);
         keySoundMemory[input.Lane] = decision.Remember;
         return new InputDispatch(input, firstTransition, count, decision.Playback);
     }
 
-    private void applyCandidate(int index, InputEvent input, LaneInput laneInput, bool timeOrdered, List<NoteTransition> transitions)
+    private void applyCandidate(int index, InputEvent input, LaneInput laneInput, List<NoteTransition> transitions)
     {
         var note = chart.Notes[index];
         var context = new NoteContext(note, states[index], input.Time, laneInput);
         var update = note.Rule.ApplyInput(context, input);
         applyUpdate(index, context, input, update, transitions);
 
-        if (update.Emissions.IsEmpty || configuration.RetirementBoundaryAfterHit?.Invoke(update) is not { } boundary
-                                     || configuration.RetireNote is not { } retire)
+        if (update.Emissions.IsEmpty || configuration.Retirement is not { } retirement
+                                     || retirement.BoundaryAfterHit(update) is not { } boundary)
             return;
 
-        var lane = chart.LaneNotesByTime[note.Lane];
+        var lane = chart.Lanes[note.Lane];
         var start = 0;
-        if (timeOrdered)
+        if (lane.IsTimeOrdered)
         {
             var prefix = completedLanePrefixes[note.Lane];
             // A completed overlapping hold can still stop retirement of the objects behind it.
@@ -360,9 +376,9 @@ public sealed class JudgementSession
             start = prefix.FirstIncomplete;
         }
 
-        for (var i = start; i < lane.Length; i++)
+        for (var i = start; i < lane.ByTime.Length; i++)
         {
-            var earlierIndex = lane[i];
+            var earlierIndex = lane.ByTime[i];
             var earlier = chart.Notes[earlierIndex];
             if (earlier.EndTime >= boundary)
                 break;
@@ -371,7 +387,7 @@ public sealed class JudgementSession
                 continue;
 
             var earlierContext = new NoteContext(earlier, states[earlierIndex], input.Time, laneInput);
-            applyUpdate(earlierIndex, earlierContext, null, retire(earlierContext), transitions);
+            applyUpdate(earlierIndex, earlierContext, null, retirement.Retire(earlierContext), transitions);
         }
     }
 
@@ -400,15 +416,7 @@ public sealed class JudgementSession
             due.Sort(frameTimerComparison ??= (first, second) => configuration.FrameTimerOrder!(chart.Notes[first], chart.Notes[second]));
 
         foreach (var index in due)
-        {
-            var note = chart.Notes[index];
-            if (states[index].NextTimer is not { } timer || timer.Time > time)
-                continue;
-
-            var held = heldControls[note.Lane].Count > 0;
-            var context = new NoteContext(note, states[index], time, new LaneInput(held, held));
-            applyUpdate(index, context, null, note.Rule.ApplyTimer(context), transitions);
-        }
+            applyTimer(index, time, transitions);
     }
 
     private void runTimers(long time, TimerOrder throughOrder, List<NoteTransition> transitions)
@@ -420,11 +428,14 @@ public sealed class JudgementSession
             if (pending.Revision != revisions[pending.Index])
                 continue;
 
-            var note = chart.Notes[pending.Index];
-            var held = heldControls[note.Lane].Count > 0;
-            var context = new NoteContext(note, states[pending.Index], priority.Time, new LaneInput(held, held));
-            applyUpdate(pending.Index, context, null, note.Rule.ApplyTimer(context), transitions);
+            applyTimer(pending.Index, priority.Time, transitions);
         }
+    }
+
+    private void applyTimer(int index, long time, List<NoteTransition> transitions)
+    {
+        var context = contextAt(index, time);
+        applyUpdate(index, context, null, context.Note.Rule.ApplyTimer(context), transitions);
     }
 
     private void applyUpdate(int index, NoteContext context, InputEvent? input, NoteUpdate update, List<NoteTransition> transitions)
@@ -467,7 +478,7 @@ public sealed class JudgementSession
         }
 
         var transition = new NoteTransition(TransitionCount++, time, input, before, snapshot(context with { State = update.State }),
-            judgements.MoveToImmutable(), outcomeAt(time));
+            judgements.MoveToImmutable(), OutcomeAt(time, out _));
         if (configuration.KeySounds?.TransitionSounds?.Invoke(transition) is { IsDefaultOrEmpty: false } sounds)
             transition = transition with { KeySounds = sounds };
         transitions.Add(transition);

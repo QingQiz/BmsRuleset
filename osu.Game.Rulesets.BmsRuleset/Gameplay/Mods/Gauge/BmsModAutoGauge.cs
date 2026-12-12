@@ -43,9 +43,7 @@ public class BmsModAutoGauge : Mod, IApplicableToHealthProcessor, IApplicableToS
 
     public override IEnumerable<(LocalisableString setting, LocalisableString value)> SettingDescription => [];
 
-    /// <summary>
-    ///     Incompatible with all other gauge mods (same mutual-exclusion set as <see cref="BmsModGauge" />).
-    /// </summary>
+    // A saved score can also carry the tier that determined its clear.
     public override Type[] IncompatibleMods { get; } = [];
 
     /// <summary>
@@ -68,53 +66,45 @@ public class BmsModAutoGauge : Mod, IApplicableToHealthProcessor, IApplicableToS
         BmsGaugeType.Class,
     ];
 
-    private BmsGaugeController? resolvedHealthProcessor;
+    /// <summary>Owner of the current gauge model. A stored score can retain its mods beyond the player's lifetime.</summary>
+    private WeakReference<BmsHealthProcessor>? processor;
 
     public void ApplyToHealthProcessor(HealthProcessor healthProcessor)
     {
-        if (healthProcessor is BmsHealthProcessor { Model: BmsGaugeController bmsHp })
+        if (healthProcessor is BmsHealthProcessor { Model: BmsGaugeController bmsHp } live)
         {
-            resolvedHealthProcessor = bmsHp;
-            var initialStates = new[]
-            {
-                (Type: BmsGaugeType.Class, Health: ClassHealth.Value),
-                (Type: BmsGaugeType.ExClass, Health: ExClassHealth.Value),
-                (Type: BmsGaugeType.ExHardClass, Health: ExHardClassHealth.Value),
-            }.Where(state => state.Health.HasValue)
-                .Select(state => new BmsGaugeStateSnapshot(state.Type, state.Health.GetValueOrDefault(), false)).ToArray();
-            if (initialStates.Length > 0)
-            {
-                var family = GaugeProfileFamily.Value ?? bmsHp.ConfiguredProfileFamily;
-                bmsHp.ConfigureGaugeContext(true, family);
-                bmsHp.SetGaugeTypes(initialStates.Select(state => state.GaugeType), replaceExisting: true,
-                    profileFamilyOverride: family, initialStates: initialStates);
-                return;
-            }
-
-            var gaugeTypes = bmsHp.IsCourseGaugeMode && bmsHp.CurrentGaugeStates.Count > 0
-                ? bmsHp.CurrentGaugeStates.Select(state => state.GaugeType)
-                : bmsHp.IsCourseGaugeMode
-                    ? COURSE_AUTO_GAUGE_CHAIN
-                    : AUTO_GAUGE_CHAIN;
-
-            bmsHp.SetGaugeTypes(
-                gaugeTypes,
-                profileFamilyOverride: bmsHp.ConfiguredProfileFamily);
+            processor = new WeakReference<BmsHealthProcessor>(live);
+            Configure(bmsHp);
         }
+    }
+
+    internal void Configure(BmsGaugeController bmsHp)
+    {
+        if (ClassHealth.Value == null && ExClassHealth.Value == null && ExHardClassHealth.Value == null)
+        {
+            bmsHp.SetGaugeTypes(AUTO_GAUGE_CHAIN);
+            return;
+        }
+
+        // An absent course seed means that tier failed on an earlier stage.
+        (BmsGaugeType Type, double? Health)[] selected =
+        [
+            (BmsGaugeType.Class, ClassHealth.Value),
+            (BmsGaugeType.ExClass, ExClassHealth.Value),
+            (BmsGaugeType.ExHardClass, ExHardClassHealth.Value),
+        ];
+        bmsHp.SeedGauges(selected.Where(state => state.Health.HasValue)
+            .Select(state => new BmsGaugeStateSnapshot(state.Type, state.Health!.Value, false)), GaugeProfileFamily.Value);
     }
 
     public void ApplyToScore(ScoreInfo score)
     {
-        if (resolvedHealthProcessor is null)
+        if (processor == null || !processor.TryGetTarget(out var live) || live.Model is not BmsGaugeController gauge)
             return;
-
-        score.Mods = [.. score.Mods.Where(m => m is not BmsModGauge)];
 
         // Normal is represented by AG alone, so an earlier live-population attribution must be removed.
-        var mod = BmsModGauge.CreateForType(resolvedHealthProcessor.WorstGaugeType);
-        if (mod is null)
-            return;
-
-        score.Mods = [.. score.Mods, mod];
+        var mod = BmsModGauge.CreateForType(gauge.WorstGaugeType);
+        var selection = score.Mods.Where(m => m is not BmsModGauge);
+        score.Mods = mod == null ? [.. selection] : [.. selection, mod];
     }
 }

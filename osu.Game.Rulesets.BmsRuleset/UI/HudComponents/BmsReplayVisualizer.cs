@@ -17,7 +17,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
@@ -72,7 +71,7 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
     private readonly InputHistory liveInputs = new();
     private NoteLane[] notes = [];
     private NoteLane[] longNotes = [];
-    private BmsColumn[] columns = [];
+    private BmsPlayfield? playfield;
     private InputLane[]? replayInputs;
     private BmsLayoutVariant layout = BmsLayoutVariant.Bme7K;
     private int columnCount = 8;
@@ -113,13 +112,14 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
         if (drawableRuleset is BmsDrawableRuleset { Beatmap: BmsBeatmap beatmap })
         {
             layout = beatmap.LayoutVariant;
-            columnCount = Math.Max(1, beatmap.TotalColumns);
-            columns = ((BmsPlayfield)drawableRuleset.Playfield).Stage.Columns.Cast<BmsColumn>().ToArray();
+            columnCount = beatmap.TotalColumns;
+            playfield = (BmsPlayfield)drawableRuleset.Playfield;
+            var lanes = beatmap.HitObjects.Where(note => note is not BmsLandmine).ToLookup(note => note.Column);
             notes = Enumerable.Range(0, columnCount)
-                .Select(column => new NoteLane(beatmap.HitObjects.Where(note => note.Column == column && note is not BmsLandmine)))
+                .Select(column => new NoteLane(lanes[column]))
                 .ToArray();
             longNotes = Enumerable.Range(0, columnCount)
-                .Select(column => new NoteLane(beatmap.HitObjects.Where(note => note.Column == column && note is BmsLongNote)))
+                .Select(column => new NoteLane(lanes[column].OfType<BmsLongNote>()))
                 .ToArray();
         }
         else
@@ -341,17 +341,17 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
         if (judgements.At(note.Column, expectedTime, now) is { } observation)
             return observation;
 
-        if (note.Source is not BmsLongNote longNote || note.Column >= columns.Length)
+        if (note.Source is not BmsLongNote longNote || playfield == null)
             return null;
 
         // Normal LN heads are committed to the score ledger with the tail. Reading the
         // current state lets this independent HUD colour a held note immediately.
-        var part = columns[note.Column].Judgements.GetNote(longNote).Parts.Single(p => p.Part == (tail ? NoteParts.TAIL : NoteParts.HEAD));
+        var part = playfield.Judgements.GetNote(longNote).Parts.Single(p => p.Part == (tail ? NoteParts.TAIL : NoteParts.HEAD));
         var actualTime = part.Time / 1000.0;
-        var result = columns[note.Column].Judgements.Profile.HitResultFor(part.Result);
+        var result = playfield.Judgements.Compiled.Profile.HitResultFor(part.Result);
         return actualTime is { } time && time <= now && result != HitResult.None
             ? new BmsTimingObservation(tail ? BmsTimingObservationKind.LongNoteTail : BmsTimingObservationKind.LongNoteHead,
-                expectedTime, time, null, result)
+                expectedTime, time, null, result) { EngineOffset = part.Offset }
             : null;
     }
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -52,6 +53,27 @@ public class BmsLampCalculatorTest
     public void TestBadAndPoorPreventClearQualityLamp(HitResult breakingResult)
     {
         Assert.That(BmsLampCalculator.Calculate(score(ScoreRank.B, stats((HitResult.Perfect, 49), (breakingResult, 1)), new BmsModEasyGauge())), Is.EqualTo(BmsLamp.EasyClear));
+    }
+
+    [TestCase(HitResult.Perfect, BmsLamp.Max)]
+    [TestCase(HitResult.Great, BmsLamp.Perfect)]
+    [TestCase(HitResult.Good, BmsLamp.FullCombo)]
+    [TestCase(HitResult.Miss, BmsLamp.Clear)]
+    [TestCase(HitResult.ComboBreak, BmsLamp.Clear)]
+    public void MalodyStoredGradesAndHoldDropsDetermineClearQuality(HitResult result, BmsLamp expected)
+    {
+        var counts = stats((HitResult.Perfect, 1), (HitResult.LargeTickHit, 2));
+        counts[result] = counts.GetValueOrDefault(result) + 1;
+        var rank = result switch
+        {
+            HitResult.Great => ScoreRank.B,
+            HitResult.Good => ScoreRank.C,
+            HitResult.Miss => ScoreRank.D,
+            _ => ScoreRank.X,
+        };
+        var play = score(rank, counts, new BmsModMalodyProfile());
+        play.MaxCombo = result is HitResult.Miss or HitResult.ComboBreak ? 3 : 4;
+        Assert.That(BmsLampCalculator.Calculate(play), Is.EqualTo(expected));
     }
 
     [Test]

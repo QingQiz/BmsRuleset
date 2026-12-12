@@ -112,9 +112,20 @@ public sealed class KeyChart
         return time;
     }
 
-    internal Chart Compile(Func<KeyNote, INoteRule> createRule, Func<KeyNote, IEnumerable<ScoringOpportunity>> createScoringOpportunities)
+    internal Chart Compile(Func<KeyNote, INoteRule> createRule, Func<KeyNote, ImmutableArray<ScoringOpportunity>> createScoringOpportunities,
+                           IEnumerable<ComboTicks>? comboTicks = null)
     {
-        var notes = Notes.Select(n => new ChartNote(n.Id, n.Lane, n.StartTime, n.EndTime, createRule(n))).ToImmutableArray();
-        return new Chart(LaneCount, notes, Notes.SelectMany(createScoringOpportunities));
+        var notes = ImmutableArray.CreateRange(Notes, static (note, create) =>
+            new ChartNote(note.Id, note.Lane, note.StartTime, note.EndTime, create(note)), createRule);
+        return new Chart(LaneCount, notes, ScoringOpportunities(createScoringOpportunities), comboTicks);
+    }
+
+    internal ImmutableArray<ScoringOpportunity> ScoringOpportunities(Func<KeyNote, ImmutableArray<ScoringOpportunity>> create)
+    {
+        // Most notes contribute one part. Keep the small per-note arrays unboxed when flattening them.
+        var opportunities = ImmutableArray.CreateBuilder<ScoringOpportunity>(Notes.Length);
+        foreach (var note in Notes)
+            opportunities.AddRange(create(note));
+        return opportunities.DrainToImmutable();
     }
 }

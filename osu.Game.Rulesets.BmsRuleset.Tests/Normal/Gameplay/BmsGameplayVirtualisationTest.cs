@@ -28,7 +28,7 @@ public partial class BmsGameplayVirtualisationTest
         var note = new BmsLongNote { StartTime = 1000, Duration = duration, Column = 1, Kind = KeyNoteKind.Hold };
         var beatmap = attachBeatmap(new BmsBeatmap
         {
-            Rank = 2, TotalColumns = BmsLayout.BME7_KEY_COLUMNS, LayoutVariant = BmsLayoutVariant.Bme7K, HitObjects = [note],
+            Rank = 2, LayoutVariant = BmsLayoutVariant.Bme7K, HitObjects = [note],
         });
         var compiled = new BmsEngineChart(beatmap);
         var playfield = new BmsPlayfield(beatmap, () => compiled);
@@ -51,7 +51,6 @@ public partial class BmsGameplayVirtualisationTest
     {
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects =
             {
@@ -119,7 +118,6 @@ public partial class BmsGameplayVirtualisationTest
         };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             TimingMap = timingMap,
             HitObjects = { hitObject },
@@ -155,7 +153,6 @@ public partial class BmsGameplayVirtualisationTest
 
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             TimingMap = timingMap,
             HitObjects = { hitObject },
@@ -165,7 +162,7 @@ public partial class BmsGameplayVirtualisationTest
         playfield.RefreshAllLifetimes();
 
         var entry = playfield.Stage.Columns[hitObject.Column].HitObjectContainer.Entries.Single();
-        var expectedVisibleStart = hitObject.StartTime - BmsDrawableRuleset.ComputeScrollTime(8);
+        var expectedVisibleStart = hitObject.StartTime - BmsGameplayScrollController.ComputeScrollTime(8);
 
         Assert.That(entry.LifetimeStart, Is.EqualTo(expectedVisibleStart).Within(1));
         Assert.That(entry.LifetimeStart, Is.LessThan(0));
@@ -181,7 +178,6 @@ public partial class BmsGameplayVirtualisationTest
         };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects = { hitObject },
         }));
@@ -192,7 +188,7 @@ public partial class BmsGameplayVirtualisationTest
         playfield.RefreshAllLifetimes();
 
         var entry = playfield.Stage.Columns[hitObject.Column].HitObjectContainer.Entries.Single();
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, hitObject.Column, BmsEngineRules.RateFor(hitObject), tail: false);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, hitObject.Column, BmsTestJudgements.RateFor(hitObject), tail: false);
 
         Assert.That(entry.LifetimeStart, Is.LessThanOrEqualTo(hitObject.StartTime - table.FastWindowFor(HitResult.Miss)));
     }
@@ -207,7 +203,6 @@ public partial class BmsGameplayVirtualisationTest
         };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects = { hitObject },
         }));
@@ -216,7 +211,7 @@ public partial class BmsGameplayVirtualisationTest
         playfield.RefreshAllLifetimes();
 
         var entry = playfield.Stage.Columns[hitObject.Column].HitObjectContainer.Entries.Single();
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, hitObject.Column, BmsEngineRules.RateFor(hitObject), tail: false);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, hitObject.Column, BmsTestJudgements.RateFor(hitObject), tail: false);
 
         Assert.That(entry.LifetimeEnd, Is.GreaterThan(hitObject.StartTime + table.SlowWindowFor(HitResult.Ok)));
     }
@@ -231,7 +226,6 @@ public partial class BmsGameplayVirtualisationTest
         };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects = { hitObject },
         }));
@@ -253,7 +247,6 @@ public partial class BmsGameplayVirtualisationTest
         mine.ScrollPositionAtStartTime = timingMap.GetScrollPositionAtTime(mine.StartTime);
         var beatmap = attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = 8,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             TimingMap = timingMap,
             HitObjects = { mine },
@@ -283,7 +276,6 @@ public partial class BmsGameplayVirtualisationTest
         };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects = { hitObject },
         }));
@@ -293,7 +285,7 @@ public partial class BmsGameplayVirtualisationTest
         playfield.RefreshAllLifetimes();
 
         var entry = playfield.Stage.Columns[hitObject.Column].HitObjectContainer.Entries.Single();
-        var expectedVisibleStart = hitObject.StartTime - BmsDrawableRuleset.ComputeScrollTime(8) - 500;
+        var expectedVisibleStart = hitObject.StartTime - BmsGameplayScrollController.ComputeScrollTime(8) - 500;
 
         Assert.That(entry.LifetimeStart, Is.EqualTo(expectedVisibleStart).Within(1));
     }
@@ -308,7 +300,6 @@ public partial class BmsGameplayVirtualisationTest
         };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects = { hitObject },
         }));
@@ -370,7 +361,6 @@ public partial class BmsGameplayVirtualisationTest
 
         var beatmap = attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             TimingMap = timingMap,
             HitObjects = { hitObject },
@@ -492,7 +482,7 @@ public partial class BmsGameplayVirtualisationTest
     private static double findFirstVisibleTime(BmsBeatmap beatmap, BmsHitObject hitObject)
     {
         var timingMap = beatmap.TimingMap!;
-        var scrollRange = BmsDrawableRuleset.ComputeScrollTime(8);
+        var scrollRange = BmsGameplayScrollController.ComputeScrollTime(8);
         var visibleStart = hitObject.StartTime;
 
         for (var time = hitObject.StartTime; time >= 0; time -= 10)
@@ -513,7 +503,7 @@ public partial class BmsGameplayVirtualisationTest
     private static double findEarliestVisibleTime(BmsBeatmap beatmap, BmsHitObject hitObject)
     {
         var timingMap = beatmap.TimingMap!;
-        var scrollRange = BmsDrawableRuleset.ComputeScrollTime(8);
+        var scrollRange = BmsGameplayScrollController.ComputeScrollTime(8);
         var firstVisible = hitObject.StartTime;
 
         for (var time = 0d; time <= hitObject.StartTime; time += 10)

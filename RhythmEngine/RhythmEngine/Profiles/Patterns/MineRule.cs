@@ -34,7 +34,7 @@ public sealed class MineRule(
     TimerOrder order = TimerOrder.AfterInput,
     bool shareInput = true,
     long? expiryWindow = null,
-    bool acceptsInput = true) : INoteRule, INoteTiming
+    bool acceptsInput = true) : INoteTiming
 {
     /// <summary>The mine's hit window and passive expiry offset in microseconds.</summary>
     public NoteTiming Timing { get; } = new(new TimingWindows([new TimingWindow(hitResult, -earlyWindow, lateWindow)]), expiryWindow ?? lateWindow);

@@ -60,7 +60,7 @@ public partial class BmsPracticeBeatmapTest
 
         var settings = BmsPracticeSettings.CreateDefault(full);
         Assert.That(settings.EndTime, Is.EqualTo(3000));
-        Assert.That(settings.Contains(last.StartTime), Is.True);
+        Assert.That(settings.Contains(last.StartTime, full.TimingMap), Is.True);
         Assert.That(BmsPracticeGrid.Create(full.TimingMap).Snap(settings.EndTime), Is.EqualTo(settings.EndTime));
     }
 
@@ -341,7 +341,7 @@ public partial class BmsPracticeBeatmapTest
     public void EmptyAndInvalidRangesAreRejectedAndLastTapIsIncludedByDefault()
     {
         var full = createBeatmap(new BmsNote { StartTime = 1000, Column = 1 });
-        Assert.That(BmsPracticeSettings.CreateDefault(full).Contains(1000), Is.True);
+        Assert.That(BmsPracticeSettings.CreateDefault(full).Contains(1000, full.TimingMap), Is.True);
         Assert.That(new BmsPracticeSettings { StartTime = 0, EndTime = 1000 }.IsValidFor(full), Is.False);
         Assert.That(new BmsPracticeSettings { StartTime = double.NaN, EndTime = 1001 }.IsValidFor(full), Is.False);
         Assert.That(new BmsPracticeSettings { StartTime = 1000, EndTime = 1001, CountIn = 6 }.IsValidFor(full), Is.False);
@@ -352,7 +352,6 @@ public partial class BmsPracticeBeatmapTest
     {
         var beatmap = new BmsBeatmap
         {
-            TotalColumns = 8,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             TimingMap = new BmsTimingMap([], [new(default, 130, 0)], []),
             HitObjects = [.. notes],

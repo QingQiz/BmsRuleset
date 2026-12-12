@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using osu.Framework.Testing;
@@ -12,12 +11,10 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
@@ -39,7 +36,7 @@ public partial class TestSceneBmsOperationSequence : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 1000,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 1000,
             LockedLongNoteMode = mode,
             HitObjects =
             [
@@ -96,7 +93,7 @@ public partial class TestSceneBmsOperationSequence : BmsPlayerTestScene
             ];
             var replay = new Replay { Frames = frames.Cast<ReplayFrame>().ToList(), HasReceivedAllFrames = true };
             var expected = BmsReplaySimulation.Run(Playfield.Beatmap, replay, source);
-            var engine = (BmsJudgementEngine)typeof(BmsPlayfield).GetField("judgementEngine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Playfield)!;
+            var engine = Playfield.Judgements;
             var pressed = new HashSet<BmsAction>();
             var cursor = 0;
             for (var time = 2798 + interval; manual.CurrentTime < 7000; time += interval)

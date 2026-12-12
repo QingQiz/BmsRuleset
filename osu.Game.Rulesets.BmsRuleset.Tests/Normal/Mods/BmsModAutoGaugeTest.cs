@@ -35,7 +35,6 @@ public class BmsModAutoGaugeTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         hp.ApplyBeatmap(beatmap);
@@ -74,7 +73,8 @@ public class BmsModAutoGaugeTest
     [Test]
     public void TestAutoGaugeAttributionDispatchedFromPopulateScore()
     {
-        var (autoGauge, _) = createAutoGaugeResolvedToExHard();
+        var (autoGauge, hp) = createAutoGaugeResolvedToExHard();
+        using var health = hp;
 
         var scoreProcessor = new BmsScoreProcessor();
         scoreProcessor.Mods.Value = new Mod[] { autoGauge };
@@ -88,7 +88,8 @@ public class BmsModAutoGaugeTest
     [Test]
     public void TestAutoGaugeAttributionIsIdempotent()
     {
-        var (autoGauge, _) = createAutoGaugeResolvedToExHard();
+        var (autoGauge, hp) = createAutoGaugeResolvedToExHard();
+        using var health = hp;
         var score = new ScoreInfo { Mods = [autoGauge] };
 
         autoGauge.ApplyToScore(score);
@@ -107,7 +108,6 @@ public class BmsModAutoGaugeTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         hp.ApplyBeatmap(beatmap);
@@ -141,9 +141,13 @@ public class BmsModAutoGaugeTest
     {
         var hp = new BmsHealthProcessor();
         hp.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
-        hp.Gauge().ConfigureGaugeContext(true, BmsGaugeProfileFamily.FiveKeys);
-
-        new BmsModAutoGauge().ApplyToHealthProcessor(hp);
+        new BmsModAutoGauge
+        {
+            ClassHealth = { Value = 1 },
+            ExClassHealth = { Value = 1 },
+            ExHardClassHealth = { Value = 1 },
+            GaugeProfileFamily = { Value = BmsGaugeProfileFamily.FiveKeys },
+        }.ApplyToHealthProcessor(hp);
 
         Assert.Multiple(() =>
         {
@@ -162,9 +166,7 @@ public class BmsModAutoGaugeTest
     {
         var hp = new BmsHealthProcessor();
         hp.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
-        hp.Gauge().ConfigureGaugeContext(true, BmsGaugeProfileFamily.FiveKeys);
-
-        new BmsModClassGauge().ApplyToHealthProcessor(hp);
+        new BmsModClassGauge { GaugeProfileFamily = { Value = BmsGaugeProfileFamily.FiveKeys } }.ApplyToHealthProcessor(hp);
 
         Assert.That(hp.Gauge().GaugeProfile.PerfectGain, Is.EqualTo(0.0001).Within(0.000001));
     }
@@ -188,7 +190,6 @@ public class BmsModAutoGaugeTest
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(health.Gauge().IsCourseGaugeMode, Is.True);
             Assert.That(health.Gauge().ConfiguredProfileFamily, Is.EqualTo(BmsGaugeProfileFamily.Lr2));
             Assert.That(health.Gauge().CurrentGaugeStates, Is.EqualTo(new[]
             {
@@ -221,7 +222,6 @@ public class BmsModAutoGaugeTest
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(health.Gauge().IsCourseGaugeMode, Is.True);
             Assert.That(health.Gauge().ConfiguredProfileFamily, Is.EqualTo(BmsGaugeProfileFamily.FiveKeys));
             Assert.That(health.Gauge().CurrentGaugeStates.Single(), Is.EqualTo(new BmsGaugeStateSnapshot(type, 0.42, false)));
         }

@@ -28,7 +28,6 @@ public partial class BmsGameplayVirtualisationTest
     {
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         var controller = new BmsStageHudController(playfield);
@@ -46,7 +45,6 @@ public partial class BmsGameplayVirtualisationTest
         var root = new Container { Size = new Vector2(1000, 600) };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.RelativeSizeAxes = Axes.None;
@@ -92,7 +90,6 @@ public partial class BmsGameplayVirtualisationTest
         var root = new Container { Size = new Vector2(1000, 600) };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.RelativeSizeAxes = Axes.None;
@@ -128,7 +125,6 @@ public partial class BmsGameplayVirtualisationTest
         var root = new Container { Size = new Vector2(1000, 600) };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.RelativeSizeAxes = Axes.None;
@@ -170,7 +166,6 @@ public partial class BmsGameplayVirtualisationTest
         var root = new Container { Size = new Vector2(1000, 600) };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.RelativeSizeAxes = Axes.None;
@@ -224,7 +219,6 @@ public partial class BmsGameplayVirtualisationTest
         var root = new Container { Size = new Vector2(1000, 600) };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.RelativeSizeAxes = Axes.None;
@@ -358,7 +352,6 @@ public partial class BmsGameplayVirtualisationTest
         var hudCanvas = new Container { Size = new Vector2(800, 600) };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.RelativeSizeAxes = Axes.None;
@@ -410,7 +403,6 @@ public partial class BmsGameplayVirtualisationTest
         var root = new Container { Size = new Vector2(1000, 600) };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.RelativeSizeAxes = Axes.None;
@@ -464,7 +456,6 @@ public partial class BmsGameplayVirtualisationTest
         var root = new Container { Size = new Vector2(1000, 600) };
         var playfield = createPlayfield(attachBeatmap(new BmsBeatmap
         {
-            TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
             LayoutVariant = BmsLayoutVariant.Bme7K,
         }));
         playfield.RelativeSizeAxes = Axes.None;
@@ -675,7 +666,6 @@ public partial class BmsGameplayVirtualisationTest
 
     private static BmsStageHudController createController() => new(createPlayfield(attachBeatmap(new BmsBeatmap
     {
-        TotalColumns = BmsLayout.BME7_KEY_COLUMNS,
         LayoutVariant = BmsLayoutVariant.Bme7K,
     })));
 

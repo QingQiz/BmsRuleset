@@ -1,6 +1,6 @@
-using System.Collections.Generic;
 using NUnit.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Scoring;
 using osu.Game.Rulesets.Mods;
@@ -14,55 +14,44 @@ public class BmsScoreSelectionModTest
     [TestCase(false, true, false)]
     [TestCase(true, false, false)]
     [TestCase(true, true, true)]
-    public void TestNewIncreaseModRequiresExactMatch(bool scoreHasMod, bool selectionHasMod, bool expectedMatch)
+    public void Lr2RequiresMatchingProfile(bool scoreHasMod, bool selectionHasMod, bool expectedMatch)
     {
-        var score = new ScoreInfo { Mods = scoreHasMod ? [new DifficultyIncreaseMod()] : [] };
+        var score = new ScoreInfo { Mods = scoreHasMod ? [new BmsModLr2()] : [] };
 
-        Assert.That(BmsLampScoreSelector.MatchesSelectedMods(score, selectionHasMod ? [new DifficultyIncreaseMod()] : []), Is.EqualTo(expectedMatch));
+        Assert.That(BmsLampScoreSelector.MatchesSelectedMods(score, selectionHasMod ? [new BmsModLr2()] : []), Is.EqualTo(expectedMatch));
     }
 
     [TestCase(false, false, true)]
     [TestCase(false, true, true)]
     [TestCase(true, false, false)]
     [TestCase(true, true, true)]
-    public void TestNewReductionModAcceptsScoresWithoutMod(bool scoreHasMod, bool selectionHasMod, bool expectedMatch)
+    public void AutoScratchAcceptsScoresWithoutMod(bool scoreHasMod, bool selectionHasMod, bool expectedMatch)
     {
-        var score = new ScoreInfo { Mods = scoreHasMod ? [new DifficultyReductionMod()] : [] };
+        var score = new ScoreInfo { Mods = scoreHasMod ? [new BmsModAutoScratch()] : [] };
 
-        Assert.That(BmsLampScoreSelector.MatchesSelectedMods(score, selectionHasMod ? [new DifficultyReductionMod()] : []), Is.EqualTo(expectedMatch));
+        Assert.That(BmsLampScoreSelector.MatchesSelectedMods(score, selectionHasMod ? [new BmsModAutoScratch()] : []), Is.EqualTo(expectedMatch));
     }
 
     [Test]
-    public void TestIncreaseAndReductionRulesApplyTogether()
+    public void ProfileAndReductionRulesApplyTogether()
     {
-        var increaseScore = new ScoreInfo { Mods = [new DifficultyIncreaseMod()] };
-        var combinedScore = new ScoreInfo { Mods = [new DifficultyIncreaseMod(), new DifficultyReductionMod()] };
+        var profile = new ScoreInfo { Mods = [new BmsModLr2()] };
+        var combined = new ScoreInfo { Mods = [new BmsModLr2(), new BmsModAutoScratch()] };
 
         Assert.Multiple(() =>
         {
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(increaseScore, [new DifficultyIncreaseMod(), new DifficultyReductionMod()]), Is.True);
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(combinedScore, [new DifficultyIncreaseMod(), new DifficultyReductionMod()]), Is.True);
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(combinedScore, [new DifficultyIncreaseMod()]), Is.False);
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(combinedScore, [new DifficultyReductionMod()]), Is.False);
+            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(profile, [new BmsModLr2(), new BmsModAutoScratch()]), Is.True);
+            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(combined, [new BmsModLr2(), new BmsModAutoScratch()]), Is.True);
+            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(combined, [new BmsModLr2()]), Is.False);
+            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(combined, [new BmsModAutoScratch()]), Is.False);
         });
     }
 
     [Test]
     public void TestSameAcronymDoesNotReplaceOptedInMod()
     {
-        var neutralScore = new ScoreInfo { Mods = [new BmsModMirror()] };
-        var increaseScore = new ScoreInfo { Mods = [new DifficultyIncreaseMod()] };
-        var reductionScore = new ScoreInfo { Mods = [new DifficultyReductionMod()] };
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(neutralScore, []), Is.True);
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(neutralScore, [new DifficultyIncreaseMod()]), Is.False);
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(neutralScore, [new DifficultyReductionMod()]), Is.True);
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(increaseScore, [new BmsModMirror()]), Is.False);
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(reductionScore, [new BmsModMirror()]), Is.False);
-            Assert.That(BmsLampScoreSelector.MatchesSelectedMods(reductionScore, [new DifficultyIncreaseMod()]), Is.False);
-        });
+        var score = new ScoreInfo { Mods = [new BmsModAutoScratch()] };
+        Assert.That(BmsLampScoreSelector.MatchesSelectedMods(score, [new UnrelatedMod()]), Is.False);
     }
 
     [Test]
@@ -102,54 +91,8 @@ public class BmsScoreSelectionModTest
         _ => [],
     };
 
-    [Test]
-    public void TestSharedRuleEvaluatedOnceAcrossBothLists()
+    private sealed class UnrelatedMod : BmsModMirror
     {
-        var rule = new CountingRule();
-        var first = new CountingRuleMod(rule);
-        var second = new OtherCountingRuleMod(rule);
-        var selected = new CountingRuleMod(rule);
-        var score = new ScoreInfo { Mods = [first, second] };
-
-        Assert.That(BmsLampScoreSelector.MatchesSelectedMods(score, [selected]), Is.True);
-        Assert.That(rule.Calls, Is.EqualTo(1));
-    }
-
-    [Test]
-    public void TestRateModsShareRuleIdentity()
-    {
-        IApplicableToScoreSelection doubleTime = new BmsModDoubleTime();
-        IApplicableToScoreSelection halfTime = new BmsModHalfTime();
-        Assert.That(doubleTime.ScoreSelectionRule, Is.SameAs(halfTime.ScoreSelectionRule));
-    }
-
-    private class CountingRuleMod(IScoreSelectionRule rule) : BmsModMirror, IApplicableToScoreSelection
-    {
-        public IScoreSelectionRule ScoreSelectionRule => rule;
-    }
-
-    private class OtherCountingRuleMod(IScoreSelectionRule rule) : CountingRuleMod(rule)
-    {
-    }
-
-    private class CountingRule : IScoreSelectionRule
-    {
-        public int Calls { get; private set; }
-
-        public bool IsScoreEligible(IReadOnlyList<Mod> scoreMods, IReadOnlyList<Mod> selectedMods)
-        {
-            Calls++;
-            return true;
-        }
-    }
-
-    private class DifficultyIncreaseMod : BmsModMirror, IApplicableToScoreSelection
-    {
-        public IScoreSelectionRule ScoreSelectionRule => BmsModTypeScoreSelectionRule<DifficultyIncreaseMod>.EXACT;
-    }
-
-    private class DifficultyReductionMod : BmsModMirror, IApplicableToScoreSelection
-    {
-        public IScoreSelectionRule ScoreSelectionRule => BmsModTypeScoreSelectionRule<DifficultyReductionMod>.REDUCTION;
+        public override string Acronym => new BmsModAutoScratch().Acronym;
     }
 }

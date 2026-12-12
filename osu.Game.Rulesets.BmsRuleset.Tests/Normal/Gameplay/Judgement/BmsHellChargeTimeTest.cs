@@ -95,11 +95,7 @@ public class BmsHellChargeTimeTest
         var health = createHealth();
         output.BodyTick = frame => health.ApplyEngineTick(frame.EngineResult!);
         beatmap.HitObjects.AddRange([released, held]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, [
-                new BmsJudgementColumnDefinition(1, output),
-                new BmsJudgementColumnDefinition(2, output)
-            ],
-            health.CreateEngineHealth);
+        var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), _ => output, health.CreateEngineHealth);
 
         engine.QueueInput(1000, 1, true, false);
         engine.QueueInput(1000, 2, true, false);
@@ -122,7 +118,7 @@ public class BmsHellChargeTimeTest
         static BmsHealthProcessor createHealth()
         {
             var processor = new BmsHealthProcessor();
-            processor.Gauge().SetGaugeTypes([BmsGaugeType.Hard, BmsGaugeType.Normal], initialStates:
+            processor.Gauge().SeedGauges(
             [
                 new(BmsGaugeType.Hard, 0.01, false), new(BmsGaugeType.Normal, 0.99, false),
             ]);
@@ -136,7 +132,7 @@ public class BmsHellChargeTimeTest
         var note = new BmsLongNote { Kind = KeyNoteKind.SustainHold, Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 3000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
 
         engine.QueueInput(1000, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1000, 1), 0);

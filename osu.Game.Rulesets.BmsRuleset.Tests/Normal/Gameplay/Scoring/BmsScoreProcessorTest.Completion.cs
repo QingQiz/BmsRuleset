@@ -2,13 +2,14 @@ using NUnit.Framework;
 using System.Linq;
 using System;
 using osu.Framework.Timing;
+using osu.Game.Online.Spectator;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
@@ -51,7 +52,7 @@ public partial class BmsScoreProcessorTest
         Assert.That(play.Processor.HasCompleted.Value, Is.False);
         play.Input(hold.EndTime, hold.Column, false);
         Assert.That(play.Processor.HasCompleted.Value, Is.False);
-        var deadline = hold.EndTime + BmsEngineRules.GetTiming(hold, false).PassiveDeadline / 1000.0;
+        var deadline = hold.EndTime + BmsTestJudgements.GetTiming(hold, false).PassiveDeadline / 1000.0;
         play.Advance(deadline - 1);
         Assert.That(play.Processor.HasCompleted.Value, Is.False);
         play.Advance(deadline);
@@ -118,7 +119,7 @@ public partial class BmsScoreProcessorTest
         else
             play.Advance(3000);
         Assert.That(play.Processor.HasCompleted.Value, Is.False);
-        var deadline = mine.StartTime + BmsEngineRules.GetTiming(mine, false).PassiveDeadline / 1000.0;
+        var deadline = mine.StartTime + BmsTestJudgements.GetTiming(mine, false).PassiveDeadline / 1000.0;
         play.Advance(deadline - 1);
         Assert.That(play.Processor.HasCompleted.Value, Is.False);
         play.Advance(deadline);
@@ -130,6 +131,60 @@ public partial class BmsScoreProcessorTest
             Assert.That(play.Score.ScoreInfo.Passed, Is.EqualTo(!detonateMine || autoGauge));
             Assert.That(play.Health.Gauge().WorstGaugeType, Is.EqualTo(detonateMine && autoGauge ? BmsGaugeType.AssistEasy : BmsGaugeType.Normal));
         });
+    }
+
+    [Test]
+    public void MineChangesPerfectRankEvenWhenAccuracyStaysAtOne()
+    {
+        using var play = new CompletionPlay(completionBeatmap(new BmsNote { StartTime = 1000, Column = 1 },
+            new BmsLandmine { StartTime = 1500, Column = 2, LandmineDamagePercent = 5 }));
+        play.Input(1000, 1, true);
+        Assert.That(play.Processor.Rank.Value, Is.EqualTo(ScoreRank.X));
+        play.Input(1490, 2, true);
+        play.Advance(2000);
+        var saved = play.Score.ScoreInfo;
+        Assert.That(saved.Passed, Is.True);
+        Assert.That(saved.Accuracy, Is.EqualTo(1));
+        Assert.That(saved.Rank, Is.EqualTo(ScoreRank.S));
+        Assert.That(saved.Rank, Is.EqualTo(play.Processor.RankFromScore(saved.Accuracy, saved.Statistics)));
+
+        play.Processor.ResetReplayState();
+        Assert.That(play.Processor.Rank.Value, Is.EqualTo(ScoreRank.X));
+    }
+
+    [Test]
+    public void SpectatorHeaderGradesItsOwnStatisticsInsteadOfTheLastLocalJudgement()
+    {
+        using var remote = new CompletionPlay(completionBeatmap(new BmsNote { StartTime = 1000, Column = 1 }));
+        remote.Input(1000, 1, true);
+        remote.Advance(2000);
+        var header = new FrameHeader(remote.Score.ScoreInfo, remote.Processor.GetScoreProcessorStatistics());
+        using var local = new CompletionPlay(completionBeatmap(new BmsNote { StartTime = 1000, Column = 1 }));
+        local.Input(1030, 1, true);
+        Assert.That(local.Processor.Rank.Value, Is.Not.EqualTo(ScoreRank.X));
+        local.Processor.ResetFromReplayFrame(new BmsReplayFrame(2000) { Header = header });
+        Assert.That(local.Processor.Rank.Value, Is.EqualTo(ScoreRank.X));
+    }
+
+    [Test]
+    public void ReplacementReplayAttributesTheNewGaugeEvenWithClonedMods()
+    {
+        var beatmap = completionBeatmap(new BmsNote { StartTime = 1000, Column = 1 });
+        beatmap.Rank = 2;
+        using var play = new CompletionPlay(beatmap, autoGauge: true);
+        play.Input(1000, 1, true);
+        play.Advance(2000);
+        Assert.That(play.Score.ScoreInfo.Mods, Has.One.TypeOf<BmsModHazardGauge>());
+
+        play.Processor.ResetReplayState();
+        play.Health.ResetReplayState();
+        play.Engine.Reset();
+        play.Health.ApplyReplayMods(play.Score.ScoreInfo.Mods.Select(mod => mod.DeepClone()).ToArray());
+        play.Input(1150, 1, true);
+        play.Advance(2000);
+        Assert.That(play.Health.Gauge().WorstGaugeType, Is.EqualTo(BmsGaugeType.ExHard));
+        Assert.That(play.Score.ScoreInfo.Mods, Has.One.TypeOf<BmsModExHardGauge>());
+        Assert.That(play.Score.ScoreInfo.Mods, Has.None.TypeOf<BmsModHazardGauge>());
     }
 
     [Test]
@@ -163,7 +218,7 @@ public partial class BmsScoreProcessorTest
 
     private static BmsBeatmap completionBeatmap(params BmsHitObject[] notes)
     {
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
         beatmap.HitObjects.AddRange(notes);
         foreach (var note in notes)
             note.Beatmap = beatmap;
@@ -194,15 +249,15 @@ public partial class BmsScoreProcessorTest
             if (initialHealth is { } initial)
             {
                 var types = autoGauge ? BmsModAutoGauge.AUTO_GAUGE_CHAIN : [BmsGaugeType.Normal];
-                Health.Gauge().SetGaugeTypes(types, replaceExisting: true, initialStates: types.Select(type =>
-                    new BmsGaugeStateSnapshot(type, type > BmsGaugeType.Normal ? 0 : initial, type > BmsGaugeType.Normal)).ToArray());
+                Health.Gauge().SeedGauges(types.Select(type =>
+                    new BmsGaugeStateSnapshot(type, type > BmsGaugeType.Normal ? 0 : initial, type > BmsGaugeType.Normal)));
             }
             Score = new Score { ScoreInfo = { Mods = mods, Passed = true } };
             var gameplay = new GameplayState(beatmap, new BmsRuleset(), mods, Score, Processor, Health);
             completion = new BmsGameplayCompletionController(Processor, Health, gameplay, null, null);
-            var output = new BmsReplaySimulation.SimulationOutput(Processor, Health, _ => { });
+            var output = new BmsProcessorJudgementOutput(Processor, Health, _ => { });
             Engine = new BmsJudgementEngine(Processor.EngineChart,
-                Enumerable.Range(0, Processor.EngineChart.Chart.LaneCount).Select(column => new BmsJudgementColumnDefinition(column, output)).ToArray(), Health.CreateEngineHealth,
+                _ => output, Health.CreateEngineHealth,
                 session =>
                 {
                     Processor.ApplyEngineState(session);

@@ -53,18 +53,26 @@ public partial class BmsAudioVolumeRoutingTest : TestScene
     {
         AddAssert("preview owner accepts wrapper adjustments", () =>
         {
-            var ignoredAudioManager = new AudioAdjustments();
-            ignoredAudioManager.Volume.Value = 0;
-            ignoredAudioManager.Balance.Value = 1;
-            ignoredAudioManager.Frequency.Value = 0;
-            ignoredAudioManager.Tempo.Value = 0;
-
-            var track = new TestPreviewTrack(ignoredAudioManager);
+            using var track = createPreview();
+            var global = new AudioAdjustments();
+            global.Volume.Value = 0;
+            global.Balance.Value = 1;
+            global.Frequency.Value = 0;
+            global.Tempo.Value = 0;
+            audioManager.BindAdjustments(global);
             track.Volume.Value = 0.8;
             track.Balance.Value = 0.1;
             track.Frequency.Value = 1.2;
             track.Tempo.Value = 0.9;
-            track.BindAdjustments(ignoredAudioManager);
+            try
+            {
+                ((IAdjustableAudioComponent)track).BindAdjustments(audioManager);
+                assertAdjustments(track, 0.8, 0.1, 1.2, 0.9);
+            }
+            finally
+            {
+                audioManager.UnbindAdjustments(global);
+            }
 
             assertAdjustments(track, 0.8, 0.1, 1.2, 0.9);
 
@@ -94,13 +102,8 @@ public partial class BmsAudioVolumeRoutingTest : TestScene
     {
         AddAssert("clock-only preview output is muted", () =>
         {
-            var track = new BmsEventPreviewTrack(
-                _ => new BmsEventPreviewTimeline([], BmsEventPreviewTimeline.DEFAULT_LENGTH),
-                null,
-                audioManager)
-            {
-                PlaybackMode = BmsPreviewTrackPlaybackMode.GameplayClockOnly,
-            };
+            using var track = createPreview();
+            track.PlaybackMode = BmsPreviewTrackPlaybackMode.GameplayClockOnly;
             return track.PreviewPlaybackGain == 0;
         });
     }
@@ -110,7 +113,7 @@ public partial class BmsAudioVolumeRoutingTest : TestScene
     {
         AddAssert("preview mixer gain follows owner volume", () =>
         {
-            var track = new TestPreviewTrack(new AudioAdjustments());
+            using var track = createPreview();
             track.Volume.Value = 0.4;
             return track.PreviewPlaybackGain == 0.4;
         });
@@ -124,22 +127,5 @@ public partial class BmsAudioVolumeRoutingTest : TestScene
         Assert.That(adjustments.AggregateTempo.Value, Is.EqualTo(tempo).Within(0.0000001));
     }
 
-    private sealed class TestPreviewTrack(IAggregateAudioAdjustment audioManagerAdjustments) : BmsPreviewTrack(audioManagerAdjustments)
-    {
-        protected override void StartPlayback()
-        {
-        }
-
-        protected override void StopPlayback()
-        {
-        }
-
-        protected override void SeekPlayback(double seek, bool wasRunning)
-        {
-        }
-
-        protected override void ResetPlayback()
-        {
-        }
-    }
+    private BmsPreviewTrack createPreview() => new([_ => new BmsEventPreviewTimeline([], BmsEventPreviewTimeline.DEFAULT_LENGTH)], null, audioManager);
 }

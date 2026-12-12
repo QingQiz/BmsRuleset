@@ -181,7 +181,7 @@ public class BmsMeasureLineIndexTest
 
         internal Pair(BmsTimingMap map)
         {
-            var beatmap = new BmsBeatmap { TotalColumns = BmsLayout.BME7_KEY_COLUMNS, LayoutVariant = BmsLayoutVariant.Bme7K };
+            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
             var compiled = new BmsEngineChart(beatmap);
             playfield = new BmsPlayfield(beatmap, () => compiled);
             // This unloaded fixture has no dependency loader to supply the skin source

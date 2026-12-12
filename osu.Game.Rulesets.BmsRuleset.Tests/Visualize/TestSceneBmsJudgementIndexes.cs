@@ -59,7 +59,7 @@ public partial class TestSceneBmsJudgementIndexes : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2,
             Total = (3 + 3 * future_note_count) * 4,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects = includeLongNotes ? [new BmsLongNote { Kind = KeyNoteKind.SustainHold, StartTime = 3000, Duration = 1000, Column = 1 }] : [],

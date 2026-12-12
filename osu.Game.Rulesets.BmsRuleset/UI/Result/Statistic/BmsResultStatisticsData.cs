@@ -30,6 +30,9 @@ internal sealed record BmsResultStatisticsData(
 
     internal HealthState? EndingHealth { get; init; }
 
+    /// <summary>Layer identities and final values available when reconstructing a course replay.</summary>
+    internal BmsGaugeSnapshot? EndingGauges { get; init; }
+
     internal static BmsResultStatisticsData Create(ScoreInfo score, IBeatmap beatmap, IReadOnlyList<GameplayHealthHistoryEvent>? gauges = null)
         => Create(score, beatmap, score.HitEvents, score.HitEvents, gauges ?? []);
 
@@ -42,9 +45,8 @@ internal sealed record BmsResultStatisticsData(
 
         var simulated = BmsReplaySimulation.Run(bmsBeatmap, replay, score, cancellationToken, courseGaugeStates, courseGaugeProfileFamily);
         cancellationToken.ThrowIfCancellationRequested();
-        return Create(score, beatmap,
-            BmsJudgementEventProjection.CreateTimingHitEvents(simulated.Judgements),
-            BmsJudgementEventProjection.CreateScoringHitEvents(simulated.Judgements), simulated.Gauges);
+        var (timing, scoring) = BmsJudgementEventProjection.Project(simulated.Judgements, 0);
+        return Create(score, beatmap, timing, scoring, simulated.Gauges) with { EndingGauges = simulated.EndingGauges };
     }
 
     internal static BmsResultStatisticsData Create(ScoreInfo score, IBeatmap beatmap, IReadOnlyList<HitEvent> hitEvents,

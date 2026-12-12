@@ -15,7 +15,7 @@ public sealed partial class BmsTextHud : BmsHudComponent
     private readonly SpriteText mainText;
     private readonly SpriteText arrowText;
 
-    private IBmsGameplayEvents? gameplayEvents;
+    private BmsGameplayEvents? gameplayEvents;
 
     [Resolved]
     private DrawableRuleset drawableRuleset { get; set; } = null!;

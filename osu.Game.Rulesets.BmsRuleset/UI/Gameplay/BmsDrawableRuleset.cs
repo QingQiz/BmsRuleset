@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Configuration;
@@ -13,7 +12,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
@@ -67,13 +65,9 @@ public partial class BmsDrawableRuleset : DrawableRuleset<BmsHitObject>
         Precision = 0.01,
     };
 
-    // HUD components live in Player.HUDOverlay (a sibling of this DrawableRuleset under Player),
-    // so they cannot resolve the local [Cached] above. They reach this instance via the
-    // DrawableRuleset the Player caches for them — same cast pattern as BmsJudgementDisplay.
-    public IBmsGameplayEvents GameplayEvents => gameplayEvents;
-
-    [Cached(typeof(IBmsGameplayEvents))]
-    private readonly BmsGameplayEvents gameplayEvents = new();
+    // The playfield resolves this locally. The sibling HUD receives it through the player's ruleset.
+    [Cached]
+    public BmsGameplayEvents GameplayEvents { get; } = new();
 
     private BmsGameplayAudioController? audioController;
     private BmsGameplayCompletionController? completionController;
@@ -117,11 +111,9 @@ public partial class BmsDrawableRuleset : DrawableRuleset<BmsHitObject>
         settingsController = null;
         if (gameplayClockContainer != null)
             gameplayClockContainer.OnSeek -= onReplaySeek;
-        gameplayEvents.ReplaySeeked -= synchroniseReplayState;
+        GameplayEvents.ReplaySeeked -= synchroniseReplayState;
         audioController?.Dispose(previewRestoreTime, restorePreview: practiceSession == null);
     }
-
-    public static double ComputeScrollTime(double scrollSpeed) => BmsGameplayScrollController.ComputeScrollTime(scrollSpeed);
 
     public override DrawableHitObject<BmsHitObject>? CreateDrawableRepresentation(BmsHitObject h) => null;
 
@@ -149,15 +141,7 @@ public partial class BmsDrawableRuleset : DrawableRuleset<BmsHitObject>
     private void restoreReplayHealth()
     {
         if (ReplayScore != null && healthProcessor is BmsHealthProcessor health)
-        {
-            var mods = ReplayScore.ScoreInfo.Mods;
-            health.ApplyReplayMods(mods);
-            if (mods.OfType<BmsModAutoGauge>().FirstOrDefault() is { } autoGauge)
-                autoGauge.ApplyToHealthProcessor(health);
-            else
-                foreach (var mod in mods.OfType<BmsModGauge>())
-                    mod.ApplyToHealthProcessor(health);
-        }
+            health.ApplyReplayMods(ReplayScore.ScoreInfo.Mods);
     }
 
     protected override Playfield CreatePlayfield()
@@ -170,7 +154,7 @@ public partial class BmsDrawableRuleset : DrawableRuleset<BmsHitObject>
     {
         base.LoadComplete();
         restoreReplayHealth();
-        gameplayEvents.ReplaySeeked += synchroniseReplayState;
+        GameplayEvents.ReplaySeeked += synchroniseReplayState;
         if (gameplayClockContainer != null)
             gameplayClockContainer.OnSeek += onReplaySeek;
 

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
@@ -33,7 +32,7 @@ public partial class BmsSamplePlaybackTest : TestScene
     {
         var manualClock = new ManualClock { CurrentTime = 5000 };
         var mod = new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, DrainRate = { Value = 5 }, UseLazer = { Value = useLazer } };
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
         beatmap.HitObjects.Add(new BmsLongNote { Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 9000, SampleKey = 1 });
         mod.ApplyToBeatmap(beatmap);
         var compiled = new BmsEngineChart(beatmap, GameplayProfile.FromMods([mod]));
@@ -45,7 +44,7 @@ public partial class BmsSamplePlaybackTest : TestScene
                     playback.QueueLivePlay(1);
             },
         };
-        var engine = new BmsJudgementEngine(compiled, [new(1, output)]);
+        var engine = new BmsJudgementEngine(compiled, _ => output);
         AddStep("load in the middle of the hold", () =>
         {
             createWav("hold-head.wav", 1);

@@ -43,7 +43,7 @@ public partial class TestSceneBmsHitLightAnimationLifecycle
         seek(1000);
         AddStep("trigger overlapping note and hold lights", () =>
         {
-            column = (BmsColumn)Playfield.Stage.Columns[1];
+            column = Playfield.Stage.Columns[1];
             localBatch.SetValue(column.HitExplosionArea, true);
             column.TriggerHitExplosion(BmsHitLightStyle.Note);
             column.TriggerHitExplosion(BmsHitLightStyle.Hold);

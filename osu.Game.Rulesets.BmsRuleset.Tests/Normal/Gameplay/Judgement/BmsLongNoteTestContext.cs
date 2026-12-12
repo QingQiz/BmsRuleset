@@ -20,9 +20,9 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
 internal sealed class BmsLongNoteTestContext
 {
     internal BmsLongNote Note { get; }
-    internal BmsJudgementView Column { get; }
+    internal BmsJudgementEngine Engine { get; }
     internal BmsRecordingJudgementOutput Output { get; } = new();
-    internal BmsLongNoteState State => Column.GetLongNoteState(Note);
+    internal BmsLongNoteState State => Engine.GetLongNoteState(Note);
     internal List<(HitResult Result, IReadOnlyList<BmsLongNoteEndpointResult> Endpoints)> MainResults { get; } = [];
     internal List<(BmsLongNoteState State, BmsFrameContext Frame)> Publications { get; } = [];
     internal IEnumerable<HitResult> Results => MainResults.Select(r => r.Result);
@@ -48,7 +48,7 @@ internal sealed class BmsLongNoteTestContext
         {
             Kind = mode.ToNoteKind(),
             StartTime = start, Duration = duration, Column = column,
-            Beatmap = new BmsBeatmap { LayoutVariant = layout, TotalColumns = layout == BmsLayoutVariant.Popn9K ? 9 : 8, Rank = rank, LockedLongNoteMode = mode },
+            Beatmap = new BmsBeatmap { LayoutVariant = layout, Rank = rank, LockedLongNoteMode = mode },
         })
     {
     }
@@ -62,8 +62,7 @@ internal sealed class BmsLongNoteTestContext
         beatmap.HitObjects = [.. notes ?? [note]];
         foreach (var source in beatmap.HitObjects)
             source.Beatmap = beatmap;
-        Column = BmsEngineTestAccess.CreateEngine(beatmap, [new BmsJudgementColumnDefinition(note.Column, Output)],
-            healthFactory, profile).GetColumn(note.Column);
+        Engine = new BmsJudgementEngine(new BmsEngineChart(beatmap, profile), _ => Output, healthFactory);
 
         Output.ResultApplied = (_, _) => MainResults.Add((Output.GetMainResult(Note).Type, Output.GetEndpoints(Note).ToArray()));
         Output.StatePublished = (_, state, frame) =>
@@ -79,22 +78,28 @@ internal sealed class BmsLongNoteTestContext
     {
         record(time, () => Press(time, rate));
         var previous = State.HeadJudged;
-        Column.HandleNotePress(new BmsPressContext(time, new BmsFrameContext(time, rate)));
+        Engine.QueueInput(time, Note.Column, true, false);
+        Engine.ProcessFrame(new BmsFrameContext(time, rate), 0);
         return !previous && State.HeadJudged;
     }
 
     internal bool Repress(double time)
     {
         record(time, () => Repress(time));
-        return Column.HandleNotePress(new BmsPressContext(time, new BmsFrameContext(time, 1))) == PressOutcome.Hit;
+        var publications = Publications.Count;
+        var results = Output.MainResults;
+        Engine.QueueInput(time, Note.Column, true, false);
+        Engine.ProcessFrame(new BmsFrameContext(time, 1), 0);
+        return Output.MainResults > results || (Publications.Count > publications && Publications[^1].Frame.SimulationTime == time);
     }
 
     internal bool Release(double inputTime, double? simulationTime = null)
     {
         record(simulationTime ?? inputTime, () => Release(inputTime, simulationTime));
         var wasJudged = State.TailJudged;
-        Column.HandleExecutionRelease(inputTime, new BmsFrameContext(simulationTime ?? inputTime, 1));
-        var tail = Column.GetNote(Note).Parts.Single(part => part.Part == NoteParts.TAIL);
+        Engine.QueueInput(inputTime, Note.Column, false, false);
+        Engine.ProcessFrame(new BmsFrameContext(simulationTime ?? inputTime, 1), 0);
+        var tail = Engine.GetNote(Note).Parts.Single(part => part.Part == NoteParts.TAIL);
         return !wasJudged && (tail.Reason == HoldReasons.RELEASE || tail.Reason == HoldReasons.DROP);
     }
 
@@ -107,21 +112,21 @@ internal sealed class BmsLongNoteTestContext
         }
 
         record(time, () => Frame(time, elapsed, holding), holding, time - elapsed);
-        if ((Column.PressedDirections != 0) != holding)
-            Column.Engine().QueueInput(time - elapsed, Note.Column, holding, false);
-        Column.Engine().ProcessFrame(new BmsFrameContext(time, 1), elapsed);
+        if ((Engine.GetPressedDirections(Note.Column) != 0) != holding)
+            Engine.QueueInput(time - elapsed, Note.Column, holding, false);
+        Engine.ProcessFrame(new BmsFrameContext(time, 1), elapsed);
     }
 
     internal void Passive(double time)
     {
         record(time, () => Passive(time));
-        Column.Engine().ProcessFrame(new BmsFrameContext(time, 1), 0);
+        Engine.ProcessFrame(new BmsFrameContext(time, 1), 0);
     }
 
     internal void End(double time)
     {
         record(time, () => End(time));
-        Column.Engine().CompleteLongNotesAtEnd(new BmsFrameContext(time, 1));
+        Engine.CompleteLongNotesAtEnd(new BmsFrameContext(time, 1));
     }
 
     internal void Rewind(double time)
@@ -135,7 +140,7 @@ internal sealed class BmsLongNoteTestContext
         HeadPublications = 0;
         lastState = default;
         currentTime = double.NegativeInfinity;
-        Column.Engine().Reset();
+        Engine.Reset();
         replaying = true;
 
         try
@@ -175,5 +180,5 @@ internal sealed class BmsLongNoteTestContext
     private sealed record Operation(double Time, Action Apply, bool? Holding, double? StartTime);
 
     internal HoldPresentation Presentation(bool held = false, double time = 0)
-        => Column.PresentHold(Note, Column.GetNote(Note), time, held);
+        => Engine.Compiled.PresentHold(Note, Engine.GetNote(Note), time, held);
 }

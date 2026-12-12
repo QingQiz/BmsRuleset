@@ -26,9 +26,9 @@ public partial class BmsGameplayVirtualisationTest
     [TestCase(4)]
     public void MineTemplatePreservesHitObjectSearchAndRemoval(int templateIndex)
     {
-        var beatmap = attachBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8 });
+        var beatmap = attachBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
         var playfield = createPlayfield(beatmap);
-        var column = (BmsColumn)playfield.Stage.Columns[1];
+        var column = playfield.Stage.Columns[1];
         var container = (BmsColumnHitObjectContainer)column.HitObjectContainer;
         var compare = typeof(BmsColumnHitObjectContainer).GetMethod("Compare", BindingFlags.Instance | BindingFlags.NonPublic)!
             .CreateDelegate<Comparison<Drawable>>(container);
@@ -41,7 +41,7 @@ public partial class BmsGameplayVirtualisationTest
         for (var i = 0; i < 8; i++)
         {
             if (i == templateIndex)
-                container.InitializeMineBatch(column);
+                container.InitializeMineBatch();
 
             var drawable = new OrderingDrawable(new BmsNote { StartTime = 5000 + i * 10, Column = 1, Beatmap = beatmap });
             drawables.Add(drawable);
@@ -80,12 +80,12 @@ public partial class BmsGameplayVirtualisationTest
         var beatmap = attachBeatmap(new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             TimingMap = map,
             HitObjects = [marker],
         });
-        var controller = new BmsGameplayScrollController(map);
-        var container = new BmsColumnHitObjectContainer(controller, () => 124.8f) { RelativeSizeAxes = Axes.None, Height = 768 };
+        var playfield = createPlayfield(beatmap);
+        var controller = playfield.ScrollController;
+        var container = markerContainer(playfield);
         var entry = new BmsHitObjectLifetimeEntry(marker, controller, () => 0,
             invisible ? null : new BmsEngineChart(beatmap).TimingFor(marker));
         container.Add(entry);
@@ -108,8 +108,9 @@ public partial class BmsGameplayVirtualisationTest
     public void MarkerIndexMatchesViewportAcrossSpeedAndScrollModes(double speed)
     {
         var map = new BmsTimingMap([], [new BmsBpmEvent(default, 120, 0)], [], [], [new BmsSpeedEvent(default, speed, 0)], 120);
-        var controller = new BmsGameplayScrollController(map);
-        var container = new BmsColumnHitObjectContainer(controller, () => 124.8f) { RelativeSizeAxes = Axes.None, Height = 768 };
+        var playfield = createPlayfield(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TimingMap = map });
+        var controller = playfield.ScrollController;
+        var container = markerContainer(playfield);
         var entries = Enumerable.Range(0, 200).Reverse().Select(i =>
         {
             var mine = new BmsLandmine { StartTime = 100000 + i, ScrollPositionAtStartTime = i * 1000 };
@@ -126,7 +127,7 @@ public partial class BmsGameplayVirtualisationTest
             controller.SoftConstant.Value = true;
             controller.Update(time);
             container.UpdateScrollEntries();
-            var scale = Math.Abs(controller.ScrollCoordinateScale(768, 124.8f));
+            var scale = Math.Abs(controller.ScrollCoordinateScale(768, playfield.Stage.HitTargetPosition));
             foreach (var entry in entries)
             {
                 var position = constant ? entry.HitObject.StartTime : ((BmsHitObject)entry.HitObject).ScrollPositionAtStartTime;
@@ -150,8 +151,10 @@ public partial class BmsGameplayVirtualisationTest
     [Test]
     public void HiddenMarkerRetainsChangedExpiryAndVisualOffset()
     {
-        var controller = new BmsGameplayScrollController(null) { ConstantScrollActive = true };
-        var container = new BmsColumnHitObjectContainer(controller, () => 124.8f);
+        var playfield = createPlayfield(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
+        var controller = playfield.ScrollController;
+        controller.ConstantScrollActive = true;
+        var container = markerContainer(playfield);
         var offset = 0d;
         var mine = new BmsLandmine { StartTime = 10000 };
         var entry = createMarkerEntry(mine, controller, () => offset);
@@ -169,6 +172,15 @@ public partial class BmsGameplayVirtualisationTest
         Assert.That(entry.LifetimeEnd, Is.EqualTo(10050));
     }
 
+    private static BmsColumnHitObjectContainer markerContainer(BmsPlayfield playfield)
+    {
+        playfield.Stage.SetHitTargetPositionOffset(44.8f);
+        var container = (BmsColumnHitObjectContainer)playfield.Stage.Columns[1].HitObjectContainer;
+        container.RelativeSizeAxes = Axes.None;
+        container.Height = 768;
+        return container;
+    }
+
     [TestCase(500)]
     [TestCase(240000)]
     [TestCase(3600000)]
@@ -180,7 +192,6 @@ public partial class BmsGameplayVirtualisationTest
         var beatmap = attachBeatmap(new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             TimingMap = map,
             HitObjects = [note],
         });
@@ -190,13 +201,13 @@ public partial class BmsGameplayVirtualisationTest
         visibilityQueries = 0;
         entry.RefreshLifetime();
 
-        Assert.That(entry.LifetimeStart, Is.EqualTo(time - BmsDrawableRuleset.ComputeScrollTime(8)).Within(1));
+        Assert.That(entry.LifetimeStart, Is.EqualTo(time - BmsGameplayScrollController.ComputeScrollTime(8)).Within(1));
         Assert.That(visibilityQueries, Is.LessThan(100), "Visibility search should depend on the visible interval, not song length.");
     }
 
     private static BmsHitObjectLifetimeEntry createMarkerEntry(BmsLandmine mine, BmsGameplayScrollController scroll, Func<double> visualOffset)
     {
-        var beatmap = attachBeatmap(new BmsBeatmap { HitObjects = [mine] });
+        var beatmap = attachBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, HitObjects = [mine] });
         return new BmsHitObjectLifetimeEntry(mine, scroll, visualOffset, new BmsEngineChart(beatmap).TimingFor(mine));
     }
 

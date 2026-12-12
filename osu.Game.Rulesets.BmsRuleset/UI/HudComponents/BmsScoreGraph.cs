@@ -452,11 +452,8 @@ public sealed partial class BmsScoreGraph : BmsHudComponent
                 var beatmap = beatmapManager.GetWorkingBeatmap(scoreWithReplay.ScoreInfo.BeatmapInfo).GetPlayableBeatmap(scoreWithReplay.ScoreInfo.Ruleset, mods);
                 if (beatmap is BmsBeatmap bmsBeatmap)
                 {
-                    var simulation = BmsReplaySimulation.Run(bmsBeatmap, replay, scoreWithReplay.ScoreInfo, onScore: state =>
-                    {
-                        if (personalBestProgression.Count == 0 || !ReferenceEquals(personalBestProgression[^1], state))
-                            personalBestProgression.Add(state);
-                    }, captureHealthHistory: false);
+                    var simulation = BmsReplaySimulation.Run(bmsBeatmap, replay, scoreWithReplay.ScoreInfo,
+                        onScore: personalBestProgression.Add, captureHealthHistory: false);
                     judgementEvents = simulation.Judgements;
                     personalBestEngineMaximum = simulation.MaximumScore;
                 }

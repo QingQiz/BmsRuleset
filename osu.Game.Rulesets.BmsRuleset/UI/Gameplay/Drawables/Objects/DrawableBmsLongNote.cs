@@ -318,13 +318,13 @@ public sealed partial class DrawableBmsLongNote : DrawableBmsHitObject
     private HoldPresentation readPresentation(double time)
     {
         var judgements = ParentColumn!.Judgements;
-        return judgements.PresentHold(ln, judgements.GetNote(ln), time, judgements.PressedDirections > 0);
+        return judgements.Compiled.PresentHold(ln, judgements.GetNote(ln), time, ParentColumn.IsPressed);
     }
 
     private void applyPresentation(NoteSnapshot snapshot, in BmsFrameContext frame)
     {
         var previous = presentation;
-        presentation = ParentColumn!.Judgements.PresentHold(ln, snapshot, frame.SimulationTime, snapshot.Held);
+        presentation = ParentColumn!.Judgements.Compiled.PresentHold(ln, snapshot, frame.SimulationTime, snapshot.Held);
         if (previous.HoldLightActive && !presentation.HoldLightActive)
             ParentColumn.StopHoldLight(ln);
         else if (!previous.HoldLightActive && presentation.HoldLightActive)

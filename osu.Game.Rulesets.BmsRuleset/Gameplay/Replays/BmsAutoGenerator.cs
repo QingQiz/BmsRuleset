@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using RhythmEngine.Core;
@@ -57,7 +58,8 @@ public class BmsAutoGenerator : AutoGenerator<BmsReplayFrame>
         var beatmap = (BmsBeatmap)Beatmap;
         var source = beatmap.HitObjects.Where(compiled.Ids.ContainsKey)
             .Select(note => new AutoplayNoteTime(compiled.Ids[note], note.StartTime, note is BmsLongNote hold ? hold.EndTime : note.StartTime));
-        foreach (var input in compiled.Configuration.Autoplay!(compiled.Chart, source))
+        var plan = compiled.Configuration.Autoplay ?? throw new NotSupportedException($"{compiled.Configuration.ProfileId} does not support autoplay.");
+        foreach (var input in plan(compiled.Chart, source))
         {
             var action = BmsKeyBindingConfiguration.ActionForColumn(beatmap.LayoutVariant, input.Lane);
             if (input.Control == 1 && action is { } primary)

@@ -1,19 +1,13 @@
-using System;
 using System.Linq;
-using System.Reflection;
 using NUnit.Framework;
-using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
-using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
@@ -50,12 +44,12 @@ public partial class TestSceneBmsHitErrorMeter : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             [
+                // Both targets round to 1000 ms in the engine, not the fractional chart time used by the framework.
                 pressHoldHead == true
-                    ? new BmsLongNote { StartTime = 1000, Duration = 500, Column = 1, Kind = KeyNoteKind.Hold }
-                    : new BmsNote { StartTime = 1000, Column = 1 },
+                    ? new BmsLongNote { StartTime = 1000.0004, Duration = 500, Column = 1, Kind = KeyNoteKind.Hold }
+                    : new BmsNote { StartTime = 1000.0004, Column = 1 },
                 new BmsNote { StartTime = 2000, Column = 1 },
                 new BmsNote { StartTime = 10000, Column = 1 },
             ],

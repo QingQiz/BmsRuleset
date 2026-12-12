@@ -69,7 +69,6 @@ public class BmsHitOffsetStatisticTest
     private static BmsBeatmap createBeatmap(BmsLayoutVariant variant) => new()
     {
         LayoutVariant = variant,
-        TotalColumns = BmsLayout.GetTotalColumns(variant),
     };
 
     [Test]

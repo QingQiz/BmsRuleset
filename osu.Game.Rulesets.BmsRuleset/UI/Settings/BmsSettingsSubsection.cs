@@ -240,7 +240,7 @@ public partial class BmsSettingsSubsection(BmsRuleset ruleset) : RulesetSettings
 
     private static LocalisableString formatScrollSpeed(double speed)
     {
-        var duration = Math.Round(BmsDrawableRuleset.ComputeScrollTime(speed), MidpointRounding.AwayFromZero);
+        var duration = Math.Round(BmsGameplayScrollController.ComputeScrollTime(speed), MidpointRounding.AwayFromZero);
         return BmsStrings.ScrollSpeedValue(speed, duration, BmsGameplayScrollController.ComputeGreenNumber(duration));
     }
 

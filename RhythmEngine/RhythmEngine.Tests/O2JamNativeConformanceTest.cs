@@ -89,9 +89,11 @@ public class O2JamNativeConformanceTest
                 Assert.That(session.Health.Value, Is.EqualTo(expected.GetProperty("hp").GetInt32()), $"HP {i}");
                 Assert.That(session.Score.Combo, Is.EqualTo(expected.GetProperty("displayCombo").GetInt32()), $"combo {i}");
                 Assert.That(session.Score.MaximumCombo, Is.EqualTo(expected.GetProperty("maxCombo").GetInt32()), $"max combo {i}");
+                foreach (var grade in new[] { O2JamResults.COOL, O2JamResults.GOOD, O2JamResults.BAD, O2JamResults.MISS })
+                    Assert.That(session.Score.ResultCounts.GetValueOrDefault(grade), Is.EqualTo(expected.GetProperty(grade.Value).GetInt32()), $"{grade} {i}");
                 foreach (var (counter, key) in new[]
                          {
-                             ("chain", "combo"), ("cool", "cool"), ("good", "good"), ("bad", "bad"), ("miss", "miss"),
+                             ("chain", "combo"),
                              ("jam", "jam"), ("jam-progress", "jamProgress"), ("pills", "pills"), ("cool-streak", "coolStreak")
                          })
                     Assert.That(session.Score.Counters.GetValueOrDefault(counter), Is.EqualTo(expected.GetProperty(key).GetInt32()), $"{counter} {i}");

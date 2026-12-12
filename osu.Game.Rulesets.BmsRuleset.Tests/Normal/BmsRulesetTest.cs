@@ -148,7 +148,6 @@ public partial class BmsRulesetTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7KDouble,
-            TotalColumns = 16,
             HitObjects =
             {
                 new BmsHitObject { StartTime = 1000, Column = 15 },
@@ -165,7 +164,7 @@ public partial class BmsRulesetTest
     [Test]
     public void TestCreateDrawableRulesetUsesNativeBmsImplementation()
     {
-        var drawableRuleset = ruleset.CreateDrawableRulesetWith(new BmsBeatmap());
+        var drawableRuleset = ruleset.CreateDrawableRulesetWith(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
 
         Assert.That(drawableRuleset, Is.TypeOf<BmsDrawableRuleset>());
     }

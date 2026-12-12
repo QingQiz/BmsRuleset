@@ -10,9 +10,11 @@ namespace osu.Game.Rulesets.BmsRuleset.Beatmaps;
 
 public class BmsBeatmap : Beatmap<BmsHitObject>, IBmsBeatmap
 {
-    public int TotalColumns { get; set; }
+    /// <summary>Logical lane count including scratch controls, as defined by the resolved layout.</summary>
+    public int TotalColumns => BmsLayout.GetTotalColumns(LayoutVariant);
 
-    public BmsLayoutVariant LayoutVariant { get; set; } = BmsLayoutVariant.Bms5K;
+    /// <summary>Logical input layout. The default value is unspecified until conversion.</summary>
+    public BmsLayoutVariant LayoutVariant { get; set; }
 
     /// <summary>BMS #RANK value: 0=Very Hard, 1=Hard, 2=Normal (default), 3=Easy, 4=Very Easy.</summary>
     public int Rank { get; set; } = 2;

@@ -8,7 +8,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Filter;
@@ -60,7 +59,7 @@ public class BmsonLayoutTest
         var beatmap = convert(BmsonParserTest.Chart($$"""[{"name":"a.wav","notes":[{"x":{{lane}},"y":480,"l":240}]}]""",
             info: $$""", "mode_hint":"{{mode}}", "ln_type":2 """));
         var note = beatmap.HitObjects.OfType<BmsLongNote>().Single();
-        var windows = BmsEngineRules.GetTiming(note, false);
+        var windows = BmsTestJudgements.GetTiming(note, false);
         Assert.That(windows.HitAt(30), Is.EqualTo(HitResult.Perfect));
         Assert.That(windows.HitAt(31), Is.EqualTo(HitResult.Great));
         var replay = new BmsAutoGenerator(beatmap).Generate();

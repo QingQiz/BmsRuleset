@@ -17,7 +17,6 @@ public class BmsModLaneRandomTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = total_columns,
         };
 
         for (var i = 0; i < columns.Length; i++)

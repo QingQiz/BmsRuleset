@@ -47,7 +47,7 @@ internal sealed record BmsPracticeAttemptResult(
         IReadOnlyList<BmsJudgementEvent> judgements, IReadOnlyList<GameplayHealthHistoryEvent> gaugeHistory)
     {
         // Statistics use a separate zero-based view so late-song intervals fill the existing result plots.
-        var view = new BmsBeatmap { LayoutVariant = beatmap.LayoutVariant, TotalColumns = beatmap.TotalColumns, Total = beatmap.Total };
+        var view = new BmsBeatmap { LayoutVariant = beatmap.LayoutVariant, Total = beatmap.Total };
         view.HitObjects = beatmap.HitObjects.Select(source =>
         {
             BmsHitObject note = source switch
@@ -60,8 +60,7 @@ internal sealed record BmsPracticeAttemptResult(
             note.StartTime = source.StartTime - settings.StartTime;
             return note;
         }).ToList();
-        var timing = BmsJudgementEventProjection.CreateTimingHitEvents(judgements, settings.StartTime);
-        var scoring = BmsJudgementEventProjection.CreateScoringHitEvents(judgements, settings.StartTime);
+        var (timing, scoring) = BmsJudgementEventProjection.Project(judgements, settings.StartTime);
         var duration = Math.Max(settings.EndTime - settings.StartTime,
             view.HitObjects.Select(note => note.GetEndTime()).DefaultIfEmpty(0).Max());
         var relativeGauges = gaugeHistory.Select(entry => entry with { Time = Math.Clamp(entry.Time - settings.StartTime, 0, duration) }).ToArray();

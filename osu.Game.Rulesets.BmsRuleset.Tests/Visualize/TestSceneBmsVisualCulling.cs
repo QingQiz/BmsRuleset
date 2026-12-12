@@ -36,7 +36,6 @@ public partial class TestSceneBmsVisualCulling : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
             LockedLongNoteMode = mode,
             HitObjects =
@@ -102,20 +101,20 @@ public partial class TestSceneBmsVisualCulling : BmsPlayerTestScene
         AddStep("warm overlapping feedback", () =>
         {
             for (var i = 0; i < 32; i++)
-                ((BmsColumn)Playfield.Stage.Columns[1]).TriggerHitExplosion(BmsHitLightStyle.Note);
+                Playfield.Stage.Columns[1].TriggerHitExplosion(BmsHitLightStyle.Note);
         });
-        AddStep("record warmed pool", () => poolSize = ((BmsColumn)Playfield.Stage.Columns[1]).ChildrenOfType<DrawablePool<BmsHitExplosion>>().Sum(p => p.CurrentPoolSize));
+        AddStep("record warmed pool", () => poolSize = Playfield.Stage.Columns[1].ChildrenOfType<DrawablePool<BmsHitExplosion>>().Sum(p => p.CurrentPoolSize));
         seek(4850);
         AddAssert("every pulse remains visible", () => ((BmsHitExplosionLayer)Playfield.Stage.Columns[1].HitExplosionArea).Pulses.Count == 32);
         seek(5100);
         AddUntilStep("pulses expire", () => ((BmsHitExplosionLayer)Playfield.Stage.Columns[1].HitExplosionArea).Pulses.Count == 0);
         AddStep("trigger another burst", () =>
         {
-            var column = (BmsColumn)Playfield.Stage.Columns[1];
+            var column = Playfield.Stage.Columns[1];
             for (var i = 0; i < 32; i++)
                 column.TriggerHitExplosion(BmsHitLightStyle.Note);
         });
-        AddAssert("expired drawables are reused", () => ((BmsColumn)Playfield.Stage.Columns[1]).ChildrenOfType<DrawablePool<BmsHitExplosion>>().Sum(p => p.CurrentPoolSize) == poolSize);
+        AddAssert("expired drawables are reused", () => Playfield.Stage.Columns[1].ChildrenOfType<DrawablePool<BmsHitExplosion>>().Sum(p => p.CurrentPoolSize) == poolSize);
     }
 
     [TestCase(false)]
@@ -127,7 +126,7 @@ public partial class TestSceneBmsVisualCulling : BmsPlayerTestScene
         for (var pulse = 0; pulse < 4; pulse++)
         {
             seek(4800 + pulse * 50);
-            AddStep("trigger independent pulse", () => ((BmsColumn)Playfield.Stage.Columns[1]).TriggerHitExplosion(isLongNote ? BmsHitLightStyle.Hold : BmsHitLightStyle.Note));
+            AddStep("trigger independent pulse", () => Playfield.Stage.Columns[1].TriggerHitExplosion(isLongNote ? BmsHitLightStyle.Hold : BmsHitLightStyle.Note));
         }
 
         seek(4990);
@@ -164,7 +163,7 @@ public partial class TestSceneBmsVisualCulling : BmsPlayerTestScene
         seek(5010);
         AddStep("hold head and vary only the visual projection", () =>
         {
-            var column = (BmsColumn)Playfield.Stage.Columns[1];
+            var column = Playfield.Stage.Columns[1];
             PressColumn(column, 5010);
             var note = (BmsLongNote)hitObject;
             var state = column.Judgements.GetLongNoteState(note);

@@ -51,7 +51,6 @@ public class BmsLocalisationTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bms5K,
-            TotalColumns = 6,
             HitObjects = [new BmsNote { StartTime = 1000, Column = 1 }],
         };
         var first = BmsTimelineStatistic.CreateData(BmsGameplayProfile.INSTANCE, beatmap, [], []);

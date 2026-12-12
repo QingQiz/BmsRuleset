@@ -8,8 +8,6 @@ namespace osu.Game.Rulesets.BmsRuleset.Beatmaps;
 
 public interface IBmsBeatmap
 {
-    int TotalColumns { get; set; }
-
     BmsLayoutVariant LayoutVariant { get; set; }
 
     /// <summary>BMS #RANK value: 0=Very Hard, 1=Hard, 2=Normal (default), 3=Easy, 4=Very Easy.</summary>
@@ -53,7 +51,6 @@ internal static class BmsBeatmapExtensions
     public static void CopyFrom(this IBmsBeatmap target, BmsParseResult parseResult)
     {
         target.TimingMap = parseResult.TimingMap;
-        target.TotalColumns = parseResult.TotalColumns;
         target.LayoutVariant = parseResult.LayoutVariant;
         target.Rank = parseResult.Rank;
         target.ExRank = parseResult.DefaultExRank;
@@ -81,7 +78,6 @@ internal static class BmsBeatmapExtensions
 
     public static void CopyBmsDataFrom(this IBmsBeatmap target, IBmsBeatmap source)
     {
-        target.TotalColumns = source.TotalColumns;
         target.LayoutVariant = source.LayoutVariant;
         target.Rank = source.Rank;
         target.ExRank = source.ExRank;

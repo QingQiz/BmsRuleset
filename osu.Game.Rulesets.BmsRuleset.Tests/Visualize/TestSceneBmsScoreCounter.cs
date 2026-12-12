@@ -22,7 +22,7 @@ public partial class TestSceneBmsScoreCounter : BmsPlayerTestScene
 
     protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
     {
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
         beatmap.HitObjects.Add(new BmsNote { StartTime = 60000, Column = 1 });
         BmsTestBeatmaps.SetupBeatmapInfo(beatmap, ruleset);
         return beatmap;

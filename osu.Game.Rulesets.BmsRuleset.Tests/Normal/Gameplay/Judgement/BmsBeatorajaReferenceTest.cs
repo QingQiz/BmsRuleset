@@ -4,10 +4,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using RhythmEngine.Profiles.Bms;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
@@ -23,7 +23,7 @@ public class BmsBeatorajaReferenceTest
     [Test]
     public void NonConsumingPmsBadRemainsInTimingStatistics()
     {
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Popn9K, TotalColumns = 9 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Popn9K };
         using var processor = new BmsScoreProcessor();
         processor.ApplyBeatmap(beatmap);
         processor.ApplyTestNonConsumingJudgement(HitResult.Ok, 850, 1000, 1);
@@ -52,7 +52,7 @@ public class BmsBeatorajaReferenceTest
                 var fields = line.Split(',');
                 var layout = fields[0] switch { "FIVEKEYS" => BmsLayoutVariant.Bms5K, "SEVENKEYS" => BmsLayoutVariant.Bme7K, _ => BmsLayoutVariant.Popn9K };
                 var column = fields[1].Contains("SCRATCH") ? 0 : 1;
-                var table = BmsEngineRules.GetTiming(layout, column, int.Parse(fields[2]), fields[1].Contains("END"));
+                var table = BmsTestJudgements.GetTiming(layout, column, int.Parse(fields[2]), fields[1].Contains("END"));
                 var result = results[int.Parse(fields[3])];
                 Assert.That(table.SlowWindowFor(result), Is.EqualTo(-long.Parse(fields[4]) / 1000d), line + " slow");
                 Assert.That(table.FastWindowFor(result), Is.EqualTo(long.Parse(fields[5]) / 1000d), line + " fast");
@@ -99,7 +99,7 @@ public class BmsBeatorajaReferenceTest
         BmsLayoutVariant layout,
         [Values(499.999, 500, 500.001)] double pressTime)
     {
-        var candidate = new BmsJudgementCandidate(1000, 1000, 1, BmsEngineRules.RateForRank(layout, 2), false);
+        var candidate = new BmsJudgementCandidate(1000, 1000, 1, BmsJudgementRules.For(BmsLayout.GetModes(layout).Judgement).RateForRank(2), false);
         Assert.That(BmsTestJudgementSelector.SelectPress(layout, 1, [candidate], pressTime).Result, Is.EqualTo(pressTime > 500 ? HitResult.Miss : HitResult.None),
             "JudgeManager exits the search at dmtime >= mjudgeend (500000us). The row itself has an inclusive boundary.");
     }
@@ -162,7 +162,7 @@ public class BmsBeatorajaReferenceTest
     public void ValidatedJavaRatesMatchPgreatBoundaries(BmsLayoutVariant layout, double rate, double pgreat)
     {
         // Keep checking the executed Java window rows independently of its integer EXRANK conversion.
-        var table = BmsEngineRules.GetTiming(layout, 1, rate, false);
+        var table = BmsTestJudgements.GetTiming(layout, 1, rate, false);
 
         foreach (var direction in new[] { -1, 1 })
         {

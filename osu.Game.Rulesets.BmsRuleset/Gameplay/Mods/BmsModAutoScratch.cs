@@ -17,7 +17,7 @@ using osu.Game.Rulesets.UI;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 
-public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHitObject>, IApplicableToScoreSelection, IBmsActionProducer, IBmsActionFilter
+public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHitObject>, IApplicableToScoreSelection, IBmsActionProducer
 {
     private static readonly BmsAction[] scratch_actions = [BmsAction.Scratch, BmsAction.ScratchReverse, BmsAction.P2Scratch, BmsAction.P2ScratchReverse];
     private (double Time, uint Actions)[] frames = [];
@@ -26,7 +26,6 @@ public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHi
     private Action<BmsAction> press = null!;
     private Action<BmsAction> release = null!;
     private double lastTime = double.NegativeInfinity;
-    private double nextTime = double.PositiveInfinity;
     private BmsInputManager input = null!;
 
     private bool usesRecordedInputs => input.ReplayInputHandler != null;
@@ -37,9 +36,9 @@ public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHi
             UpdateActions(time);
     }
 
-    bool IBmsActionFilter.AllowPhysicalAction(BmsAction action) => !isScratch(action);
+    bool IBmsActionProducer.AllowPhysicalAction(BmsAction action) => !isScratch(action);
 
-    bool IBmsActionFilter.AllowReplayAction(BmsAction action) => usesRecordedInputs || !isScratch(action);
+    bool IBmsActionProducer.AllowReplayAction(BmsAction action) => usesRecordedInputs || !isScratch(action);
 
     private static bool isScratch(BmsAction action)
         => action is BmsAction.Scratch or BmsAction.ScratchReverse or BmsAction.P2Scratch or BmsAction.P2ScratchReverse;
@@ -82,7 +81,6 @@ public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHi
         nextFrame = 0;
         pressedActions = 0;
         lastTime = double.NegativeInfinity;
-        nextTime = frames.Length == 0 ? double.PositiveInfinity : frames[0].Time;
     }
 
     internal void UpdateActions(double time)
@@ -101,15 +99,11 @@ public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHi
 
             nextFrame = low;
             applyActions(low == 0 ? 0 : frames[low - 1].Actions);
-            nextTime = nextFrame < frames.Length ? frames[nextFrame].Time : double.PositiveInfinity;
         }
 
         lastTime = time;
-        if (time < nextTime) return;
-
         while (nextFrame < frames.Length && frames[nextFrame].Time <= time)
             applyActions(frames[nextFrame++].Actions);
-        nextTime = nextFrame < frames.Length ? frames[nextFrame].Time : double.PositiveInfinity;
     }
 
     private void applyActions(uint targetActions)

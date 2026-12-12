@@ -113,9 +113,22 @@ public class BmsModLr2Test
         mod.ApplyToBeatmap(beatmap);
         note.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
         var result = BmsReplaySimulation.Run(beatmap,
-            new Game.Replays.Replay { HasReceivedAllFrames = true, Frames = [new BmsReplayFrame(1018.9, BmsAction.Key1), new BmsReplayFrame(1300)] },
+            new Game.Replays.Replay
+            {
+                HasReceivedAllFrames = true,
+                Frames =
+                [
+                    new BmsReplayFrame(600.9, BmsAction.Key1), new BmsReplayFrame(610),
+                    new BmsReplayFrame(1018.9, BmsAction.Key1), new BmsReplayFrame(1300),
+                ],
+            },
             new ScoreInfo { Mods = [mod] });
-        Assert.That(result.Judgements.Single().Result, Is.EqualTo(expected));
+        var observations = result.Judgements.SelectMany(entry => entry.TimingObservations).ToArray();
+        Assert.That(result.Judgements.Select(entry => entry.Result), Is.EqualTo([HitResult.Miss, expected]));
+        double[] offsets = useOriginal ? [-400, 18] : [-399.3, 18.7];
+        Assert.That(observations.Select(o => o.TimeOffset), Is.EqualTo(offsets));
+        Assert.That(observations.Select(o => o.ActualTime), Is.EqualTo([600.9, 1018.9]));
+        Assert.That(result.Gauges.Skip(1).Select(entry => entry.Time), Is.EqualTo([600.9, 1018.9]));
     }
 
     [Test]
@@ -151,7 +164,7 @@ public class BmsModLr2Test
         Assert.That(beatmap.HitObjects, Is.EqualTo(new[] { hold }));
         var profile = GameplayProfile.FromMods([mod]);
         var output = new BmsRecordingJudgementOutput();
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output, profile);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output, profile);
         engine.QueueInput(850, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1000, 1), 0);
         Assert.That(output.GetMainResult(hold).HasResult, Is.False);
@@ -174,7 +187,7 @@ public class BmsModLr2Test
     {
         var (perfect, great, good) = rank switch { 0 => (8, 24, 40), 1 => (15, 30, 60), 3 => (21, 60, 120), _ => (18, 40, 100) };
 
-        var table = BmsEngineRules.GetTiming(layout, column, rank, false, BmsJudgementModifiers.Lr2oraja);
+        var table = BmsTestJudgements.GetTiming(layout, column, rank, false, BmsJudgementModifiers.Lr2oraja);
         Assert.That(table.FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(perfect));
         Assert.That(table.FrameworkWindowFor(HitResult.Great), Is.EqualTo(great));
         Assert.That(table.FrameworkWindowFor(HitResult.Good), Is.EqualTo(good));
@@ -193,10 +206,10 @@ public class BmsModLr2Test
         ]);
         Assert.That(parsed.HitObjects.Select(note => note.ExRank), Is.EqualTo(new double?[] { null, 100 }));
         var beatmap = createBeatmap(parsed);
-        Assert.That(beatmap.HitObjects.Select(note => BmsEngineRules.RateFor(note, BmsJudgementModifiers.Lr2oraja)), Is.EqualTo(new[] { .75, .75 }));
+        Assert.That(beatmap.HitObjects.Select(note => BmsTestJudgements.RateFor(note, BmsJudgementModifiers.Lr2oraja)), Is.EqualTo(new[] { .75, .75 }));
 
         foreach (var note in beatmap.HitObjects)
-            Assert.That(BmsEngineRules.GetTiming(note.CloneForConversion(), false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(18));
+            Assert.That(BmsTestJudgements.GetTiming(note.CloneForConversion(), false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(18));
     }
 
     [TestCase("rank.bms", 4, 167, 18, 26.302)]
@@ -215,16 +228,16 @@ public class BmsModLr2Test
         };
         var source = BmsBeatmapDecoder.DecodeBytes(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', lines)), info);
         var sourceNotes = source.HitObjects.Cast<BmsHitObject>().ToArray();
-        Assert.That(BmsEngineRules.RateFor(sourceNotes[0]), Is.EqualTo(rank == 4 ? 1.25 : .33));
-        Assert.That(BmsEngineRules.RateFor(sourceNotes[1]), Is.EqualTo(rank == 4 ? 1.2525 : .336).Within(1e-12));
-        var sourceRates = sourceNotes.Select(note => BmsEngineRules.RateFor(note)).ToArray();
+        Assert.That(BmsTestJudgements.RateFor(sourceNotes[0]), Is.EqualTo(rank == 4 ? 1.25 : .33));
+        Assert.That(BmsTestJudgements.RateFor(sourceNotes[1]), Is.EqualTo(rank == 4 ? 1.2525 : .336).Within(1e-12));
+        var sourceRates = sourceNotes.Select(note => BmsTestJudgements.RateFor(note)).ToArray();
 
         var beatmap = convertBeatmap(source);
         var first = beatmap.HitObjects[0];
         var second = beatmap.HitObjects[1];
-        Assert.That(BmsEngineRules.RateFor(first, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(rank == 4 ? .75 : .25));
-        Assert.That(BmsEngineRules.RateFor(second, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(rank == 4 ? 1.2525 : .36).Within(1e-12));
-        Assert.That(source.HitObjects.Cast<BmsHitObject>().Select(note => BmsEngineRules.RateFor(note)), Is.EqualTo(sourceRates));
+        Assert.That(BmsTestJudgements.RateFor(first, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(rank == 4 ? .75 : .25));
+        Assert.That(BmsTestJudgements.RateFor(second, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(rank == 4 ? 1.2525 : .36).Within(1e-12));
+        Assert.That(source.HitObjects.Cast<BmsHitObject>().Select(note => BmsTestJudgements.RateFor(note)), Is.EqualTo(sourceRates));
 
         for (var i = 0; i < sourceNotes.Length; i++)
         {
@@ -233,9 +246,9 @@ public class BmsModLr2Test
             Assert.That(sourceNotes[i].Beatmap, Is.SameAs(source));
         }
 
-        Assert.That(BmsEngineRules.GetTiming(first, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(firstPerfect).Within(0.001));
-        Assert.That(BmsEngineRules.GetTiming(second, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(secondPerfect).Within(0.001));
-        Assert.That(BmsEngineRules.GetTiming(first, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(firstPerfect).Within(0.001));
+        Assert.That(BmsTestJudgements.GetTiming(first, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(firstPerfect).Within(0.001));
+        Assert.That(BmsTestJudgements.GetTiming(second, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(secondPerfect).Within(0.001));
+        Assert.That(BmsTestJudgements.GetTiming(first, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(firstPerfect).Within(0.001));
         first.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
         second.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
         using var score = new BmsScoreProcessor();
@@ -247,7 +260,7 @@ public class BmsModLr2Test
         Assert.That(second.HitWindows.WindowFor(HitResult.Perfect), Is.EqualTo(secondPerfect).Within(0.001));
 
         var output = new BmsRecordingJudgementOutput();
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, first.Column, output, lr2_profile);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output, lr2_profile);
         var offset = (firstPerfect + secondPerfect) / 2;
         engine.QueueInput(first.StartTime + offset, first.Column, true, false);
         engine.ProcessFrame(new BmsFrameContext(first.StartTime + offset, 1), 0);
@@ -264,11 +277,11 @@ public class BmsModLr2Test
         var source = createBeatmap(BmsChartParser.Parse([
             "#RANK 0", "#WAV01 note.wav", "#EXRANK01 48", "#00011:01", "#001A0:01", "#00111:01",
         ], "rank.pms"));
-        var originalRates = source.HitObjects.Select(note => BmsEngineRules.RateFor(note)).ToArray();
+        var originalRates = source.HitObjects.Select(note => BmsTestJudgements.RateFor(note)).ToArray();
         var converted = convertBeatmap(source);
         Assert.That(originalRates, Is.EqualTo(new[] { .33, .336 }).Within(1e-12));
-        Assert.That(converted.HitObjects.Select(note => BmsEngineRules.RateFor(note, BmsJudgementModifiers.Lr2oraja)), Is.EqualTo(new[] { .25, .36 }).Within(1e-12));
-        Assert.That(source.HitObjects.Select(note => BmsEngineRules.RateFor(note)), Is.EqualTo(originalRates));
+        Assert.That(converted.HitObjects.Select(note => BmsTestJudgements.RateFor(note, BmsJudgementModifiers.Lr2oraja)), Is.EqualTo(new[] { .25, .36 }).Within(1e-12));
+        Assert.That(source.HitObjects.Select(note => BmsTestJudgements.RateFor(note)), Is.EqualTo(originalRates));
         Assert.That(converted.HitObjects.Select(note => note.ExRank), Is.EqualTo(source.HitObjects.Select(note => note.ExRank)));
     }
 
@@ -282,9 +295,9 @@ public class BmsModLr2Test
         };
         var converted = convertBeatmap(source);
         var note = converted.HitObjects.Single();
-        Assert.That(BmsEngineRules.RateFor(note, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(.75));
+        Assert.That(BmsTestJudgements.RateFor(note, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(.75));
 
-        Assert.That(BmsEngineRules.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(18));
+        Assert.That(BmsTestJudgements.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(18));
         Assert.That(source.HitObjects.Single(), Is.TypeOf<TestManiaNote>());
     }
 
@@ -296,12 +309,12 @@ public class BmsModLr2Test
         ]));
         var note = beatmap.HitObjects[1];
 
-        Assert.That(BmsEngineRules.RateFor(note, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(1.2525).Within(1e-12));
-        Assert.That(BmsEngineRules.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(26.302));
+        Assert.That(BmsTestJudgements.RateFor(note, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(1.2525).Within(1e-12));
+        Assert.That(BmsTestJudgements.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(26.302));
         beatmap.Rank = 0;
         beatmap.ExRank = 1;
-        Assert.That(BmsEngineRules.RateFor(note, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(1.2525).Within(1e-12));
-        Assert.That(BmsEngineRules.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(26.302));
+        Assert.That(BmsTestJudgements.RateFor(note, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(1.2525).Within(1e-12));
+        Assert.That(BmsTestJudgements.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(26.302));
         note.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
         using var score = new BmsScoreProcessor();
         score.Mods.Value = [new BmsModLr2()];
@@ -318,10 +331,10 @@ public class BmsModLr2Test
         ]);
         var beatmap = createBeatmap(parsed);
         Assert.That(beatmap.HitObjects.Select(note => note.StartTime), Is.EqualTo(new[] { 0d, 2000 }));
-        Assert.That(beatmap.HitObjects.Select(note => BmsEngineRules.RateFor(note, BmsJudgementModifiers.Lr2oraja)), Is.EqualTo(new[] { .75, 1.2525 }));
+        Assert.That(beatmap.HitObjects.Select(note => BmsTestJudgements.RateFor(note, BmsJudgementModifiers.Lr2oraja)), Is.EqualTo(new[] { .75, 1.2525 }));
 
-        Assert.That(BmsEngineRules.GetTiming(beatmap.HitObjects[0], false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(18));
-        Assert.That(BmsEngineRules.GetTiming(beatmap.HitObjects[1], false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(26.302));
+        Assert.That(BmsTestJudgements.GetTiming(beatmap.HitObjects[0], false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(18));
+        Assert.That(BmsTestJudgements.GetTiming(beatmap.HitObjects[1], false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(26.302));
     }
 
     [Test]
@@ -335,11 +348,11 @@ public class BmsModLr2Test
         var second = beatmap.HitObjects[1];
         Assert.That(second.StartTime, Is.EqualTo(2000));
         Assert.That(beatmap.HitObjects[2].StartTime, Is.EqualTo(6000));
-        Assert.That(beatmap.HitObjects.Select(note => BmsEngineRules.RateFor(note, BmsJudgementModifiers.Lr2oraja)), Is.EqualTo(new[] { .75, 1.2525, 1.2525 }));
+        Assert.That(beatmap.HitObjects.Select(note => BmsTestJudgements.RateFor(note, BmsJudgementModifiers.Lr2oraja)), Is.EqualTo(new[] { .75, 1.2525, 1.2525 }));
         var practice = BmsPracticeBeatmap.Create(beatmap, new BmsPracticeSettings { StartTime = second.StartTime, EndTime = second.StartTime + 100 });
         Assert.That(practice.TimingMap, Is.SameAs(beatmap.TimingMap));
 
-        Assert.That(BmsEngineRules.GetTiming(practice.HitObjects.Single(), false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(26.302));
+        Assert.That(BmsTestJudgements.GetTiming(practice.HitObjects.Single(), false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(26.302));
         using var score = new BmsScoreProcessor();
         score.Mods.Value = [new BmsModLr2()];
         score.ApplyBeatmap(practice);
@@ -355,7 +368,7 @@ public class BmsModLr2Test
         var beatmap = createBeatmap();
         var note = new BmsNote { Beatmap = beatmap, ExRank = rate * 100 / .75, Column = 1 };
 
-        Assert.That(BmsEngineRules.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(perfectWindow));
+        Assert.That(BmsTestJudgements.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Perfect), Is.EqualTo(perfectWindow));
     }
 
     [Test]
@@ -387,7 +400,6 @@ public class BmsModLr2Test
     {
         var beatmap = createBeatmap();
         beatmap.LayoutVariant = BmsLayoutVariant.Popn9K;
-        beatmap.TotalColumns = 9;
         beatmap.Rank = 4;
         var note = new BmsNote { Beatmap = beatmap, StartTime = 1000, Column = 1 };
         beatmap.HitObjects.Add(note);
@@ -398,7 +410,7 @@ public class BmsModLr2Test
         Assert.That(second.HeadWindows, Is.SameAs(first.HeadWindows));
         Assert.That(second.HeadWindows.ResultFor(70_000), Is.Null);
         Assert.That(second.HeadWindows.ResultFor(20_000), Is.EqualTo(BmsResults.GREAT));
-        Assert.That(second.HeadWindows, Is.SameAs(BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 1, 2, false,
+        Assert.That(second.HeadWindows, Is.SameAs(BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 1, 2, false,
             BmsJudgementModifiers.Lr2oraja | BmsJudgementModifiers.NoGood | BmsJudgementModifiers.NoBad).Windows));
         Assert.That(second.HeadWindows.Entries.Min(window => window.Early), Is.EqualTo(-1_000_000));
         Assert.That(second.NonResolvingHeadResults, Does.Not.Contain(BmsResults.BAD));
@@ -411,8 +423,12 @@ public class BmsModLr2Test
         var note = new BmsNote { Beatmap = beatmap, ExRank = 100, Column = 1, StartTime = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var column = BmsEngineTestAccess.CreateEngine(beatmap, 1, output, lr2_profile).GetColumn(1);
-        Assert.That(column.HandleNotePress(new BmsPressContext(100, new BmsFrameContext(100, 1))).Kind, Is.EqualTo(PressOutcomeKind.EmptyPoor));
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output, lr2_profile);
+        var result = HitResult.None;
+        output.NonConsumingJudgement = (_, _, type) => result = type;
+        engine.QueueInput(100, 1, true, false);
+        engine.ProcessFrame(new BmsFrameContext(100, 1), 0);
+        Assert.That(result, Is.EqualTo(HitResult.Miss));
         var judged = new BmsJudgementCandidate(1000, 1000, 1, 0.75, false, IsJudged: true);
         Assert.That(BmsTestJudgementSelector.SelectPress(beatmap.LayoutVariant, 1, [judged], 1050, modifiers: BmsJudgementModifiers.Lr2oraja).Result, Is.EqualTo(HitResult.None));
     }
@@ -460,7 +476,7 @@ public class BmsModLr2Test
         var note = new BmsLongNote { Kind = beatmap.LockedLongNoteMode.ToNoteKind(), Beatmap = beatmap, ExRank = 100, Column = 1, StartTime = 1000, Duration = 500 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output, profile);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output, profile);
         engine.QueueInput(1010, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1010, 1), 1010);
         engine.QueueInput(1400, 1, false, false);
@@ -475,10 +491,10 @@ public class BmsModLr2Test
         var note = new BmsLongNote { Kind = beatmap.LockedLongNoteMode.ToNoteKind(), Beatmap = beatmap, ExRank = 100, Column = 1, StartTime = 1000, Duration = 10 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output, lr2_profile);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output, lr2_profile);
         engine.ProcessFrame(new BmsFrameContext(2000, 1), 2000);
         Assert.That(output.GetMainResult(note).Type, Is.EqualTo(HitResult.Meh));
-        Assert.That(engine.GetColumn(note.Column).GetNote(note).Completed, Is.True);
+        Assert.That(engine.GetNote(note).Completed, Is.True);
     }
 
     [Test]
@@ -486,26 +502,28 @@ public class BmsModLr2Test
     {
         using var normal = new BmsScoreProcessor();
         using var lr2 = new BmsScoreProcessor();
-        var beatmap = new BmsBeatmap { LayoutVariant = layout };
-        beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 });
-        normal.ApplyBeatmap(beatmap);
+        var beatmap = new BmsBeatmap { LayoutVariant = layout, Rank = 2 };
+        var hit = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 0 };
+        beatmap.HitObjects.AddRange([hit, new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 }]);
         lr2.Mods.Value = [new BmsModLr2()];
-        lr2.ApplyBeatmap(beatmap);
-        normal.Combo.Value = 5;
-        lr2.Combo.Value = 5;
-        normal.ApplyTestEmptyPoor();
-        lr2.ApplyTestEmptyPoor();
+        foreach (var processor in new[] { normal, lr2 })
+        {
+            processor.ApplyBeatmap(beatmap);
+            processor.ApplyTestResult(new BmsJudgementResult(hit, hit.CreateJudgement()) { Type = HitResult.Perfect });
+            processor.ApplyTestEmptyPoor(600, 1000, 1);
+        }
+
         Assert.That(normal.Combo.Value, Is.Zero);
-        Assert.That(lr2.Combo.Value, Is.EqualTo(5));
+        Assert.That(lr2.Combo.Value, Is.EqualTo(1));
     }
 
     [Test]
     public void EquivalentBaseDifficultiesShareWindowTables()
     {
-        var normal = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 1, 2, false, BmsJudgementModifiers.Lr2oraja);
-        Assert.That(BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, 1, 2, false, BmsJudgementModifiers.Lr2oraja), Is.SameAs(normal));
-        Assert.That(BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 1, 4, false, BmsJudgementModifiers.Lr2oraja), Is.SameAs(normal));
-        Assert.That(BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 1, .75, false, BmsJudgementModifiers.Lr2oraja), Is.SameAs(normal));
+        var normal = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 1, 2, false, BmsJudgementModifiers.Lr2oraja);
+        Assert.That(BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, 1, 2, false, BmsJudgementModifiers.Lr2oraja), Is.SameAs(normal));
+        Assert.That(BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 1, 4, false, BmsJudgementModifiers.Lr2oraja), Is.SameAs(normal));
+        Assert.That(BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 1, .75, false, BmsJudgementModifiers.Lr2oraja), Is.SameAs(normal));
     }
 
     [TestCase(1, 160.16)]
@@ -551,7 +569,7 @@ public class BmsModLr2Test
         using var health = new BmsHealthProcessor();
         health.ApplyBeatmap(beatmap);
         health.Mods = [new BmsModLr2()];
-        health.Gauge().SetGaugeTypes([BmsGaugeType.Hard], replaceExisting: true, initialStates: [new BmsGaugeStateSnapshot(BmsGaugeType.Hard, 0.03, false)]);
+        health.Gauge().SetGaugeType(BmsGaugeType.Hard, initialHealth: 0.03);
         health.ApplyTestEmptyPoor();
         Assert.That(health.Health.Value, Is.Zero);
         Assert.That(health.CurrentHealth.HasFailed, Is.True);
@@ -588,44 +606,33 @@ public class BmsModLr2Test
         beatmap.LayoutVariant = layout;
         beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, ExRank = 100, Column = 1, StartTime = 1000 });
         health.ApplyBeatmap(beatmap);
-        if (lr2First) health.Mods = [mod, auto];
+        health.Mods = lr2First ? [mod, auto] : [auto, mod];
         auto.ApplyToHealthProcessor(health);
-        if (!lr2First) health.Mods = [auto, mod];
         foreach (var state in health.Gauge().CurrentGaugeStates.Where(state => state.GaugeType is BmsGaugeType.Normal or BmsGaugeType.Easy or BmsGaugeType.AssistEasy))
             Assert.That(state.Health, Is.EqualTo(0.2).Within(1e-9));
         health.ApplyTestEmptyPoor();
         Assert.That(health.Gauge().CurrentGaugeStates.Single(state => state.GaugeType == BmsGaugeType.Hazard).Health, Is.EqualTo(1));
         Assert.That(health.Gauge().CurrentGaugeStates.Single(state => state.GaugeType == BmsGaugeType.Normal).Health, Is.EqualTo(0.18).Within(1e-9));
-        var expected = health.Gauge().CurrentGaugeStates.ToArray();
-        health.Mods = [.. health.Mods];
-        Assert.That(health.Gauge().CurrentGaugeStates, Is.EqualTo(expected));
     }
 
     [Test]
-    public void ProfileMigrationPreservesExplicitSeedsAndStartedGameplay([Values] bool explicitSeed)
+    public void ReplacingLr2ReplayUsesItsOwnSeedAndTheOriginalLayout()
     {
         var beatmap = createBeatmap();
         beatmap.LayoutVariant = BmsLayoutVariant.Popn9K;
-        beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, ExRank = 100, Column = 1, StartTime = 1000 });
+        beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 });
         using var health = new BmsHealthProcessor();
         health.ApplyBeatmap(beatmap);
-
-        if (explicitSeed)
-            health.Gauge().SetGaugeTypes([BmsGaugeType.Normal], replaceExisting: true, initialStates: [new BmsGaugeStateSnapshot(BmsGaugeType.Normal, .3, false)]);
-        else
-            health.ApplyTestEmptyPoor();
-
-        var startingHealth = health.Health.Value;
-        health.Mods = [new BmsModLr2()];
-        Assert.That(health.Gauge().GaugeProfile.InitialHealth, Is.EqualTo(.2));
-        Assert.That(health.Health.Value, Is.EqualTo(startingHealth).Within(1e-9));
+        health.ApplyReplayMods([new BmsModLr2(), new BmsModEasyGauge { InitialHealth = { Value = .3 } }]);
         health.ApplyTestEmptyPoor();
-        Assert.That(health.Health.Value, Is.EqualTo(startingHealth - .02).Within(1e-9));
-        health.Mods = [];
+        Assert.That(health.Health.Value, Is.LessThan(.3));
+        health.ResetReplayState();
+        Assert.That(health.Health.Value, Is.EqualTo(.3));
+        health.ApplyReplayMods([]);
+        Assert.That(health.Gauge().GaugeType, Is.EqualTo(BmsGaugeType.Normal));
         Assert.That(health.Gauge().GaugeProfile.InitialHealth, Is.EqualTo(.3));
-        Assert.That(health.Health.Value, Is.EqualTo(startingHealth - .02).Within(1e-9));
         health.ApplyTestNonConsumingJudgement(HitResult.Ok);
-        Assert.That(health.Health.Value, Is.EqualTo(startingHealth - .04).Within(1e-9));
+        Assert.That(health.Health.Value, Is.EqualTo(.28).Within(1e-9));
     }
 
     [Test]
@@ -652,7 +659,6 @@ public class BmsModLr2Test
         var beatmap = createBeatmap();
         beatmap.TimingMap = BmsChartParser.Parse([]).TimingMap;
         beatmap.LayoutVariant = BmsLayoutVariant.Popn9K;
-        beatmap.TotalColumns = 9;
         beatmap.Rank = 4;
         beatmap.ExRank = extendedRank ? 100 : null;
         beatmap.HitObjects.AddRange([
@@ -661,8 +667,9 @@ public class BmsModLr2Test
         ]);
         new BmsDifficultyInfo { Rank = 4, ExRank = beatmap.ExRank, LayoutVariant = BmsLayoutVariant.Popn9K }.WriteToOsuDifficulty(beatmap);
         var calculator = new BmsDifficultyCalculator(new BmsRuleset().RulesetInfo, new TestWorkingBeatmap(beatmap));
-        calculator.Calculate([new BmsModLr2()]);
-        Assert.That(calculator.StarRatingProcessor.HitLeniencyX, Is.EqualTo(BmsHitLeniency.FromGreatWindow(40)).Within(1e-12));
+        var actual = calculator.Calculate([new BmsModLr2()]);
+        var expected = BmsStarRatingProcessor.Compute([new(1, 0, 0), new(2, 250, 250)], beatmap.LayoutVariant, BmsHitLeniency.FromGreatWindow(40));
+        Assert.That(actual.StarRating, Is.EqualTo(expected.StarRating).Within(1e-12));
     }
 
     [Test]
@@ -670,13 +677,13 @@ public class BmsModLr2Test
     {
         var info = new BeatmapInfo(new BmsRuleset().RulesetInfo);
         new BmsDifficultyInfo { Rank = 2, LayoutVariant = BmsLayoutVariant.Bme7K, Total = 300, LockedLongNoteMode = BmsLongNoteMode.ChargeNote }.WriteToOsuDifficulty(info);
-        var defaultTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 1, 2, false);
+        var defaultTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 1, 2, false);
         var attributes = new BmsRuleset().GetBeatmapAttributesForDisplay(info, [new BmsModLr2()]).ToArray();
         Assert.That(attributes, Is.Not.Empty);
         Assert.That(attributes.Single(attribute => attribute.Acronym == "RK").AdditionalMetrics
             .Single(metric => metric.Name.ToString() == "Normal note PGREAT").Value.ToString(), Is.EqualTo("-18 to +18 ms"));
         Assert.That(attributes.Single(attribute => attribute.Acronym == "LM").AdjustedValue, Is.EqualTo((float)BmsLongNoteMode.LongNote));
-        Assert.That(BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 1, 2, false), Is.SameAs(defaultTable));
+        Assert.That(BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 1, 2, false), Is.SameAs(defaultTable));
     }
 
     [Test]
@@ -688,8 +695,8 @@ public class BmsModLr2Test
             "#RANK 3", $"#DEFEXRANK {exRank}", "#WAV01 note.wav", "#00011:01",
         ], layout == BmsLayoutVariant.Popn9K ? "rank.pms" : "rank.bms"));
         var note = beatmap.HitObjects.Single();
-        Assert.That(BmsEngineRules.RateFor(note, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(exRank * .75 / 100).Within(1e-12));
-        Assert.That(BmsEngineRules.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Great), Is.EqualTo(exRank == 0 ? 0 : exRank == 80 ? 34 : 40));
+        Assert.That(BmsTestJudgements.RateFor(note, BmsJudgementModifiers.Lr2oraja), Is.EqualTo(exRank * .75 / 100).Within(1e-12));
+        Assert.That(BmsTestJudgements.GetTiming(note, false, BmsJudgementModifiers.Lr2oraja).FrameworkWindowFor(HitResult.Great), Is.EqualTo(exRank == 0 ? 0 : exRank == 80 ? 34 : 40));
     }
 
     [Test]
@@ -739,10 +746,8 @@ public class BmsModLr2Test
         health.ApplyBeatmap(beatmap);
         foreach (var item in mods.OfType<IApplicableToHealthProcessor>()) item.ApplyToHealthProcessor(health);
         var gauges = new List<BmsGaugeStateSnapshot[]>();
-        var output = new BmsReplaySimulation.SimulationOutput(score, health, _ => gauges.Add(health.Gauge().CurrentGaugeStates.ToArray()));
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, Enumerable.Range(1, 3)
-                .Select(column => new BmsJudgementColumnDefinition(column, output)).ToArray(),
-            health.CreateEngineHealth, lr2_profile);
+        var output = new BmsProcessorJudgementOutput(score, health, _ => gauges.Add(health.Gauge().CurrentGaugeStates.ToArray()));
+        var engine = new BmsJudgementEngine(score.EngineChart, _ => output, health.CreateEngineHealth);
         (double Time, int Column, bool Pressed)[] inputs = [(100, 1, true), (110, 1, false), (1017, 1, true), (1025, 1, false), (1500, 2, true), (1900, 2, false)];
         var replay = new Game.Replays.Replay { HasReceivedAllFrames = true };
 
@@ -767,7 +772,7 @@ public class BmsModLr2Test
 
     private static BmsBeatmap createBeatmap() => new()
     {
-        LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 300, LockedLongNoteMode = BmsLongNoteMode.LongNote,
+        LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 300, LockedLongNoteMode = BmsLongNoteMode.LongNote,
     };
 
     private static BmsBeatmap createBeatmap(BmsParseResult parsed)
@@ -791,7 +796,6 @@ public class BmsModLr2Test
     {
         var beatmap = createBeatmap();
         beatmap.LayoutVariant = layout;
-        beatmap.TotalColumns = layout == BmsLayoutVariant.Popn9K ? 9 : 8;
         return new BmsLongNoteTestContext(new BmsLongNote { Kind = beatmap.LockedLongNoteMode.ToNoteKind(), Beatmap = beatmap, ExRank = 100, Column = 1, StartTime = 1000, Duration = 500 }, profile: lr2_profile);
     }
 

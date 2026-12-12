@@ -35,7 +35,7 @@ public partial class TestSceneBmsPracticeChart
 
         AddStep("show distinct notes and holds in every logical column", () =>
         {
-            beatmap = new BmsBeatmap { TotalColumns = columns, LayoutVariant = originalLayout };
+            beatmap = new BmsBeatmap { LayoutVariant = originalLayout };
             for (var column = 0; column < columns; column++)
             {
                 beatmap.HitObjects.Add(new BmsNote { StartTime = 1000 + column * 20, Column = column });

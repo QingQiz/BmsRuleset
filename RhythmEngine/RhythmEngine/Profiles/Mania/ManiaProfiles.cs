@@ -26,13 +26,31 @@ public sealed record ManiaOptions(
 
 public static class ManiaProfiles
 {
-    /// <summary>Inclusive accuracy cutoffs for the osu!mania letter grades S through C.</summary>
-    public static AccuracyGrades Grades { get; } = new(.95, .9, .8, .7);
+    /// <summary>Shared mania bands; a run of only Perfect and Great may also earn the top grade.</summary>
+    private static readonly AccuracyGrades grades = new(.95, .9, .8, .7) { IsPerfect = isPerfect };
 
-    public static ScoreGrade GradeFor(double accuracy, IReadOnlyDictionary<ResultId, int> results)
-        => accuracy >= Grades.S && new[] { ManiaResults.GOOD, ManiaResults.OK, ManiaResults.MEH, ManiaResults.MISS }.All(result => results.GetValueOrDefault(result) == 0)
-            ? ScoreGrade.Perfect
-            : Grades.GradeFor(accuracy);
+    private static bool isPerfect(AccuracyGrades bands, double accuracy, IReadOnlyDictionary<ResultId, int> counts)
+    {
+        if (accuracy >= 1) return true;
+
+        return accuracy >= bands.S && counts.GetValueOrDefault(ManiaResults.GOOD) == 0
+                                   && counts.GetValueOrDefault(ManiaResults.OK) == 0
+                                   && counts.GetValueOrDefault(ManiaResults.MEH) == 0
+                                   && counts.GetValueOrDefault(ManiaResults.MISS) == 0;
+    }
+
+    private static ClearAchievement achievementFor(ClearStatistics play, bool stable)
+    {
+        // Stable's tick count depends on press/release offsets. Only lazer requires the exact chart maximum.
+        if (play.MaximumCombo == 0 || (!stable && play.PeakCombo != play.MaximumCombo) || play.Has(ManiaResults.MISS)
+            || play.Has(ManiaResults.COMBO_BREAK) || play.Has(ManiaResults.HOLD_BREAK))
+            return ClearAchievement.Clear;
+        if (play.Has(ManiaResults.GOOD) || play.Has(ManiaResults.OK) || play.Has(ManiaResults.MEH))
+            return ClearAchievement.FullCombo;
+        if (play.Has(ManiaResults.GREAT)) return ClearAchievement.Perfect;
+
+        return play.Has(ManiaResults.PERFECT) ? ClearAchievement.Max : ClearAchievement.FullCombo;
+    }
 
     /// <summary>Base scoring, accuracy and combo values for osu!lazer mania judgement grades.</summary>
     private static readonly ImmutableDictionary<ResultId, ResultValue> lazer_values = ProfileSupport.Values(
@@ -40,7 +58,8 @@ public static class ManiaProfiles
         (ManiaResults.GOOD, 200, 200, ComboChange.Increment), (ManiaResults.OK, 100, 100, ComboChange.Increment),
         (ManiaResults.MEH, 50, 50, ComboChange.Increment), (ManiaResults.MISS, 0, 0, ComboChange.Reset));
 
-    public static ResultValue GetLazerResultValue(ResultId result) => lazer_values[result];
+    /// <summary>Result semantics for standardised mania play.</summary>
+    public static ResultRules LazerResults { get; } = new(lazer_values, grades, static play => achievementFor(play, false));
 
     /// <summary>Base scoring, accuracy and combo values for osu!stable mania judgement grades.</summary>
     private static readonly ImmutableDictionary<ResultId, ResultValue> stable_values = ProfileSupport.Values(
@@ -48,9 +67,8 @@ public static class ManiaProfiles
         (ManiaResults.GOOD, 200, 200, ComboChange.Increment), (ManiaResults.OK, 100, 100, ComboChange.Increment),
         (ManiaResults.MEH, 50, 50, ComboChange.Increment), (ManiaResults.MISS, 0, 0, ComboChange.Reset));
 
-    public static ResultValue GetStableResultValue(ResultId result) => stable_values[result];
-
-    public static int GetStableHoldTicks(ChartNote note) => note.Rule is StableManiaHoldRule hold ? hold.MaximumTicks(note) : 0;
+    /// <summary>Result semantics for legacy ScoreV1 play.</summary>
+    public static ResultRules StableResults { get; } = new(stable_values, grades, static play => achievementFor(play, true));
 
     /// <summary>Visual feedback by hold state. A recovered hold animates and lights up with a dimmed body and a scrolling head.</summary>
     private static readonly HoldFeedbackPolicy hold_feedback = new(HoldFeedback.All, HoldFeedback.None, HoldFeedback.AnimateBody | HoldFeedback.HoldLight);
@@ -115,19 +133,25 @@ public static class ManiaProfiles
         var score = stable ? stableScore(chart.ScorePlan) : lazerScore(chart.ScorePlan);
         var health = createHealth(options.DrainRate, stable, ManiaHealthCalibration.ComputeRecoveryMultiplier(source, options.DrainRate, options.DrainStartTime, !stable));
         var descriptor = stable ? stable_descriptor : lazer_descriptor;
-        var endTime = source.EndTime;
         return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, score, health, context =>
                 !stable && context.State.Held == context.State.PreviouslyHeld ? [] : ProfileSupport.Oldest(context),
-            context => context.Time >= endTime && context.NotesRetired)
+            ProfileSupport.CompleteAfter(source.EndTime))
         {
             KeySounds = stable ? KeySoundPolicies.ManiaStable : KeySoundPolicies.ManiaLazer,
             Autoplay = stable ? planStableAutoplay : static (compiled, times) =>
                 Autoplay.PlanInSourceOrder(compiled, times, static rule => ((OrderedNoteRule)rule).Inner),
-            RetirementBoundaryAfterHit = stable ? null : OrderedNoteRule.RetirementBoundaryAfterHit,
-            RetireNote = stable ? null : OrderedNoteRule.Retire,
+            Retirement = stable ? null : (OrderedNoteRule.RetirementBoundaryAfterHit, OrderedNoteRule.Retire),
             FrameTimerOrder = !stable && options.FrameJudgements ? compareDrawableOrder : null,
             ReplayFrameInterval = !stable && options.FrameJudgements ? 16 : null,
-        }, descriptor) { HoldPresentation = stable ? presentStableHold : presentLazerHold };
+        }, descriptor)
+        {
+            Results = stable ? StableResults : LazerResults,
+            HoldPresentation = stable ? presentStableHold : presentLazerHold,
+            // Stable emits only the final tail grade; it is the hold's sole scored result.
+            SettleHold = stable
+                ? static (after, _) => new HoldSettlement(HoldSettlementKind.Main, after.Parts.Single(p => p.Part == NoteParts.TAIL))
+                : HoldSettlement.Independent,
+        };
     }
 
     private static IEnumerable<AutoplayInput> planStableAutoplay(Chart chart, IEnumerable<AutoplayNoteTime> source)
@@ -175,7 +199,7 @@ public static class ManiaProfiles
                 .ToDictionary(g => g.Key, g => g.Select(n => n.StartTime).Distinct().Order().ToImmutableArray());
         ImmutableArray<long> stableWindows = stable ? [.. windows.Entries.Select(window => window.Late - 500)] : [];
         var tail = stable ? null : new TimingWindows(windows.Entries.Select(w => w with { Early = w.Early * 3 / 2, Late = w.Late * 3 / 2 }));
-        var rules = new Dictionary<KeyNoteKind, INoteRule>();
+        var rules = new Dictionary<KeyNoteKind, INoteTiming>();
         return source.Compile(note =>
         {
             if (!rules.TryGetValue(note.Kind, out var rule))
@@ -186,10 +210,14 @@ public static class ManiaProfiles
             var starts = laneStarts![note.Lane];
             var next = starts.BinarySearch(note.StartTime) + 1;
             return new OrderedNoteRule(rule, next < starts.Length ? starts[next] : null);
-        }, note => scoringOpportunities(note, stable));
+        }, note => scoringOpportunities(note, stable), stable
+            ? source.Notes.Where(n => n.Kind == KeyNoteKind.Hold)
+                .Select(n => new ComboTicks(n.Id, ManiaResults.HOLD_TICK, StableManiaHoldRule.MaximumTicks(n, stableWindows[^1])))
+                .Where(ticks => ticks.Count > 0)
+            : null);
     }
 
-    private static INoteRule createRule(KeyNoteKind kind, TimingWindows windows, TimingWindows? tail, ImmutableArray<long> stableWindows, bool stable)
+    private static INoteTiming createRule(KeyNoteKind kind, TimingWindows windows, TimingWindows? tail, ImmutableArray<long> stableWindows, bool stable)
     {
         var late = windows.Entries[stable ? 3 : 4].Late;
 
@@ -209,7 +237,7 @@ public static class ManiaProfiles
             HoldEndMode.Release, HoldDropMode.Recover,
             evaluation => new NoteEmission(NoteParts.TAIL, resolveGrade(evaluation), evaluation.Note.EndTime, evaluation.TailOffset))
         {
-            RecoverMissedHead = true,
+            MissedHead = MissedHeadMode.Recover,
             ObserveActiveInput = true, // A resolved head can resume the hold without consuming the press.
             LatestRecoveryOffset = late,
             BreakResult = ManiaResults.COMBO_BREAK,

@@ -3,7 +3,6 @@ using NUnit.Framework;
 using RhythmEngine.Profiles.Bms;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
@@ -23,7 +22,7 @@ public class BmsJudgementSelectorTest
         Assert.That(selection.Result, Is.EqualTo(HitResult.Perfect));
     }
 
-    private static double rankRate(int rank) => BmsEngineRules.RateForRank(BmsLayoutVariant.Bme7K, rank);
+    private static double rankRate(int rank) => BmsJudgementRules.For(BmsLayout.GetModes(BmsLayoutVariant.Bme7K).Judgement).RateForRank(rank);
 
     [TestCase(BmsJudgementAlgorithm.Combo, 1000, HitResult.Good)]
     [TestCase(BmsJudgementAlgorithm.Duration, 1100, HitResult.Perfect)]

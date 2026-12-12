@@ -9,8 +9,6 @@ using RhythmEngine.Profiles.Bms;
 using RhythmEngine.Profiles.Common;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
 
 namespace osu.Game.Rulesets.BmsRuleset.BmsParser;
@@ -64,7 +62,8 @@ internal static class BmsonParser
         if (judgeRank < 0)
             throw new InvalidDataException($"BMSON judge_rank must be non-negative; received {info.GetProperty("judge_rank").GetRawText()}.");
 
-        var exRank = judgeRank / BmsEngineRules.RateForRank(layout, 2);
+        var (judgement, gauge) = BmsLayout.GetModes(layout);
+        var exRank = judgeRank / BmsJudgementRules.For(judgement).RateForRank(2);
         long lastPulse = 0;
 
         foreach (var channel in array(root, "sound_channels", true))
@@ -191,11 +190,11 @@ internal static class BmsonParser
             ? info.TryGetProperty("total", out var legacyTotal) && legacyTotal.ValueKind != JsonValueKind.Null
                 ? Math.Abs(number(info, "total"))
                 : null
-            : BmsGaugeCalculator.CalculateDefaultTotal(hitObjects.Select((note, id) => BmsProfiles.CreateScoringOpportunities(id,
+            : BmsGaugeCalculator.CalculateDefaultTotal(hitObjects.Sum(note => BmsProfiles.ScoringParts(
                     note.IsMine ? KeyNoteKind.Mine : note.IsLongNote
                         ? (note.LongNoteMode == BmsLongNoteMode.Undefined ? longNoteMode : note.LongNoteMode).ToNoteKind()
-                        : KeyNoteKind.Tap).Length).Sum(),
-                BmsGaugeProfileFamilyProvider.FromLayout(layout)) * Math.Abs(number(info, "total", 100)) / 100;
+                        : KeyNoteKind.Tap).Length),
+                gauge) * Math.Abs(number(info, "total", 100)) / 100;
         var title = text(info, "title");
         var artist = text(info, "artist");
         var difficultyName = text(info, "chart_name");
@@ -270,7 +269,7 @@ internal static class BmsonParser
         var maker = credits.Select(credit => credit.Split(':', 2, StringSplitOptions.TrimEntries))
             .Where(credit => credit.Length == 2 && credit[0] == "chart").Select(credit => credit[1]);
         return new BmsParseResult(title, artist, level, 2, total,
-            timingMap, layout, BmsLayout.GetTotalColumns(layout), sampleDefinitions!, background!.OrderBy(evt => evt.Time).ToArray(), hitObjects,
+            timingMap, layout, sampleDefinitions!, background!.OrderBy(evt => evt.Time).ToArray(), hitObjects,
             [], new BmsTextEvents(null, []), bga!, preview, genre, subtitle,
             string.Join(", ", credits), string.Join(", ", maker), LockedLongNoteMode: longNoteMode,
             StageFile: stageFile, BackBmp: backgroundFile, Banner: banner, DefaultExRank: exRank)

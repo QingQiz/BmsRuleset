@@ -18,12 +18,10 @@ public partial class BmsInputManager(RulesetInfo ruleset, int variant)
     : RulesetInputManager<BmsAction>(ruleset, variant, SimultaneousBindingMode.Unique), ICanAttachHUDPieces
 {
     private IBmsActionProducer[] actionProducers = [];
-    private IBmsActionFilter[] actionFilters = [];
 
     internal void ConfigureInputMods(IReadOnlyList<Mod> mods)
     {
         actionProducers = mods.OfType<IBmsActionProducer>().ToArray();
-        actionFilters = mods.OfType<IBmsActionFilter>().ToArray();
     }
 
     void ICanAttachHUDPieces.Attach(InputCountController inputCountController)
@@ -59,7 +57,7 @@ public partial class BmsInputManager(RulesetInfo ruleset, int variant)
 
     public override void HandleInputStateChange(InputStateChangeEvent inputStateChange)
     {
-        if (actionFilters.Length > 0 && inputStateChange is ReplayStateChangeEvent<BmsAction> replay)
+        if (actionProducers.Length > 0 && inputStateChange is ReplayStateChangeEvent<BmsAction> replay)
         {
             foreach (var action in replay.ReleasedActions)
                 if (allowReplayAction(action)) KeyBindingContainer.TriggerReleased(action);
@@ -72,15 +70,15 @@ public partial class BmsInputManager(RulesetInfo ruleset, int variant)
 
     private bool allowReplayAction(BmsAction action)
     {
-        foreach (var filter in actionFilters)
-            if (!filter.AllowReplayAction(action)) return false;
+        foreach (var producer in actionProducers)
+            if (!producer.AllowReplayAction(action)) return false;
         return true;
     }
 
     private bool allowPhysicalAction(BmsAction action)
     {
-        foreach (var filter in actionFilters)
-            if (!filter.AllowPhysicalAction(action)) return false;
+        foreach (var producer in actionProducers)
+            if (!producer.AllowPhysicalAction(action)) return false;
         return true;
     }
 

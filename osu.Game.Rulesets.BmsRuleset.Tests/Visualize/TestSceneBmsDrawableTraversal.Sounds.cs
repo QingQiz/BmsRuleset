@@ -8,7 +8,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Skinning;
@@ -73,7 +72,7 @@ public partial class TestSceneBmsDrawableTraversal
                 // Disposal must cover both active notes and notes already returned to the pool.
                 if (i % 2 == 0)
                 {
-                    var column = (BmsColumn)Playfield.Stage.Columns[drawable.HitObject.Column];
+                    var column = Playfield.Stage.Columns[drawable.HitObject.Column];
                     var entry = drawable.Entry!;
                     Assert.That(column.HitObjectContainer.Remove(entry), Is.True);
                     Assert.That(drawable.HitObject, Is.Null);
@@ -119,7 +118,7 @@ public partial class TestSceneBmsDrawableTraversal
     {
         var drawables = Playfield.AllColumnAliveObjects().OfType<DrawableBmsHitObject>().Where(d => d.HitObject.StartTime == 5000).ToArray();
         Assert.That(drawables.Select(d => d.HitObject.GetType()), Is.EquivalentTo(new[] { typeof(BmsLongNote), typeof(BmsNote), typeof(BmsLandmine) }));
-        Assert.That(((BmsColumn)Playfield.Stage.Columns[4]).InvisibleNoteLayer!.Markers, Has.Count.EqualTo(1));
+        Assert.That(Playfield.Stage.Columns[4].InvisibleNoteLayer!.Markers, Has.Count.EqualTo(1));
         return drawables;
     }
 

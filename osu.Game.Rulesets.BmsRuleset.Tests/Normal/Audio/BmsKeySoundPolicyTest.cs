@@ -37,7 +37,7 @@ public partial class BmsKeySoundPolicyTest
     [Test]
     public void ConfiguredModsShareAudioAndFrameworkOffsets()
     {
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 0, TotalColumns = 8 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 0 };
         var first = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         var second = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 2000 };
         first.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);

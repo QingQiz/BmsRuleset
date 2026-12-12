@@ -37,7 +37,6 @@ public partial class TestSceneBmsDrawableTraversal : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
             LockedLongNoteMode = mode,
             HitObjects =

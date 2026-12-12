@@ -1,66 +1,44 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using RhythmEngine.Core;
 using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Common;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
-
-internal readonly record struct BmsJudgementColumnDefinition(int Index, IBmsJudgementOutput Output);
 
 /// <summary>Maps host input and engine output; it contains no timing or note-lifecycle decisions.</summary>
 internal sealed class BmsJudgementEngine
 {
-    private readonly Dictionary<int, BmsJudgementView> columns;
-    private readonly Dictionary<int, IBmsJudgementOutput> outputs;
+    private readonly Func<int, IBmsJudgementOutput> outputFor;
     private readonly List<InputEvent> pendingInputs = [];
     private readonly int[] pressed;
-    private readonly NoteSnapshot[] snapshots;
-    private readonly ImmutableArray<NoteSnapshot> initialSnapshots;
+    // The session is already at the end of the batch while callbacks observe one transition at a time.
+    private readonly NoteSnapshot?[] snapshots;
     private readonly Dictionary<int, BmsLandmineState> mines = [];
-    private readonly Dictionary<int, BmsLongNoteEndpointResult> heads = [];
-    private readonly BmsEngineChart compiled;
+
+    /// <summary>Unquantised host time (ms) and rate at deferred presses. Grades and offsets belong to the engine snapshot.</summary>
+    private readonly Dictionary<int, (double Time, double Rate)> deferredClocks = [];
+    /// <summary>Frozen rules, note mapping and layout used by this attempt and its replay rebuilds.</summary>
+    internal BmsEngineChart Compiled { get; }
     private readonly Func<BmsEngineChart, HealthConfiguration>? healthFactory;
     private IGameplaySession? session;
     private readonly Action<SessionFrame>? stateChanged;
     private bool processing;
 
-    internal BmsJudgementEngine(BmsEngineChart compiled, BmsJudgementColumnDefinition[] definitions,
+    internal BmsJudgementEngine(BmsEngineChart compiled, Func<int, IBmsJudgementOutput> outputFor,
                                 Func<BmsEngineChart, HealthConfiguration>? healthFactory = null, Action<SessionFrame>? stateChanged = null)
     {
-        this.compiled = compiled;
+        Compiled = compiled;
+        this.outputFor = outputFor;
         this.healthFactory = healthFactory;
         this.stateChanged = stateChanged;
-        if (definitions.Length == 0 || definitions.Any(d => d.Index < 0) || definitions.Select(d => d.Index).Distinct().Count() != definitions.Length)
-            throw new ArgumentException(@"Each judgement column needs a unique non-negative index.", nameof(definitions));
-
         pressed = new int[compiled.Chart.LaneCount];
-        initialSnapshots =
-        [
-            .. compiled.Chart.Notes.Select(n => new NoteSnapshot(n.Id, n.Lane, false,
-                n.Rule.GetParts(new NoteContext(n, n.Rule.CreateState(n), 0, default))))
-        ];
-        snapshots = initialSnapshots.ToArray();
-        outputs = definitions.ToDictionary(d => d.Index, d => d.Output);
-        columns = definitions.ToDictionary(d => d.Index, d => new BmsJudgementView(this, d.Index));
+        snapshots = new NoteSnapshot?[compiled.Chart.Notes.Length];
     }
-
-    internal GameplayProfile Profile => compiled.Profile;
-
-    internal double? ReplayFrameInterval => compiled.Configuration.ReplayFrameInterval;
-
-    internal HoldPresentation PresentHold(BmsLongNote note, NoteSnapshot snapshot, double time, bool held)
-        => compiled.PresentHold(note, snapshot, time, held);
-
-    internal NoteTiming GetTiming(BmsHitObject note) => compiled.TimingFor(note);
-
-    internal double EarliestInputTime => compiled.Objects.Select(note => note.StartTime + GetTiming(note).EarliestInputOffset / 1000.0).DefaultIfEmpty(0).Min();
 
     internal bool HasPendingInputs => pendingInputs.Count > 0;
 
@@ -68,29 +46,30 @@ internal sealed class BmsJudgementEngine
 
     internal bool IsBeforeCurrentTime(double time) => Time.FromMilliseconds(time) < session?.Time;
 
-    internal BmsJudgementView GetColumn(int index) => columns[index];
-
-    internal NoteSnapshot GetNote(BmsHitObject note) => snapshots[compiled.Ids[note]];
+    internal NoteSnapshot GetNote(BmsHitObject note)
+    {
+        var id = Compiled.Ids[note];
+        return snapshots[id] ??= Compiled.Chart.Notes[id].InitialSnapshot();
+    }
 
     internal int GetPressedDirections(int column) => pressed[column];
 
-    internal BmsLandmineState GetLandmineState(BmsLandmine note) => mines.GetValueOrDefault(compiled.Ids[note]);
+    internal BmsLandmineState GetLandmineState(BmsLandmine note) => mines.GetValueOrDefault(Compiled.Ids[note]);
 
     internal void Reset()
     {
         session = null;
         pendingInputs.Clear();
         Array.Clear(pressed);
-        initialSnapshots.CopyTo(snapshots);
+        Array.Clear(snapshots);
         mines.Clear();
-        heads.Clear();
+        deferredClocks.Clear();
     }
 
     internal void QueueInput(double time, int column, bool down, bool reverseScratch)
         => pendingInputs.Add(new InputEvent(Time.FromMilliseconds(time), column, down, reverseScratch ? 1 : 0));
 
-    internal void ProcessFrame(in BmsFrameContext frame, double elapsed, BmsJudgementAlgorithm? algorithm = BmsJudgementAlgorithm.Combo,
-                               Func<double, BmsFrameContext>? contextAtTime = null)
+    internal void ProcessFrame(in BmsFrameContext frame, double elapsed, BmsJudgementAlgorithm? algorithm = BmsJudgementAlgorithm.Combo)
     {
         if (processing) throw new InvalidOperationException("Result observers cannot recursively process a frame.");
 
@@ -109,8 +88,7 @@ internal sealed class BmsJudgementEngine
         {
             // The engine consumes the span synchronously. Host callbacks run when the resulting frame is published.
             var advanced = session.AdvanceFrame(Time.FromMilliseconds(frame.SimulationTime), CollectionsMarshal.AsSpan(pendingInputs));
-            publishFrame(advanced, frame, contextAtTime);
-            stateChanged?.Invoke(advanced);
+            publishFrame(advanced, frame, null);
         }
         finally
         {
@@ -119,15 +97,32 @@ internal sealed class BmsJudgementEngine
         }
     }
 
-    internal void CompleteLongNotesAtEnd(in BmsFrameContext frame, Func<double, BmsFrameContext>? contextAtTime = null)
+    internal void CompleteLongNotesAtEnd(in BmsFrameContext frame)
     {
         session ??= createSession(null);
         var ended = session.EndAt(Time.FromMilliseconds(frame.SimulationTime));
-        publishFrame(ended, frame, contextAtTime);
-        stateChanged?.Invoke(ended);
+        publishFrame(ended, frame, null);
     }
 
-    private void publishFrame(SessionFrame batch, BmsFrameContext frame, Func<double, BmsFrameContext>? contextAtTime)
+    internal void AdvanceReplay(ReplaySimulation replay, double targetTime, BmsJudgementAlgorithm algorithm,
+                                Func<double, BmsFrameContext> frameAt, CancellationToken cancellationToken)
+    {
+        if (processing) throw new InvalidOperationException("Result observers cannot recursively process a frame.");
+
+        cancellationToken.ThrowIfCancellationRequested();
+        session ??= createSession(algorithm);
+        processing = true;
+        try
+        {
+            replay.AdvanceTo(session, targetTime, (time, frame) => publishFrame(frame, frameAt(time), frameAt), cancellationToken);
+        }
+        finally
+        {
+            processing = false;
+        }
+    }
+
+    private void publishFrame(SessionFrame batch, BmsFrameContext frame, Func<double, BmsFrameContext>? replayContextAt)
     {
         var transitions = batch.Transitions.AsSpan();
         var cursor = 0;
@@ -135,48 +130,56 @@ internal sealed class BmsJudgementEngine
         foreach (var dispatch in batch.Inputs)
         {
             var first = dispatch.FirstTransitionIndex;
-            publish(transitions.Slice(cursor, first - cursor), frame, contextAtTime);
+            publish(transitions.Slice(cursor, first - cursor), frame, replayContextAt);
             var input = dispatch.Input;
             if (input.Pressed) pressed[input.Lane] |= 1 << input.Control;
             else pressed[input.Lane] &= ~(1 << input.Control);
-            publish(transitions.Slice(first, dispatch.TransitionCount), frame, contextAtTime);
+            publish(transitions.Slice(first, dispatch.TransitionCount), frame, replayContextAt);
 
-            if (dispatch.KeySound is { } sound)
-            {
-                contextAtTime?.Invoke(input.Time / 1000.0);
-                outputs[input.Lane].PlayKeySound(compiled.KeySoundSource(sound.SourceId), sound);
-            }
+            // Reconstruction restores gameplay state, not the audio of every input traversed on the way.
+            if (replayContextAt == null && dispatch.KeySound is { } sound)
+                outputFor(input.Lane).PlayKeySound(Compiled.KeySoundSource(sound.SourceId), sound);
 
             cursor = first + dispatch.TransitionCount;
         }
 
-        publish(transitions[cursor..], frame, contextAtTime);
+        publish(transitions[cursor..], frame, replayContextAt);
+        stateChanged?.Invoke(batch);
     }
 
     private IGameplaySession createSession(BmsJudgementAlgorithm? algorithm)
     {
-        var health = healthFactory?.Invoke(compiled) ?? compiled.Configuration.Health;
-        return new GameplaySession(compiled.Chart, compiled.Profile.ConfigureSession(compiled, algorithm, health));
+        var health = healthFactory?.Invoke(Compiled) ?? Compiled.Configuration.Health;
+        return new GameplaySession(Compiled.Chart, Compiled.Profile.ConfigureSession(Compiled, algorithm, health));
     }
 
-    private void publish(ReadOnlySpan<NoteTransition> transitions, BmsFrameContext frame, Func<double, BmsFrameContext>? contextAtTime)
+    private BmsLongNoteEndpointResult endpoint(BmsLongNote note, NotePartState part, (double Time, double Rate) clock)
+    {
+        var kind = part.Part == NoteParts.HEAD ? BmsLongNoteEndpointKind.Head : BmsLongNoteEndpointKind.Tail;
+        return new BmsLongNoteEndpointResult(note, kind, clock.Time, clock.Rate, Compiled.Profile.HitResultFor(part.Result))
+        {
+            EngineOffset = part.Offset,
+        };
+    }
+
+    private void publish(ReadOnlySpan<NoteTransition> transitions, BmsFrameContext frame, Func<double, BmsFrameContext>? replayContextAt)
     {
         foreach (var transition in transitions)
         {
-            var note = compiled.Objects[transition.After.Id];
-            var output = outputs[note.Column];
+            var note = Compiled.Objects[transition.After.Id];
+            var output = outputFor(note.Column);
             // Microsecond rounding must not make the framework revert a result as being ahead of its clock.
             var eventTime = Math.Min(transition.Time / 1000.0, frame.SimulationTime);
-            var step = contextAtTime?.Invoke(eventTime) ?? frame with { SimulationTime = eventTime };
+            var step = replayContextAt?.Invoke(eventTime) ?? frame with { SimulationTime = eventTime };
             snapshots[transition.After.Id] = transition.After;
 
             foreach (var judgement in transition.Judgements)
             {
                 step = step with { EngineResult = judgement };
                 var result = judgement.Event;
-                var type = compiled.Profile.HitResultFor(result.Result);
+                var type = Compiled.Profile.HitResultFor(result.Result);
 
-                var eventKind = compiled.Profile.EventKind(result);
+                var eventKind = Compiled.Rules.EventKind(result);
                 if (eventKind is GameplayEventKind.EmptyInput or GameplayEventKind.NonConsumingHit)
                     output.ApplyNonConsumingResult(note, type, step);
                 else if (note is BmsLandmine mine)
@@ -185,7 +188,7 @@ internal sealed class BmsJudgementEngine
 
                     if (eventKind == GameplayEventKind.MineHit)
                     {
-                        output.PlayLandmineSample(mine);
+                        if (replayContextAt == null) output.PlayLandmineSample(mine);
                         output.ApplyMainResult(mine, type, step, false);
                     }
 
@@ -195,39 +198,34 @@ internal sealed class BmsJudgementEngine
                     output.ApplyBodyTick(step);
                 else if (note is BmsLongNote hold)
                 {
-                    var kind = result.Part == NoteParts.HEAD ? BmsLongNoteEndpointKind.Head : BmsLongNoteEndpointKind.Tail;
-                    var part = transition.After.Parts.Single(p => p.Part == result.Part);
-                    var expected = kind == BmsLongNoteEndpointKind.Head ? hold.StartTime : hold.EndTime;
-                    var scoresHead = compiled.Chart.ScorePlan.OpportunitiesByPart.ContainsKey((result.NoteId, NoteParts.HEAD));
-                    // Separate scoring retains profile penalties; aggregated holds keep each endpoint's timing grade.
-                    var endpoint = new BmsLongNoteEndpointResult(hold, kind,
-                        part.Offset is { } offset ? expected + offset / 1000.0 : step.SimulationTime,
-                        step.GameplayRate, scoresHead ? type : compiled.Profile.HitResultFor(part.Result), step.SimulationTime);
-
-                    if (kind == BmsLongNoteEndpointKind.Head)
+                    var settlement = Compiled.Rules.SettleHold(transition.After, result);
+                    if (settlement.Kind == HoldSettlementKind.Deferred)
                     {
-                        if (scoresHead) output.ApplyMainResult(hold, type, [endpoint], step, result.SuppressPenalty);
-                        else heads[result.NoteId] = endpoint;
+                        deferredClocks[result.NoteId] = (step.SimulationTime, step.GameplayRate);
+                        continue;
                     }
-                    else if (!scoresHead)
+
+                    var clock = deferredClocks.Remove(result.NoteId, out var deferred) ? deferred : (step.SimulationTime, step.GameplayRate);
+                    var first = endpoint(hold, settlement.First, clock);
+                    if (settlement.Kind == HoldSettlementKind.Additional)
+                        output.ApplySyntheticEndpoint(first, step, result.SuppressPenalty);
+                    else
                     {
-                        BmsLongNoteEndpointResult? head = heads.TryGetValue(result.NoteId, out var observedHead) ? observedHead : null;
-                        // A silent head can still supply timing to the final aggregate judgement.
-                        if (head == null && transition.After.Parts.Single(p => p.Part == NoteParts.HEAD) is { Offset: { } headOffset } headPart)
-                            head = new BmsLongNoteEndpointResult(hold, BmsLongNoteEndpointKind.Head, hold.StartTime + headOffset / 1000.0,
-                                step.GameplayRate, compiled.Profile.HitResultFor(headPart.Result), step.SimulationTime);
-                        var endpoints = head is not { } headEndpoint ? [endpoint]
-                            : compiled.Profile.IncludeHeadOnly(part) ? new[] { headEndpoint } : [headEndpoint, endpoint];
+                        BmsLongNoteEndpointResult[] endpoints = settlement.Second is { } second
+                            ? [first, endpoint(hold, second, (step.SimulationTime, step.GameplayRate))]
+                            : [first];
                         output.ApplyMainResult(hold, type, endpoints, step, result.SuppressPenalty);
                     }
-                    else output.ApplySyntheticEndpoint(endpoint, step, result.SuppressPenalty);
                 }
                 else
                     output.ApplyMainResult(note, type, step, result.SuppressPenalty);
             }
 
-            foreach (var sound in transition.KeySounds)
-                output.PlayKeySound(compiled.KeySoundSource(sound.SourceId), sound);
+            if (replayContextAt == null)
+            {
+                foreach (var sound in transition.KeySounds)
+                    output.PlayKeySound(Compiled.KeySoundSource(sound.SourceId), sound);
+            }
 
             if (note is BmsLongNote longNote) output.PublishState(longNote, transition.After, step);
         }

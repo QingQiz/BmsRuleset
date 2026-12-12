@@ -1,5 +1,3 @@
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Judgement;
 using System;
 using osu.Framework.Graphics;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
@@ -15,7 +13,7 @@ public sealed partial class BmsColumnHitObjectContainer : HitObjectContainer
 {
     internal const double MAX_DEFERRED_UPDATE_TIME = 16;
     private readonly BmsGameplayScrollController scrollController;
-    private readonly Func<float> getHitTargetPosition;
+    private readonly BmsColumn column;
     private bool frameOpen;
     private bool hasUpdated;
     private bool updatePending;
@@ -24,10 +22,6 @@ public sealed partial class BmsColumnHitObjectContainer : HitObjectContainer
     private double latestLifetimeStart = double.PositiveInfinity;
 
     private bool coreOrderDirty = true;
-
-    internal BmsJudgementView Judgements { get; set; } = null!;
-
-    internal BmsJudgementBridge JudgementBridge { get; set; } = null!;
 
     public override void Add(HitObjectLifetimeEntry entry)
     {
@@ -47,12 +41,10 @@ public sealed partial class BmsColumnHitObjectContainer : HitObjectContainer
         return removed;
     }
 
-    internal BmsColumnHitObjectContainer(
-        BmsGameplayScrollController scrollController,
-        Func<float> getHitTargetPosition)
+    internal BmsColumnHitObjectContainer(BmsGameplayScrollController scrollController, BmsColumn column)
     {
         this.scrollController = scrollController;
-        this.getHitTargetPosition = getHitTargetPosition;
+        this.column = column;
         RelativeSizeAxes = Axes.Both;
     }
 
@@ -62,7 +54,7 @@ public sealed partial class BmsColumnHitObjectContainer : HitObjectContainer
         if (drawable is not DrawableBmsHitObject note)
             return;
 
-        JudgementBridge.Register(note);
+        column.JudgementBridge.Register(note);
         InvalidateCoreOrder();
     }
 
@@ -71,7 +63,7 @@ public sealed partial class BmsColumnHitObjectContainer : HitObjectContainer
         InvalidateCoreOrder();
         base.RemoveDrawable(entry, drawable);
         if (drawable is DrawableBmsHitObject removed)
-            JudgementBridge.Unbind(removed, removed.BindingGeneration);
+            column.JudgementBridge.Unbind(removed, removed.BindingGeneration);
     }
 
     internal void BeginGameplayFrame()
@@ -184,7 +176,7 @@ public sealed partial class BmsColumnHitObjectContainer : HitObjectContainer
 
     private BmsColumnVisualFrame visualFrame()
     {
-        var hitTarget = getHitTargetPosition();
+        var hitTarget = column.HitTargetPosition;
         var height = DrawHeight;
         var scale = scrollController.ScrollCoordinateScale(height, hitTarget);
         return new BmsColumnVisualFrame(scrollController.CurrentScrollPosition, scale, hitTarget, height, scrollController.TimelineEndTime);

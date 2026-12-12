@@ -15,6 +15,27 @@ namespace RhythmEngine.Tests;
 [TestFixture]
 public class HostLifecycleTest
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RecordedBatchesPreserveIdleStepsAndTerminalSettlement(bool framed)
+    {
+        var source = new KeyChart(1, [new KeyNote(13, 0, 1_000_000, 2_000_000, KeyNoteKind.Hold)]);
+        var profile = BmsProfiles.CreateBeatoraja(source);
+        var session = new GameplaySession(profile.Chart, profile.Configuration);
+        ReplayInputFrame[] frames = [new(1000, []), new(1000, [new InputEvent(1_000_000, 0, true)]), new(1033, [])];
+        var observed = new List<SessionFrame>();
+        var cadence = ReplayCadence.Create(framed ? 16 : null, 1000, 1000);
+        var replay = new ReplaySimulation(frames, 1000, cadence, true);
+        replay.AdvanceTo(session, 1033, (_, frame) => observed.Add(frame));
+        long[] expected = framed
+            ? [1_000_000L, 1_000_000, 1_016_000, 1_032_000, 1_033_000, 1_033_000]
+            : [1_000_000, 1_033_000, 1_033_000];
+        Assert.That(observed.Select(f => f.Time), Is.EqualTo(expected));
+        Assert.That(observed[^2].Score.JudgedOpportunities, Is.Zero);
+        Assert.That(observed[^1].Score.JudgedOpportunities, Is.EqualTo(1));
+        Assert.That(observed[^1].Events.Single().Part, Is.EqualTo(NoteParts.TAIL));
+    }
+
     [Test]
     public void SilentHeadAndRegrabsReachTheSameHostInSourceOrder()
     {
@@ -134,7 +155,7 @@ public class HostLifecycleTest
     {
         var rule = new TapRule(new TapConfiguration(new TimingWindows([new(new ResultId("hit"), -50, 50)]), 50, new ResultId("miss"))
         {
-            ResolvedWindows = new TimingWindows([new(new ResultId("repeat"), -100, 100)]),
+            EmptyInput = new EmptyInputPolicy([], new TimingWindows([new(new ResultId("repeat"), -100, 100)])),
         });
         var session = new GameplaySession(new Chart(1, [new ChartNote(10, 0, 1_000, 1_000, rule)], []), unscoredConfiguration());
         var hit = session.AdvanceTo(1_000, [new(1_000, 0, true)]);

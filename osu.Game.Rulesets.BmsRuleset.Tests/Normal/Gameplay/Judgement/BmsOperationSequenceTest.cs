@@ -48,18 +48,18 @@ public class BmsOperationSequenceTest
         note.Beatmap = beatmap;
         note.Column = 1;
         note.StartTime = start;
-        note.ExRank = rate * 100 / BmsEngineRules.RateForRank(beatmap.LayoutVariant, 2);
+        note.ExRank = rate * 100 / BmsJudgementRules.For(BmsLayout.GetModes(beatmap.LayoutVariant).Judgement).RateForRank(2);
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
-        var offset = BmsEngineRules.GetTiming(beatmap.LayoutVariant, 1, rate, false).SlowWindowFor(HitResult.Ok);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
+        var offset = BmsTestJudgements.GetTiming(beatmap.LayoutVariant, 1, rate, false).SlowWindowFor(HitResult.Ok);
         var deadline = start + offset;
         double[] times = [deadline - .001, deadline, deadline + .001, deadline + 1];
 
         foreach (var time in times)
         {
             engine.ProcessFrame(new BmsFrameContext(time, 1), 0);
-            var judged = note is BmsLongNote hold ? engine.GetColumn(1).GetLongNoteState(hold).HeadJudged : output.GetMainResult(note).HasResult;
+            var judged = note is BmsLongNote hold ? engine.GetLongNoteState(hold).HeadJudged : output.GetMainResult(note).HasResult;
             Assert.That(judged, Is.EqualTo(Time.FromMilliseconds(time) > Time.FromMilliseconds(start) + Time.FromMilliseconds(offset)), $"at {time:R}");
         }
     }
@@ -72,10 +72,10 @@ public class BmsOperationSequenceTest
         var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([mine]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
         engine.QueueInput(pressed, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(5000, 1), 5000);
-        var state = engine.GetColumn(1).GetLandmineState(mine);
+        var state = engine.GetLandmineState(mine);
         Assert.That(state.HandledTime, Is.EqualTo(1000));
         Assert.That(state.Detonated, Is.EqualTo(detonated));
     }
@@ -87,12 +87,12 @@ public class BmsOperationSequenceTest
         var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
         var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         beatmap.HitObjects.AddRange([mine]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, new BmsRecordingJudgementOutput());
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, new BmsRecordingJudgementOutput());
         engine.QueueInput(1000, 1, true, false);
         engine.QueueInput(1000, 1, false, false);
         if (finalPressed) engine.QueueInput(1000, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(2000, 1), 2000);
-        Assert.That(engine.GetColumn(1).GetLandmineState(mine).Detonated, Is.EqualTo(finalPressed));
+        Assert.That(engine.GetLandmineState(mine).Detonated, Is.EqualTo(finalPressed));
     }
 
     [Test]
@@ -101,15 +101,14 @@ public class BmsOperationSequenceTest
         var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2 };
         var first = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         var second = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 };
-        var inputTime = 1000.001 + BmsEngineRules.GetTiming(beatmap.LayoutVariant, 1, 2, false).SlowWindowFor(HitResult.Ok);
+        var inputTime = 1000.001 + BmsTestJudgements.GetTiming(beatmap.LayoutVariant, 1, 2, false).SlowWindowFor(HitResult.Ok);
         var third = new BmsNote { Beatmap = beatmap, Column = 2, StartTime = inputTime };
         var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = inputTime };
         var events = new List<string>();
         var left = new BmsRecordingJudgementOutput { AfterResultApplied = (note, _) => events.Add(note == first ? "first" : note == second ? "second" : "mine") };
         var right = new BmsRecordingJudgementOutput { AfterResultApplied = (_, _) => events.Add("input") };
         beatmap.HitObjects.AddRange([third, first, second, mine]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap,
-            [new BmsJudgementColumnDefinition(2, right), new BmsJudgementColumnDefinition(1, left)]);
+        var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), lane => lane == 1 ? left : right);
         engine.QueueInput(inputTime, 2, true, false);
         engine.QueueInput(inputTime, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(2000, 1), 2000);
@@ -129,8 +128,7 @@ public class BmsOperationSequenceTest
         var events = new List<BmsHitObject>();
         var output = new BmsRecordingJudgementOutput { AfterResultApplied = (note, _) => events.Add(note) };
         beatmap.HitObjects.AddRange([zero, last, first, second]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap,
-            [new(2, output), new(0, output), new(1, output)]);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
         engine.ProcessFrame(new BmsFrameContext(2000, 1), 2000);
         Assert.That(events, Is.EqualTo(layout == BmsLayoutVariant.Popn9K
             ? new BmsHitObject[] { zero, first, second, last }
@@ -146,16 +144,16 @@ public class BmsOperationSequenceTest
         var hold = new BmsLongNote { Kind = mode.ToNoteKind(), Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 2000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([hold]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
         engine.QueueInput(1000, 1, true, false);
         engine.QueueInput(1500, 1, false, false);
         engine.QueueInput(1700, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1700, 1), 1700);
-        Assert.That(engine.GetColumn(1).GetLongNoteState(hold).TailJudged, Is.False);
-        Assert.That(engine.GetColumn(1).GetNote(hold).Parts[2].PendingTime, Is.Null);
+        Assert.That(engine.GetLongNoteState(hold).TailJudged, Is.False);
+        Assert.That(engine.GetNote(hold).Parts[2].PendingTime, Is.Null);
         engine.QueueInput(3000, 1, false, false);
         engine.ProcessFrame(new BmsFrameContext(5000, 1), 3300);
-        Assert.That(engine.GetColumn(1).GetLongNoteState(hold).TailResult, Is.EqualTo(HitResult.Perfect));
+        Assert.That(engine.GetLongNoteState(hold).TailResult, Is.EqualTo(HitResult.Perfect));
     }
 
     [Test]
@@ -166,11 +164,11 @@ public class BmsOperationSequenceTest
         var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, LockedLongNoteMode = mode };
         var hold = new BmsLongNote { Kind = mode.ToNoteKind(), Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 1000 };
         beatmap.HitObjects.AddRange([hold]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, new BmsRecordingJudgementOutput());
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, new BmsRecordingJudgementOutput());
         engine.QueueInput(1005, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1500, 1), 1500);
-        var state = engine.GetColumn(1).GetLongNoteState(hold);
-        Assert.That(engine.GetColumn(1).GetNote(hold).Parts[0].Time / 1000.0, Is.EqualTo(1005));
+        var state = engine.GetLongNoteState(hold);
+        Assert.That(engine.GetNote(hold).Parts[0].Time / 1000.0, Is.EqualTo(1005));
         Assert.That(state.HeadResult, Is.EqualTo(HitResult.Perfect));
     }
 
@@ -181,7 +179,7 @@ public class BmsOperationSequenceTest
         var note = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = -210 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
         engine.ProcessFrame(new BmsFrameContext(0, 1), 0);
         Assert.That(output.MainResults, Is.Zero);
         engine.ProcessFrame(new BmsFrameContext(.001, 1), 0);
@@ -205,11 +203,11 @@ public class BmsOperationSequenceTest
         beatmap.HitObjects.AddRange(objects);
         using var health = new BmsHealthProcessor();
         health.ApplyBeatmap(beatmap);
-        health.Gauge().SetGaugeTypes([BmsGaugeType.Hard, BmsGaugeType.Normal], initialStates:
+        health.Gauge().SeedGauges(
         [
             new(BmsGaugeType.Hard, .08, false), new(BmsGaugeType.Normal, .99, false),
         ]);
-        var definitions = Enumerable.Range(1, 4).Select(column =>
+        var outputs = Enumerable.Range(1, 4).Select(column =>
         {
             var output = new BmsRecordingJudgementOutput();
             output.AfterResultApplied = (note, frame) =>
@@ -221,13 +219,13 @@ public class BmsOperationSequenceTest
             {
                 if (!applied) return;
 
-                var time = endpoint.ApplicationTime ?? endpoint.EventTime;
-                events.Add(new("endpoint", time, column, endpoint.Result, endpoint.TimeOffset));
+                events.Add(new("endpoint", endpoint.ApplicationTime, column, endpoint.Result, endpoint.TimeOffset));
             };
             output.BodyTick = frame => { events.Add(new(frame.EngineResult!.Event.Result == BmsResults.SUSTAIN_GAIN ? "recovery" : "damage", frame.SimulationTime, column, HitResult.None, 0)); };
-            return new BmsJudgementColumnDefinition(column, output);
+            return output;
         }).ToArray();
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, definitions, health.CreateEngineHealth);
+        RhythmEngine.Hosting.SessionFrame session = null!;
+        var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), lane => outputs[lane - 1], health.CreateEngineHealth, frame => session = frame);
         (double Time, int Column, bool Pressed)[] inputs =
         [
             (1000, 1, true), (1025, 2, true), (1026, 2, false), (1100, 3, true),
@@ -251,7 +249,6 @@ public class BmsOperationSequenceTest
             previous = end;
         }
 
-        var session = engine.Session();
         Assert.That(session.Completed, Is.True);
         return (events, session.Health.Layers.ToArray(), session.Health.HasFailed, (session.Score.Score, session.Score.Combo, session.Score.MaximumCombo));
     }

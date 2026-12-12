@@ -13,12 +13,13 @@ namespace osu.Game.Rulesets.BmsRuleset.Beatmaps.Conversion;
 
 internal static class Mania7KBeatmapConverter
 {
-    private const int ruleset_online_id = 3;
+    /// <summary>Upstream ruleset ID retained on native mania charts and their stored scores.</summary>
+    internal const int RULESET_ONLINE_ID = 3;
     private const int key_count = 7;
     private const int normal_rank = 2;
 
     public static bool CanConvert(IBeatmapInfo beatmapInfo) =>
-        beatmapInfo.Ruleset.OnlineID == ruleset_online_id
+        beatmapInfo.Ruleset.OnlineID == RULESET_ONLINE_ID
         && (int)Math.Round(beatmapInfo.Difficulty.CircleSize) == key_count;
 
     public static BmsDifficultyInfo GetConvertedDifficultyInfo(IBeatmapInfo beatmapInfo) =>
@@ -32,7 +33,6 @@ internal static class Mania7KBeatmapConverter
         // BME 7K reserves column zero for scratch, while mania's seven lanes map to columns 1-7.
         var difficulty = createDifficultyInfo(source.HitObjects.Count);
 
-        target.TotalColumns = difficulty.KeyCount;
         target.LayoutVariant = difficulty.LayoutVariant;
         target.Rank = difficulty.Rank;
         target.ExRank = difficulty.ExRank;

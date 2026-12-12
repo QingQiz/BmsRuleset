@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RhythmEngine.Profiles.Bms;
 
 // ReSharper disable InconsistentNaming
 
@@ -25,6 +26,16 @@ public static class BmsLayout
         : throw new InvalidDataException($"Unsupported keyboard layout: {keys} keys.");
 
     public static bool IsKeyboard(BmsLayoutVariant variant) => variant is BmsLayoutVariant.Keyboard24K or BmsLayoutVariant.Keyboard24KDouble || IsGeneric(variant);
+
+    /// <summary>Base engine modes of a resolved layout, before profile and course overrides.</summary>
+    internal static (BmsJudgementMode Judgement, BmsGaugeProfileFamily Gauge) GetModes(BmsLayoutVariant layout) => layout switch
+    {
+        BmsLayoutVariant.Bms5K or BmsLayoutVariant.Bms5K2P or BmsLayoutVariant.Bms5KDouble => (BmsJudgementMode.FiveKey, BmsGaugeProfileFamily.FiveKeys),
+        BmsLayoutVariant.Bme7K or BmsLayoutVariant.Bme7K2P or BmsLayoutVariant.Bme7KDouble => (BmsJudgementMode.SevenKey, BmsGaugeProfileFamily.SevenKeys),
+        BmsLayoutVariant.Popn5K or BmsLayoutVariant.Popn9K or BmsLayoutVariant.Popn9K2P or BmsLayoutVariant.Popn9KDouble => (BmsJudgementMode.Pms, BmsGaugeProfileFamily.Pms),
+        _ when IsKeyboard(layout) => (BmsJudgementMode.Keyboard, BmsGaugeProfileFamily.Keyboard),
+        _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, null),
+    };
 
     internal static BmsLayoutVariant? ParseModeHint(string mode) => mode switch
     {

@@ -6,74 +6,58 @@ using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 
-public static class BmsJudgementEventProjection
+internal static class BmsJudgementEventProjection
 {
-    public static List<HitEvent> CreateScoringHitEvents(IEnumerable<BmsJudgementEvent> judgementEvents)
-        => CreateScoringHitEvents(judgementEvents, 0);
-
-    internal static List<HitEvent> CreateScoringHitEvents(IEnumerable<BmsJudgementEvent> judgementEvents, double timeOrigin)
+    internal static (List<HitEvent> Timing, List<HitEvent> Scoring) Project(IReadOnlyList<BmsJudgementEvent> judgements, double timeOrigin)
     {
-        var events = judgementEvents.Where(e => !e.SuppressPenalty).ToArray();
-
-        var hitEvents = new List<HitEvent>(events.Length);
+        var scoring = new List<HitEvent>(judgements.Count);
+        var observations = new List<(BmsJudgementSource Source, BmsTimingObservation Observation)>(judgements.Count);
         HitObject? lastHitObject = null;
 
-        foreach (var judgementEvent in events)
+        foreach (var judgement in judgements)
         {
-            var source = judgementEvent.Source with { StartTime = judgementEvent.Source.StartTime - timeOrigin };
-            var observation = relativeObservation(judgementEvent.TimingObservations[^1], timeOrigin);
+            if (judgement.SuppressPenalty)
+                continue;
+
+            var source = judgement.Source with { StartTime = judgement.Source.StartTime - timeOrigin };
+            foreach (var item in judgement.TimingObservations)
+            {
+                observations.Add((source, item with
+                {
+                    ExpectedTime = item.ExpectedTime - timeOrigin,
+                    ActualTime = item.ActualTime - timeOrigin,
+                }));
+            }
+
+            // A combined hold has multiple timing samples but only the final observation settles its score.
+            var observation = observations[^1].Observation;
             var hitObject = createScoringHitObject(source, observation);
 
-            // Empty inputs stay anchored to the press for timeline ordering, while their timing error is
-            // measured against the upcoming note that caused the non-consuming miss row.
+            // The projected object's timeline anchor is independent of the profile's timing error.
             var hitEvent = new HitEvent(
-                judgementEvent.Source.Kind == BmsJudgementSourceKind.EmptyInput
-                    ? observation.TimeOffset
-                    : observation.ActualTime - hitObject.GetEndTime(),
+                observation.TimeOffset,
                 observation.GameplayRate,
-                judgementEvent.Result,
+                judgement.Result,
                 hitObject,
                 lastHitObject,
                 null);
 
-            hitEvents.Add(hitEvent);
+            scoring.Add(hitEvent);
             lastHitObject = hitEvent.HitObject;
         }
 
-        return hitEvents;
-    }
-
-    public static List<HitEvent> CreateTimingHitEvents(IEnumerable<BmsJudgementEvent> judgementEvents)
-        => CreateTimingHitEvents(judgementEvents, 0);
-
-    internal static List<HitEvent> CreateTimingHitEvents(IEnumerable<BmsJudgementEvent> judgementEvents, double timeOrigin)
-    {
-        var observations = judgementEvents
-            .Where(e => !e.SuppressPenalty)
-            .SelectMany(judgementEvent => judgementEvent.TimingObservations.Select(observation =>
-                (Source: judgementEvent.Source with { StartTime = judgementEvent.Source.StartTime - timeOrigin },
-                    Observation: relativeObservation(observation, timeOrigin))))
-            .OrderBy(item => item.Observation.ActualTime)
-            .ToArray();
-
-        var hitEvents = new List<HitEvent>(observations.Length);
-        HitObject? lastHitObject = null;
-
-        foreach (var (source, observation) in observations)
+        // Sort only after translation: subtraction can round distinct times to the same value.
+        var timing = new List<HitEvent>(observations.Count);
+        lastHitObject = null;
+        foreach (var (source, observation) in observations.OrderBy(item => item.Observation.ActualTime))
         {
             var hitEvent = CreateTimingHitEvent(observation, CreateTimingHitObject(source, observation), lastHitObject);
-            hitEvents.Add(hitEvent);
+            timing.Add(hitEvent);
             lastHitObject = hitEvent.HitObject;
         }
 
-        return hitEvents;
+        return (timing, scoring);
     }
-
-    private static BmsTimingObservation relativeObservation(BmsTimingObservation observation, double timeOrigin) => observation with
-    {
-        ExpectedTime = observation.ExpectedTime - timeOrigin,
-        ActualTime = observation.ActualTime - timeOrigin,
-    };
 
     internal static HitEvent CreateTimingHitEvent(BmsTimingObservation observation, HitObject hitObject, HitObject? lastHitObject)
         => new(

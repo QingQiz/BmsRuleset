@@ -1,12 +1,12 @@
 #nullable enable
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
-using System.Collections.Immutable;
 using System.Linq;
 using RhythmEngine.Core;
 using RhythmEngine.Profiles.Bms;
 using RhythmEngine.Profiles.Common;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
@@ -20,6 +20,23 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests;
 /// <summary>Supplies authoritative reducer output to isolated framework processor tests.</summary>
 internal static class BmsTestJudgements
 {
+    internal static double RateFor(BmsHitObject note, BmsJudgementModifiers modifiers = BmsJudgementModifiers.None)
+        => BmsJudgementRules.For(BmsLayout.GetModes(note.Beatmap.LayoutVariant).Judgement, modifiers).ResolveRate(note.Beatmap.Rank, note.ExRank ?? note.Beatmap.ExRank);
+
+    internal static BmsTimingDefinition GetTiming(BmsLayoutVariant layout, int column, int rank, bool tail,
+                                                  BmsJudgementModifiers modifiers = BmsJudgementModifiers.None)
+    {
+        var rules = BmsJudgementRules.For(BmsLayout.GetModes(layout).Judgement, modifiers);
+        return rules.GetProfile(rules.RateForRank(rank)).GetTiming(BmsLayout.IsScratchColumn(column, layout), tail);
+    }
+
+    internal static BmsTimingDefinition GetTiming(BmsLayoutVariant layout, int column, double judgementRate, bool tail,
+                                                  BmsJudgementModifiers modifiers = BmsJudgementModifiers.None)
+        => BmsJudgementRules.For(BmsLayout.GetModes(layout).Judgement, modifiers).GetProfile(judgementRate).GetTiming(BmsLayout.IsScratchColumn(column, layout), tail);
+
+    internal static BmsTimingDefinition GetTiming(BmsHitObject note, bool tail, BmsJudgementModifiers modifiers = BmsJudgementModifiers.None)
+        => GetTiming(note.Beatmap.LayoutVariant, note.Column, RateFor(note, modifiers), tail, modifiers);
+
     internal static BmsNote CreateEndpoint(BmsLongNote source, double time) => new()
     {
         StartTime = time,
@@ -37,6 +54,7 @@ internal static class BmsTestJudgements
             HitObjects = source.HitObjects.Count > 0 ? source.HitObjects.Cast<BmsHitObject>().ToList() : [eventSource],
         };
         beatmap.CopyBmsDataFrom((IBmsBeatmap)source);
+        beatmap.PracticeFullGaugeOpportunities = (source as BmsBeatmap)?.PracticeFullGaugeOpportunities;
         foreach (var note in beatmap.HitObjects)
             note.Beatmap = beatmap;
         return new BmsEngineChart(beatmap, GameplayProfile.FromMods(processor.Mods));
@@ -71,7 +89,7 @@ internal static class BmsTestJudgements
             judgement = judgement with { NoteId = compiled.Ids[note] };
         var score = bms.EngineResult?.Score ?? new ScoreState();
         bms.EngineResult = new EngineResult(judgement, score,
-            health.Reduce(new HealthContext(judgement, health.InitialState, score, chartFor(note).ScorePlan)));
+            health.Reduce(new HealthContext(judgement, processor.CurrentHealth, score, chartFor(note).ScorePlan)));
         processor.ApplyResult(bms);
     }
 
@@ -80,9 +98,9 @@ internal static class BmsTestJudgements
         var note = new BmsNote { StartTime = expected, Column = column, Beatmap = (BmsBeatmap)processor.Beatmap.Value! };
         var judgement = new JudgementEvent(0, 0, column, NoteParts.EMPTY, BmsGameplayProfile.ResultIdFor(result),
             Time.FromMilliseconds(time), Time.FromMilliseconds(expected), Time.FromMilliseconds(time - expected));
-        var configuration = processor.EngineChart.Score;
-        var state = configuration.Reduce(scoreState(processor), new ScoreContext(judgement, null, chartFor(note).ScorePlan));
-        processor.RegisterNonConsumingJudgement(result, time, expected, column, new EngineResult(judgement, state, new HealthState()));
+        var configuration = processor.EngineChart.Configuration.Score;
+        var state = configuration.Reduce(processor.EngineScore, new ScoreContext(judgement, null, chartFor(note).ScorePlan));
+        processor.RegisterNonConsumingJudgement(result, time, expected, new EngineResult(judgement, state, new HealthState()));
     }
 
     internal static void ApplyTestEmptyPoor(this BmsScoreProcessor processor, double time = 0)
@@ -110,7 +128,7 @@ internal static class BmsTestJudgements
             Type = endpoint.Result,
             SuppressPenalty = suppressPenalty,
         };
-        result.SetTiming(endpoint.ApplicationTime ?? endpoint.EventTime, endpoint.GameplayRate);
+        result.SetTiming(endpoint.ApplicationTime, endpoint.GameplayRate);
         return processor.ApplySyntheticLongNoteEndpoint(endpoint, suppressPenalty, scoreResult(processor, result));
     }
 
@@ -118,25 +136,10 @@ internal static class BmsTestJudgements
     {
         var (note, judgement) = describe(result);
         var chart = chartFor(note);
-        var configuration = processor.EngineChart.Score;
+        var configuration = processor.EngineChart.Configuration.Score;
         var opportunity = chart.ScorePlan.Opportunities.SingleOrDefault(o => o.Part == judgement.Part);
-        var state = configuration.Reduce(scoreState(processor), new ScoreContext(judgement, opportunity, chart.ScorePlan));
+        var state = configuration.Reduce(processor.EngineScore, new ScoreContext(judgement, opportunity, chart.ScorePlan));
         return new EngineResult(judgement, state, default);
-    }
-
-    private static ScoreState scoreState(BmsScoreProcessor processor)
-    {
-        var statistics = processor.GetScoreProcessorStatistics();
-        var mines = statistics.AccuracyJudgementCount - processor.ScoringJudgementEventCount;
-        var counters = processor.Statistics.Where(p => p.Key is HitResult.Perfect or HitResult.Great or HitResult.Good or HitResult.Ok or HitResult.Meh or HitResult.Miss)
-            .ToImmutableDictionary(p => BmsGameplayProfile.ResultIdFor(p.Key), p => p.Value);
-        counters = counters.SetItem(BmsResults.POOR, counters.GetValueOrDefault(BmsResults.POOR) - mines)
-            .SetItem(BmsResults.MINE_HIT, mines);
-        return new ScoreState
-        {
-            Score = statistics.BaseScore, AccuracyPoints = statistics.BaseScore, AccuracyMaximum = statistics.MaximumBaseScore,
-            Combo = processor.Combo.Value, MaximumCombo = processor.HighestCombo.Value, ResultCounts = counters, JudgedOpportunities = processor.ScoringJudgementEventCount,
-        };
     }
 
     private static (BmsHitObject Note, JudgementEvent Event) describe(BmsJudgementResult result)
@@ -148,7 +151,7 @@ internal static class BmsTestJudgements
             : NoteParts.TAP;
         // Isolated processor fixtures may supply a note before assigning its containing beatmap.
         // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
-        note.Beatmap ??= new BmsBeatmap { TotalColumns = note.Column + 1, HitObjects = { note } };
+        note.Beatmap ??= new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K, HitObjects = { note } };
         var judgement = new JudgementEvent(0, 0, note.Column, part,
             note is BmsLandmine ? BmsResults.MINE_HIT : BmsGameplayProfile.ResultIdFor(result.Type),
             Time.FromMilliseconds(result.EventTime), Time.FromMilliseconds(note.StartTime), Time.FromMilliseconds(result.TimeOffset))
@@ -170,13 +173,13 @@ internal static class BmsTestJudgements
 
     private static void reduceHealth(BmsHealthProcessor processor, PartId part, ResultId result)
     {
-        var beatmap = new BmsBeatmap { TotalColumns = 1, LockedLongNoteMode = BmsLongNoteMode.HellChargeNote };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K, LockedLongNoteMode = BmsLongNoteMode.HellChargeNote };
         BmsHitObject note = part == NoteParts.BODY ? new BmsLongNote { Kind = KeyNoteKind.SustainHold, Duration = 1000 } : new BmsNote();
         note.Beatmap = beatmap;
         beatmap.HitObjects.Add(note);
         var compiled = healthChart(processor, note);
         var health = processor.CreateEngineHealth(compiled);
         var judgement = new JudgementEvent(0, 0, 0, part == NoteParts.EMPTY && result != BmsResults.EMPTY_POOR ? NoteParts.TAP : part, result, 200001, 0, null);
-        processor.ApplyEngineTick(new EngineResult(judgement, new ScoreState(), health.Reduce(new HealthContext(judgement, health.InitialState, new ScoreState(), chartFor(note).ScorePlan))));
+        processor.ApplyEngineTick(new EngineResult(judgement, new ScoreState(), health.Reduce(new HealthContext(judgement, processor.CurrentHealth, new ScoreState(), chartFor(note).ScorePlan))));
     }
 }

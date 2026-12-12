@@ -59,12 +59,8 @@ internal partial class BmsCourseAggregateStatistics : BmsStatisticsPanel
                 return statistics ?? BmsResultStatisticsData.Create(new ScoreInfo(), beatmap);
             }, cancellationToken).ConfigureAwait(false);
 
-            if (statistics?.EndingHealth is { } endingHealth)
-                gaugeStates = gaugeStates.Select((state, index) => state with
-                {
-                    Health = endingHealth.Layers[index].Value,
-                    Failed = endingHealth.Layers[index].HasFailed,
-                }).Where(state => !state.Failed).ToArray();
+            if (statistics?.EndingGauges is { } ending)
+                gaugeStates = ending.Survivors.ToArray();
         }
 
         cancellationToken.ThrowIfCancellationRequested();

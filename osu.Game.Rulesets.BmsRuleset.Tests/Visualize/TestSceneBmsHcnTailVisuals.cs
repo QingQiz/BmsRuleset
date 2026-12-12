@@ -36,7 +36,6 @@ public partial class TestSceneBmsHcnTailVisuals : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
             Total = 12,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,

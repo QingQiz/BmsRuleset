@@ -12,7 +12,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
@@ -38,7 +37,7 @@ public partial class TestSceneBmsColumnJudgement : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 24,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 24,
             LockedLongNoteMode = BmsLongNoteMode.ChargeNote,
             HitObjects =
             [
@@ -113,8 +112,8 @@ public partial class TestSceneBmsColumnJudgement : BmsPlayerTestScene
         AddStep("read passive boundary", () =>
         {
             var note = (BmsHitObject)Player.GameplayState.Beatmap.HitObjects.First(h => h.StartTime == 5000);
-            deadline = note.StartTime + BmsEngineRules.GetTiming(note.Beatmap.LayoutVariant,
-                note.Column, BmsEngineRules.RateFor(note), false).SlowWindowFor(HitResult.Ok);
+            deadline = note.StartTime + BmsTestJudgements.GetTiming(note.Beatmap.LayoutVariant,
+                note.Column, BmsTestJudgements.RateFor(note), false).SlowWindowFor(HitResult.Ok);
         });
         hideNotes();
     }

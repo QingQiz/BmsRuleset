@@ -84,7 +84,7 @@ internal sealed class BmsGitComparisonRecorder : IDisposable
     {
         if (source is BmsColumn column && !ReferenceEquals(playfield.Stage.Columns[column.Index], column)) return;
         if (source is BmsPlayfield field && !ReferenceEquals(field, playfield)) return;
-        if (source is BmsJudgementBridge bridge && !playfield.Stage.Columns.Cast<BmsColumn>().Any(c => ReferenceEquals(c.JudgementBridge, bridge))) return;
+        if (source is BmsJudgementBridge bridge && !playfield.Stage.Columns.Any(c => ReferenceEquals(c.JudgementBridge, bridge))) return;
         if (source is BmsSamplePlayback playback && !ReferenceEquals(playfield.FindClosestParent<BmsDrawableRuleset>()?.SamplePlayback, playback)) return;
 
         var columnIndex = (source as BmsColumn)?.Index;

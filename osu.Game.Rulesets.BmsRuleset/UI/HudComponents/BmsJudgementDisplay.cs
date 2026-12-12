@@ -55,7 +55,7 @@ public sealed partial class BmsJudgementDisplay : BmsHudComponent
     [Cached(typeof(ISkinSource))]
     private readonly BmsEmbeddedSkinSource activeSkin = new();
 
-    private IBmsGameplayEvents? gameplayEvents;
+    private BmsGameplayEvents? gameplayEvents;
     private GameplayProfile profile = null!;
 
     [Resolved]

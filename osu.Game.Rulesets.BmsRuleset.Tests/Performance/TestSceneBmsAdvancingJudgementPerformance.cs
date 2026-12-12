@@ -41,7 +41,7 @@ public partial class TestSceneBmsAdvancingJudgementPerformance : BmsPlayerTestSc
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 240,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 240,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
         };
         for (var i = 0; i < count; i++)

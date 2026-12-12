@@ -21,14 +21,12 @@ using osu.Game.Skinning;
 namespace osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 
 [Cached]
-public partial class BmsColumn : Playfield, IBmsColumn
+public partial class BmsColumn : Playfield
 {
     public const float COLUMN_WIDTH = 42;
     public const float SCRATCH_COLUMN_WIDTH = 50;
 
     public readonly int Index;
-
-    public int ColumnIndex => Index;
 
     public bool IsScratch { get; }
 
@@ -90,9 +88,9 @@ public partial class BmsColumn : Playfield, IBmsColumn
 
     internal BmsInvisibleNoteLayer? InvisibleNoteLayer { get; private set; }
 
-    internal BmsJudgementView Judgements { get; set; } = null!;
+    internal BmsJudgementEngine Judgements => ParentPlayfield.Judgements;
 
-    internal BmsJudgementBridge JudgementBridge { get; set; } = null!;
+    internal BmsJudgementBridge JudgementBridge { get; }
 
     private readonly BmsHitExplosionPool normalHitExplosionPool;
     private readonly BmsHitExplosionPool longNoteHitExplosionPool;
@@ -103,6 +101,7 @@ public partial class BmsColumn : Playfield, IBmsColumn
     public BmsColumn(int index, BmsPlayfield playfield)
     {
         ParentPlayfield = playfield;
+        JudgementBridge = new BmsJudgementBridge(playfield, this);
         Index = index;
         LayoutVariant = playfield.LayoutVariant;
         IsScratch = BmsLayout.IsScratchColumn(index, LayoutVariant);
@@ -136,8 +135,7 @@ public partial class BmsColumn : Playfield, IBmsColumn
 
     protected override void Dispose(bool isDisposing)
     {
-        if (JudgementBridge.IsNotNull())
-            NewResult -= JudgementBridge.OnFrameworkNewResult;
+        NewResult -= JudgementBridge.OnFrameworkNewResult;
         showInvisibleNotes.UnbindAll();
         base.Dispose(isDisposing);
 
@@ -148,9 +146,7 @@ public partial class BmsColumn : Playfield, IBmsColumn
     #endregion
 
     protected override HitObjectContainer CreateHitObjectContainer()
-        => new BmsColumnHitObjectContainer(
-            ParentPlayfield.ScrollController,
-            () => HitTargetPosition);
+        => new BmsColumnHitObjectContainer(ParentPlayfield.ScrollController, this);
 
     protected override HitObjectLifetimeEntry CreateLifetimeEntry(HitObject hitObject)
         => ParentPlayfield.CreateNoteLifetimeEntry((BmsHitObject)hitObject);
@@ -162,7 +158,7 @@ public partial class BmsColumn : Playfield, IBmsColumn
         invisibleNotes = ParentPlayfield.Beatmap.InvisibleNotes
             .Where(n => n.Column == Index).OrderBy(n => n.StartTime).ToArray();
         showInvisibleNotes.BindValueChanged(_ => updateInvisibleNotes(), true);
-        ((BmsColumnHitObjectContainer)HitObjectContainer).InitializeMineBatch(this);
+        ((BmsColumnHitObjectContainer)HitObjectContainer).InitializeMineBatch();
 
         NewResult += JudgementBridge.OnFrameworkNewResult;
     }
@@ -243,12 +239,6 @@ public partial class BmsColumn : Playfield, IBmsColumn
     }
 
     /// <summary>
-    /// Triggers a note-hit / LN-tail definition key. All columns and automation route through the
-    /// shared key Track, so retriggering the definition has the same truncation behaviour.
-    /// </summary>
-    public void PlaySample(int? sampleKey, int volume) => KeySound.PlaySample(sampleKey, volume);
-
-    /// <summary>
     /// Plays the landmine's assigned samples when it detonates.
     /// </summary>
     public void DetonateLandmine(BmsHitObject hitObject)
@@ -261,7 +251,7 @@ public partial class BmsColumn : Playfield, IBmsColumn
 
     #region Input
 
-    public bool IsPressed => Judgements.PressedDirections != 0;
+    public bool IsPressed => Judgements.GetPressedDirections(Index) != 0;
 
     #endregion
 

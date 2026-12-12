@@ -29,7 +29,7 @@ public class BmsReplayVisualizerTest
     [TestCase(true, true)]
     public void FractionalReplayInputsMatchEngineJudgements(bool mania, bool longNote)
     {
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2 };
         BmsHitObject note = longNote ? new BmsLongNote { Duration = 1000 } : new BmsNote();
         note.StartTime = 1000.123456;
         note.Column = 1;

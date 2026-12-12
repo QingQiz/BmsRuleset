@@ -104,7 +104,7 @@ public class BmsLocalLeaderboardServiceTest
         var expected = useOriginal ? original : compat;
         Assert.That(BmsLocalLeaderboardService.SelectScores([compat, original], "target-hash", Constant.SHORT_NAME, selectedMods,
             LeaderboardSortMode.Score), Is.EqualTo(new[] { expected }));
-        Assert.That(BmsLampScoreSelector.SelectBest([compat, original], selectedMods), Is.SameAs(expected));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([compat, original], selectedMods).Score, Is.SameAs(expected));
     }
 
     [Test]
@@ -184,6 +184,8 @@ public class BmsLocalLeaderboardServiceTest
         var projected = BmsLocalLeaderboardService.SelectScores([native], beatmap.Hash, Constant.SHORT_NAME, null, LeaderboardSortMode.Score, beatmap).Single();
         Assert.That(projected.Mods.OfType<BmsModDoubleTime>().Single().SpeedChange.Value, Is.EqualTo(1.3).Within(0.001));
         Assert.That(projected.Mods, Has.One.TypeOf<ModCinema>());
+        Assert.That(BmsLocalScores.CopyableMods(projected).Select(mod => mod.GetType()),
+            Is.EqualTo(new[] { typeof(BmsModDoubleTime), typeof(BmsModHideScratch), typeof(BmsModManiaProfile) }));
         var target = new BmsRuleset().RulesetInfo;
         var playback = BmsLocalScores.ForPlayback(projected, target);
         Assert.That(playback.Ruleset, Is.EqualTo(target));

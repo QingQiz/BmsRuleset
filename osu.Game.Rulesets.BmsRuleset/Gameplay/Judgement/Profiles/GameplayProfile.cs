@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using RhythmEngine.Core;
 using RhythmEngine.Profiles.Common;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -16,6 +18,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
+using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Scoring;
@@ -26,9 +29,12 @@ using osuTK.Graphics;
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 
 /// <summary>The host boundary for a complete engine profile and its osu! result representation.</summary>
-internal abstract class GameplayProfile
+internal abstract class GameplayProfile(ResultRules results, HitResultMap judgements)
 {
     private static readonly OsuColour result_colours = new();
+
+    /// <summary>Rules shared by chart compilation and result decoding before a chart is loaded.</summary>
+    protected ResultRules Results { get; } = results;
 
     internal virtual GameplayHealth CreateHealthModel(BindableDouble health) => new(health);
 
@@ -54,8 +60,8 @@ internal abstract class GameplayProfile
 
     internal virtual (long Start, long End) EngineNoteTimes(KeyNoteKind kind, long start, long end) => (start, end);
 
-    internal abstract (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
-                                                                                Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers);
+    internal abstract CompiledProfile Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+                                              Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers);
 
     internal virtual SessionConfiguration ConfigureSession(BmsEngineChart compiled, BmsJudgementAlgorithm? algorithm, HealthConfiguration health)
         => compiled.Configuration with { Health = health };
@@ -68,7 +74,7 @@ internal abstract class GameplayProfile
 
     internal abstract double RatingWindowFor(BmsBeatmap beatmap);
 
-    internal abstract HitResult HitResultFor(ResultId? result);
+    internal HitResult HitResultFor(ResultId? result) => judgements.SlotFor(result);
 
     // HitEvent stores a framework grade and an offset, including for passive results.
     // Interpret that historical representation using the profile that produced it.
@@ -100,37 +106,49 @@ internal abstract class GameplayProfile
         return 0;
     }
 
-    internal virtual GameplayEventKind EventKind(JudgementEvent result)
-        => result.Part == NoteParts.BODY ? GameplayEventKind.Auxiliary : GameplayEventKind.Note;
-
-    internal virtual bool IncludeHeadOnly(NotePartState tail) => false;
-
-    internal abstract int AccuracyValue(HitResult result);
+    internal ResultValue? ValueFor(HitResult result)
+        => judgements.Stored.TryGetValue(result, out var id) ? Results.Values.GetValueOrDefault(id) : null;
 
     internal virtual int AccuracyJudgementCount(ScoreState score) => score.JudgedOpportunities;
 
-    internal virtual IEnumerable<KeyValuePair<HitResult, int>> MaximumAuxiliaryResults(ChartNote note) => [];
+    internal ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> statistics)
+        => RankFromScore(accuracy, Results.Grades.IsPerfect == null || statistics.Count == 0
+            ? ImmutableDictionary<ResultId, int>.Empty
+            : judgements.ReadCounts(statistics));
 
-    internal abstract ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results);
+    internal ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<ResultId, int> counts)
+        => toRank(Results.Grades.GradeFor(accuracy, counts));
 
-    internal abstract double AccuracyCutoffFromRank(ScoreRank rank);
+    internal double AccuracyCutoffFromRank(ScoreRank rank) => Results.Grades.CutoffFor(toGrade(rank));
 
-    internal abstract LocalisableString ScoreLabel { get; }
+    internal virtual LocalisableString ScoreLabel => BmsStrings.ResultScore;
 
     internal virtual double DisplayScore(double score, double engineMaximum) => score;
 
-    internal abstract double? StoredScore(ScoreInfo score, double? knownMaximum = null);
+    internal virtual double? StoredScore(ScoreInfo score, double? knownMaximum = null) => score.TotalScoreWithoutMods;
 
-    internal abstract double? StoredMaximumScore(ScoreInfo score);
+    // Aggregates sum several standardised scores and do not store the sum of their maxima.
+    internal virtual double? StoredMaximumScore(ScoreInfo score) => null;
 
     // A grade based on accuracy need not have a corresponding total-score threshold.
     internal virtual double? ScoreForRank(ScoreRank rank, double maximum) => null;
 
-    internal abstract LocalisableString RankLabel(ScoreRank rank);
+    internal virtual LocalisableString RankLabel(ScoreRank rank) => BmsStrings.RankLetter(rank switch
+    {
+        ScoreRank.X or ScoreRank.XH => "ss",
+        ScoreRank.S or ScoreRank.SH => "s",
+        ScoreRank.A => "a",
+        ScoreRank.B => "b",
+        ScoreRank.C => "c",
+        ScoreRank.D => "d",
+        _ => "f",
+    });
 
     internal abstract LocalisableString JudgementLabel(HitResult result);
 
     internal virtual Color4 JudgementColour(HitResult result) => result_colours.ForHitResult(result);
+
+    internal virtual ColourInfo JudgementLabelColour(HitResult result) => ColourInfo.SingleColour(JudgementColour(result));
 
     internal virtual HitResult CustomJudgementImageSlot(HitResult result) => result;
 
@@ -154,9 +172,24 @@ internal abstract class GameplayProfile
             Colour = JudgementColour(result),
         });
 
-    internal abstract BmsLamp LampFor(ScoreInfo score);
+    internal BmsLamp LampFor(ScoreInfo score)
+    {
+        if (score.Rank == ScoreRank.F)
+            return BmsLamp.Failed;
 
-    internal static ScoreRank ToRank(ScoreGrade grade) => grade switch
+        var play = new ClearStatistics(judgements.ReadCounts(score.Statistics), score.MaxCombo, score.GetMaximumAchievableCombo());
+        return Results.AchievementFor(play) switch
+        {
+            ClearAchievement.Max => BmsLamp.Max,
+            ClearAchievement.Perfect => BmsLamp.Perfect,
+            ClearAchievement.FullCombo => BmsLamp.FullCombo,
+            _ => ClearLampFor(score),
+        };
+    }
+
+    protected virtual BmsLamp ClearLampFor(ScoreInfo score) => BmsLamp.Clear;
+
+    private static ScoreRank toRank(ScoreGrade grade) => grade switch
     {
         ScoreGrade.Perfect => ScoreRank.X,
         ScoreGrade.S => ScoreRank.S,
@@ -167,7 +200,7 @@ internal abstract class GameplayProfile
         _ => throw new ArgumentOutOfRangeException(nameof(grade)),
     };
 
-    internal static ScoreGrade ToGrade(ScoreRank rank) => rank switch
+    private static ScoreGrade toGrade(ScoreRank rank) => rank switch
     {
         ScoreRank.X or ScoreRank.XH => ScoreGrade.Perfect,
         ScoreRank.S or ScoreRank.SH => ScoreGrade.S,
@@ -177,16 +210,6 @@ internal abstract class GameplayProfile
         ScoreRank.D => ScoreGrade.D,
         _ => throw new ArgumentOutOfRangeException(nameof(rank)),
     };
-}
-
-internal enum GameplayEventKind
-{
-    Note,
-    Auxiliary,
-    EmptyInput,
-    NonConsumingHit,
-    MineHit,
-    MineAvoided,
 }
 
 internal enum ResultTimingKind

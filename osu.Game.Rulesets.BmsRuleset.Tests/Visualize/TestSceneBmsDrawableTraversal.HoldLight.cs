@@ -8,7 +8,6 @@ using osu.Framework.Timing;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Tests.Performance;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Legacy;
 
@@ -39,7 +38,7 @@ public partial class TestSceneBmsDrawableTraversal
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             const BindingFlags statics = BindingFlags.Static | BindingFlags.NonPublic;
-            var column = (BmsColumn)Playfield.Stage.Columns[1];
+            var column = Playfield.Stage.Columns[1];
             var container = (BmsColumnHitObjectContainer)column.HitObjectContainer;
             var drawable = container.AliveEntries.Values.OfType<DrawableBmsHitObject>().Single();
             var note = (BmsLongNote)drawable.HitObject;
@@ -110,7 +109,7 @@ public partial class TestSceneBmsDrawableTraversal
                         if (time >= note.StartTime && time <= note.EndTime)
                         {
                             unguardedReads++;
-                            var current = column.Judgements.PresentHold(note, state, time, column.Judgements.PressedDirections > 0);
+                            var current = column.Judgements.Compiled.PresentHold(note, state, time, column.IsPressed);
                             if (time - referenceLastPulse >= BmsLegacySkinTransformer.HIT_EXPLOSION_FADE_IN_DURATION)
                                 dueReads++;
                             // This is the original decision order, evaluated independently of the drawable.

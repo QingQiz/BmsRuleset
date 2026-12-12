@@ -7,6 +7,11 @@ namespace osu.Game.Rulesets.BmsRuleset.BmsParser;
 
 public sealed class BmsTimingMap
 {
+    /// <summary>Tolerance in milliseconds for projection noise at a grid boundary.</summary>
+    internal const double GRID_EPSILON = 1e-7;
+
+    /// <summary>Whether integral note times represent the whole millisecond cell containing a projected beat.</summary>
+    internal bool UsesMillisecondCells { get; private init; }
 
     public IReadOnlyList<BmsMeasureInfo> Measures => measures;
 
@@ -108,8 +113,12 @@ public sealed class BmsTimingMap
     // The parser transfers its completed arrays so import and playback can share the projection indexes.
     internal static BmsTimingMap FromSortedEvents(BmsMeasureInfo[] measures, BmsBpmEvent[] bpmEvents, BmsStopEvent[] stopEvents,
                                                   BmsScrollEvent[] scrollEvents, BmsSpeedEvent[] speedEvents, double mainBpm,
-                                                  double? explicitScrollReferenceBpm = null, IReadOnlyList<BmsPosition>? barLines = null, BmsMeasureMetric? metric = null, BmsTimelineTimeConverter? projection = null) =>
-        new(measures, bpmEvents, stopEvents, scrollEvents, speedEvents, mainBpm, explicitScrollReferenceBpm, barLines, metric, projection);
+                                                  double? explicitScrollReferenceBpm = null, IReadOnlyList<BmsPosition>? barLines = null, BmsMeasureMetric? metric = null,
+                                                  BmsTimelineTimeConverter? projection = null, bool usesMillisecondCells = false) =>
+        new(measures, bpmEvents, stopEvents, scrollEvents, speedEvents, mainBpm, explicitScrollReferenceBpm, barLines, metric, projection)
+        {
+            UsesMillisecondCells = usesMillisecondCells,
+        };
 
     public BmsTimingMap(IEnumerable<BmsMeasureInfo> measures,
                         IEnumerable<BmsBpmEvent> bpmEvents, IEnumerable<BmsStopEvent> stopEvents,
@@ -120,6 +129,7 @@ public sealed class BmsTimingMap
 
     private BmsTimingMap(BmsTimingMap source, double referenceBpm)
     {
+        UsesMillisecondCells = source.UsesMillisecondCells;
         measureMetric = source.measureMetric;
         measures = source.measures;
         BarLines = source.BarLines;

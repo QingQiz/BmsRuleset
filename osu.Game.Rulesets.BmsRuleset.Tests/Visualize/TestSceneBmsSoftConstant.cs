@@ -23,7 +23,7 @@ public partial class TestSceneBmsSoftConstant : BmsPlayerTestScene
     private double duration;
     private float visibleY;
 
-    private BmsInvisibleNoteLayer invisibleNotes => ((BmsColumn)Playfield.Stage.Columns[4]).InvisibleNoteLayer!;
+    private BmsInvisibleNoteLayer invisibleNotes => Playfield.Stage.Columns[4].InvisibleNoteLayer!;
 
     protected override TestPlayer CreatePlayer(Ruleset ruleset)
         => CreateBmsPlayer(_ => [new BmsReplayFrame(0), new BmsReplayFrame(60000)]);

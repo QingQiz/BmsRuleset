@@ -9,18 +9,21 @@ using osu.Game.Rulesets.BmsRuleset.BmsParser;
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
 
 [SuppressMessage("ReSharper", "InconsistentNaming")]
-public class BmsStarRatingProcessor
+public sealed class BmsStarRatingProcessor
 {
     private static readonly double[] target_percentiles = [0.945, 0.935, 0.925, 0.915, 0.845, 0.835, 0.825, 0.815];
     private static readonly EventTimeComparer event_time_comparer = new();
 
     private readonly record struct NoteEntry(int Column, double Head, double Tail);
 
-    public double HitLeniencyX { get; private set; }
+    /// <summary>Resolved timing tolerance for this calculation, in model units.</summary>
+    private readonly double hitLeniency;
 
-    public int TotalColumns { get; private set; }
+    /// <summary>Number of logical columns, including scratch lanes.</summary>
+    private readonly int totalColumns;
 
-    public double TotalTimeT { get; private set; }
+    /// <summary>Exclusive end of the rating timeline in rate-adjusted milliseconds.</summary>
+    private double totalTime;
 
     private NoteEntry[] noteSeq = [];
     private NoteEntry[] noteSeqByColumn = [];
@@ -32,8 +35,8 @@ public class BmsStarRatingProcessor
     private double[] baseCorners = [];
     private double[] aCorners = [];
     private double[] allCorners = [];
-    private double[] anchorCountsScratch = [];
-    private CancellationToken cancellationToken;
+    /// <summary>Cancellation of this calculation only, including preprocessing and the pooled stages.</summary>
+    private readonly CancellationToken cancellationToken;
 
     // One owner per compute call keeps pooled scratch tied to the stages that share it, so new buffers do not have to replicate return logic in every helper.
     private sealed class ComputeWorkspace : IDisposable
@@ -205,47 +208,31 @@ public class BmsStarRatingProcessor
         }
     }
 
-    public BmsStarRatingResult Compute(IReadOnlyList<BmsNoteTiming> noteTimings, int totalColumns, int rank, double clockRate = 1.0, BmsLayoutVariant? layout = null, double? judgementRate = null, CancellationToken cancellationToken = default,
-                                       double? hitLeniency = null)
-        => compute(noteTimings, totalColumns, rank, clockRate, layout ?? BmsLayout.VariantFromTotalColumns(totalColumns), judgementRate, cancellationToken, hitLeniency);
-
-    public double ComputeStarRating(IReadOnlyList<BmsNoteTiming> noteTimings, int totalColumns, int rank, double clockRate = 1.0, BmsLayoutVariant? layout = null, double? judgementRate = null,
-                                    CancellationToken cancellationToken = default, double? hitLeniency = null)
-        => compute(noteTimings, totalColumns, rank, clockRate, layout ?? BmsLayout.VariantFromTotalColumns(totalColumns), judgementRate, cancellationToken, hitLeniency).StarRating;
-
-    private BmsStarRatingResult compute(IReadOnlyList<BmsNoteTiming> noteTimings, int totalColumns, int rank, double clockRate, BmsLayoutVariant layout, double? judgementRate, CancellationToken cancellationToken,
-                                        double? hitLeniency)
+    private BmsStarRatingProcessor(int totalColumns, double hitLeniency, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (hitLeniency is { } tolerance && (!double.IsFinite(tolerance) || tolerance < 0))
-            throw new ArgumentOutOfRangeException(nameof(hitLeniency), @"Timing tolerance must be finite and non-negative.");
-
+        this.totalColumns = totalColumns;
+        this.hitLeniency = hitLeniency;
         this.cancellationToken = cancellationToken;
-        try
-        {
-            return computeCore(noteTimings, totalColumns, rank, clockRate, layout, judgementRate, hitLeniency);
-        }
-        finally
-        {
-            clearWorkingState();
-            this.cancellationToken = default;
-        }
     }
 
-    private BmsStarRatingResult computeCore(IReadOnlyList<BmsNoteTiming> noteTimings, int totalColumns, int rank, double clockRate, BmsLayoutVariant layout, double? judgementRate,
-                                            double? hitLeniency)
+    public static BmsStarRatingResult Compute(IReadOnlyList<BmsNoteTiming> noteTimings, BmsLayoutVariant layout, double hitLeniency,
+                                              double clockRate = 1, CancellationToken cancellationToken = default)
     {
-        // === Basic Setup and Parsing ===
-        if (totalColumns > 64)
-            throw new ArgumentOutOfRangeException(nameof(totalColumns), totalColumns, @"Bitmask active-column tracking supports at most 64 columns.");
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!double.IsFinite(hitLeniency) || hitLeniency < 0)
+            throw new ArgumentOutOfRangeException(nameof(hitLeniency), @"Timing tolerance must be finite and non-negative.");
 
-        TotalColumns = totalColumns;
-        preprocessFile(noteTimings, rank, clockRate, layout, judgementRate, hitLeniency);
         // Compatibility rounding can produce exact-zero windows. This model has no finite rating for them;
         // leave them unrated rather than inventing a positive timing tolerance or propagating NaN.
-        if (HitLeniencyX == 0)
+        if (hitLeniency == 0 || noteTimings.Count == 0)
             return new BmsStarRatingResult();
 
+        return new BmsStarRatingProcessor(BmsLayout.GetTotalColumns(layout), hitLeniency, cancellationToken).compute(noteTimings, clockRate);
+    }
+
+    private BmsStarRatingResult compute(IReadOnlyList<BmsNoteTiming> noteTimings, double clockRate)
+    {
+        preprocessFile(noteTimings, clockRate);
         cancellationToken.ThrowIfCancellationRequested();
         getCorners();
         cancellationToken.ThrowIfCancellationRequested();
@@ -253,7 +240,7 @@ public class BmsStarRatingProcessor
         var baseCount = baseCorners.Length;
         var aCount = aCorners.Length;
         var allCount = allCorners.Length;
-        using var workspace = new ComputeWorkspace(baseCount, aCount, allCount, TotalColumns, tailSeq.Length, lnSeq.Length);
+        using var workspace = new ComputeWorkspace(baseCount, aCount, allCount, totalColumns, tailSeq.Length, lnSeq.Length);
 
         getActiveColumnMaskInto(workspace.ActiveColumnMask);
         getKeyUsage400Into(workspace.KeyUsage400);
@@ -275,19 +262,6 @@ public class BmsStarRatingProcessor
         var result = computeStarRating(workspace);
         cancellationToken.ThrowIfCancellationRequested();
         return result;
-    }
-
-    private void clearWorkingState()
-    {
-        noteSeq = [];
-        noteSeqByColumn = [];
-        noteSeqByColumnStarts = [];
-        noteSeqByColumnCounts = [];
-        lnSeq = [];
-        tailSeq = [];
-        baseCorners = [];
-        aCorners = [];
-        allCorners = [];
     }
 
     private static double[] generateCrossCoeffs(int k)
@@ -592,9 +566,9 @@ public class BmsStarRatingProcessor
     }
 
     /// <summary>Insertion sort in descending order. Avoids delegate allocation overhead of Array.Sort with Comparison.</summary>
-    private static void sortDescending(double[] arr, int len)
+    private static void sortDescending(Span<double> arr)
     {
-        for (var i = 1; i < len; i++)
+        for (var i = 1; i < arr.Length; i++)
         {
             var key = arr[i];
             var j = i - 1;
@@ -613,10 +587,8 @@ public class BmsStarRatingProcessor
         public int Compare((double time, double change) x, (double time, double change) y) => x.time.CompareTo(y.time);
     }
 
-    private void preprocessFile(IReadOnlyList<BmsNoteTiming> noteTimings, int rank, double clockRate, BmsLayoutVariant layout, double? judgementRate, double? hitLeniency)
+    private void preprocessFile(IReadOnlyList<BmsNoteTiming> noteTimings, double clockRate)
     {
-        HitLeniencyX = hitLeniency ?? (judgementRate.HasValue ? BmsHitLeniency.FromJudgementRate(judgementRate.Value, layout) : BmsHitLeniency.FromRank(rank, layout));
-
         var sortedNotes = new List<(int column, double head, double tail, int order)>(noteTimings.Count);
         for (var i = 0; i < noteTimings.Count; i++)
         {
@@ -636,7 +608,7 @@ public class BmsStarRatingProcessor
             return columnComparison != 0 ? columnComparison : a.order.CompareTo(b.order);
         });
 
-        var columnCounts = new int[TotalColumns];
+        var columnCounts = new int[totalColumns];
         var lnCount = 0;
         foreach (var sortedNote in sortedNotes)
         {
@@ -646,20 +618,20 @@ public class BmsStarRatingProcessor
         }
 
         noteSeq = new NoteEntry[sortedNotes.Count];
-        noteSeqByColumnStarts = new int[TotalColumns];
+        noteSeqByColumnStarts = new int[totalColumns];
         noteSeqByColumnCounts = columnCounts;
         noteSeqByColumn = new NoteEntry[sortedNotes.Count];
         lnSeq = new NoteEntry[lnCount];
 
         var runningStart = 0;
-        for (var k = 0; k < TotalColumns; k++)
+        for (var k = 0; k < totalColumns; k++)
         {
             noteSeqByColumnStarts[k] = runningStart;
             runningStart += columnCounts[k];
         }
 
-        var columnWriteIdx = new int[TotalColumns];
-        Array.Copy(noteSeqByColumnStarts, columnWriteIdx, TotalColumns);
+        var columnWriteIdx = new int[totalColumns];
+        Array.Copy(noteSeqByColumnStarts, columnWriteIdx, totalColumns);
 
         var sortedTails = new List<(NoteEntry note, int lnOrder)>(lnCount);
         var noteWriteIdx = 0;
@@ -688,7 +660,7 @@ public class BmsStarRatingProcessor
         for (var i = 0; i < sortedTails.Count; i++)
             tailSeq[i] = sortedTails[i].note;
 
-        TotalTimeT = Math.Max(
+        totalTime = Math.Max(
             noteSeq.Length > 0 ? noteSeq[^1].Head : 0,
             tailSeq.Length > 0 ? tailSeq[^1].Tail : 0
         ) + 1;
@@ -712,7 +684,7 @@ public class BmsStarRatingProcessor
         }
 
         rawBase[baseWrite++] = 0;
-        rawBase[baseWrite++] = TotalTimeT;
+        rawBase[baseWrite++] = totalTime;
 
         var aWrite = seedCount;
         for (var i = 0; i < seedCount; i++)
@@ -723,13 +695,13 @@ public class BmsStarRatingProcessor
         }
 
         rawA[aWrite++] = 0;
-        rawA[aWrite++] = TotalTimeT;
+        rawA[aWrite++] = totalTime;
 
         Array.Sort(rawBase, 0, baseWrite);
         Array.Sort(rawA, 0, aWrite);
 
-        baseCorners = toDedupedFilteredArray(rawBase, baseWrite, TotalTimeT);
-        aCorners = toDedupedFilteredArray(rawA, aWrite, TotalTimeT);
+        baseCorners = toDedupedFilteredArray(rawBase, baseWrite, totalTime);
+        aCorners = toDedupedFilteredArray(rawA, aWrite, totalTime);
 
         allCorners = mergeSortedUnique(baseCorners, aCorners);
     }
@@ -763,7 +735,7 @@ public class BmsStarRatingProcessor
         {
             cancellationToken.ThrowIfCancellationRequested();
             var start = Math.Max(note.Head - 150, 0);
-            var end = note.Tail < 0 ? note.Head + 150 : Math.Min(note.Tail + 150, TotalTimeT - 1);
+            var end = note.Tail < 0 ? note.Head + 150 : Math.Min(note.Tail + 150, totalTime - 1);
 
             leftHint = walkForward(baseCorners, start, leftHint);
             var left = leftHint;
@@ -777,7 +749,7 @@ public class BmsStarRatingProcessor
     private void getKeyUsage400Into(double[] usage)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var nCols = TotalColumns;
+        var nCols = totalColumns;
         var baseCount = baseCorners.Length;
         Array.Clear(usage, 0, nCols * baseCount);
 
@@ -786,7 +758,7 @@ public class BmsStarRatingProcessor
         {
             cancellationToken.ThrowIfCancellationRequested();
             var start = Math.Max(note.Head, 0);
-            var end = note.Tail < 0 ? note.Head : Math.Min(note.Tail, TotalTimeT - 1);
+            var end = note.Tail < 0 ? note.Head : Math.Min(note.Tail, totalTime - 1);
 
             left400Hint = walkForward(baseCorners, start - 400, left400Hint);
             leftHint = walkForward(baseCorners, start, leftHint);
@@ -812,12 +784,9 @@ public class BmsStarRatingProcessor
     private void computeAnchorInto(double[] keyUsage400, double[] result)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var nCols = TotalColumns;
+        var nCols = totalColumns;
         var baseCount = baseCorners.Length;
-        if (anchorCountsScratch.Length < nCols)
-            Array.Resize(ref anchorCountsScratch, nCols);
-
-        var counts = anchorCountsScratch;
+        Span<double> counts = stackalloc double[nCols];
         Array.Clear(result, 0, baseCount);
 
         for (var idx = 0; idx < baseCount; idx++)
@@ -826,7 +795,7 @@ public class BmsStarRatingProcessor
             for (var k = 0; k < nCols; k++)
                 counts[k] = keyUsage400[offset + k];
 
-            sortDescending(counts, nCols); // avoids delegate + boxing overhead
+            sortDescending(counts);
 
             var nonZeroCount = 0;
             for (var i = 0; i < nCols && counts[i] != 0; i++)
@@ -857,7 +826,7 @@ public class BmsStarRatingProcessor
     private void computeJbarInto(ComputeWorkspace workspace)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var nCols = TotalColumns;
+        var nCols = totalColumns;
         var baseCount = baseCorners.Length;
         var jbar = workspace.Jbar;
         var deltaKs = workspace.DeltaKs;
@@ -903,7 +872,7 @@ public class BmsStarRatingProcessor
                 if (left >= right) continue;
 
                 var delta = 0.001 * (end - start);
-                var val = 1.0 / delta / (delta + 0.11 * Math.Sqrt(Math.Sqrt(HitLeniencyX)));
+                var val = 1.0 / delta / (delta + 0.11 * Math.Sqrt(Math.Sqrt(hitLeniency)));
                 var jVal = val * jackNerfer(delta);
 
                 for (var j = left; j < right; j++)
@@ -932,7 +901,7 @@ public class BmsStarRatingProcessor
     private void computeXbarInto(ComputeWorkspace workspace)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var nCols = TotalColumns;
+        var nCols = totalColumns;
         var baseCount = baseCorners.Length;
         var crossCoeff = generateCrossCoeffs(nCols);
         var xbar = workspace.Xbar;
@@ -967,7 +936,7 @@ public class BmsStarRatingProcessor
                 if (left >= right) return;
 
                 var delta = 0.001 * (end - start);
-                var val = 0.16 / (Math.Max(HitLeniencyX, delta) * Math.Max(HitLeniencyX, delta));
+                var val = 0.16 / (Math.Max(hitLeniency, delta) * Math.Max(hitLeniency, delta));
 
                 // Matching the Python edge-column check keeps the fast cross term from counting gaps where one side was never actually occupied.
                 bool col1AbsentAtBoth;
@@ -984,7 +953,7 @@ public class BmsStarRatingProcessor
                 else
                     col1AbsentAtBoth = true;
 
-                if (k < TotalColumns)
+                if (k < totalColumns)
                 {
                     var bit = 1UL << k;
                     col2AbsentAtBoth = (maskLeft & bit) == 0 && (maskRight & bit) == 0;
@@ -995,8 +964,8 @@ public class BmsStarRatingProcessor
                 if (col1AbsentAtBoth || col2AbsentAtBoth)
                     val *= 1 - crossCoeff[k];
 
-                var fastVal = Math.Max(0, 0.4 / (Math.Max(delta, Math.Max(0.06, 0.75 * HitLeniencyX))
-                                                 * Math.Max(delta, Math.Max(0.06, 0.75 * HitLeniencyX))) - 80);
+                var fastVal = Math.Max(0, 0.4 / (Math.Max(delta, Math.Max(0.06, 0.75 * hitLeniency))
+                                                 * Math.Max(delta, Math.Max(0.06, 0.75 * hitLeniency))) - 80);
 
                 for (var j = left; j < right; j++)
                 {
@@ -1005,9 +974,9 @@ public class BmsStarRatingProcessor
                 }
             }
 
-            if (k == 0 || k == TotalColumns)
+            if (k == 0 || k == totalColumns)
             {
-                var column = k == 0 ? 0 : TotalColumns - 1;
+                var column = k == 0 ? 0 : totalColumns - 1;
                 var noteStart = getColumnNoteStart(column);
                 var noteCount = getColumnNoteCount(column);
                 for (var i = 1; i < noteCount; i++)
@@ -1094,7 +1063,7 @@ public class BmsStarRatingProcessor
             if (deltaTime < 1e-9)
             {
                 // The spike has to land on the shared head instant, otherwise simultaneous notes lose their density contribution after smoothing.
-                var spike = 1000 * Math.Sqrt(Math.Sqrt(0.02 * (4.0 / HitLeniencyX - 24)));
+                var spike = 1000 * Math.Sqrt(Math.Sqrt(0.02 * (4.0 / hitLeniency - 24)));
                 var left = searchSortedLeft(baseCorners, hl);
                 var right = searchSortedRight(baseCorners, hl);
                 for (var j = left; j < right; j++)
@@ -1112,16 +1081,16 @@ public class BmsStarRatingProcessor
             var bVal = streamBooster(delta);
 
             double inc;
-            var xf2 = 0.08 / HitLeniencyX;
-            if (delta < 2 * HitLeniencyX / 3)
+            var xf2 = 0.08 / hitLeniency;
+            if (delta < 2 * hitLeniency / 3)
             {
-                var dShift = delta - HitLeniencyX / 2;
-                inc = 1.0 / delta * Math.Sqrt(Math.Sqrt(xf2 * (1 - 24.0 / HitLeniencyX * dShift * dShift))) * Math.Max(bVal, v);
+                var dShift = delta - hitLeniency / 2;
+                inc = 1.0 / delta * Math.Sqrt(Math.Sqrt(xf2 * (1 - 24.0 / hitLeniency * dShift * dShift))) * Math.Max(bVal, v);
             }
             else
             {
-                var x6 = HitLeniencyX / 6;
-                inc = 1.0 / delta * Math.Sqrt(Math.Sqrt(xf2 * (1 - 24.0 / HitLeniencyX * x6 * x6))) * Math.Max(bVal, v);
+                var x6 = hitLeniency / 6;
+                inc = 1.0 / delta * Math.Sqrt(Math.Sqrt(xf2 * (1 - 24.0 / hitLeniency * x6 * x6))) * Math.Max(bVal, v);
             }
 
             for (var j = lIdx; j < rIdx; j++)
@@ -1134,7 +1103,7 @@ public class BmsStarRatingProcessor
     private void computeAbarInto(ComputeWorkspace workspace)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var nCols = TotalColumns;
+        var nCols = totalColumns;
         var baseCount = baseCorners.Length;
         var abar = workspace.Abar;
         var deltaKs = workspace.DeltaKs;
@@ -1224,8 +1193,8 @@ public class BmsStarRatingProcessor
             var idx = searchSortedLeft(noteSeqByColumn, colNoteStart, colNoteCount, hi);
             var hNext = idx + 1 < colNoteCount ? noteSeqByColumn[colNoteStart + idx + 1].Head : 1e9;
 
-            var iH = 0.001 * Math.Abs(ti - hi - 80) / HitLeniencyX;
-            var iT = 0.001 * Math.Abs(hNext - ti - 80) / HitLeniencyX;
+            var iH = 0.001 * Math.Abs(ti - hi - 80) / hitLeniency;
+            var iT = 0.001 * Math.Abs(hNext - ti - 80) / hitLeniency;
             iList[i] = 2.0 / (2 + Math.Exp(-5 * (iH - 0.75)) + Math.Exp(-5 * (iT - 0.75)));
         }
 
@@ -1239,7 +1208,7 @@ public class BmsStarRatingProcessor
             if (left >= right) continue;
 
             var deltaR = 0.001 * (tEnd - tStart);
-            var rVal = 0.08 / Math.Sqrt(deltaR) / HitLeniencyX * (1 + 0.8 * (iList[i] + iList[i + 1]));
+            var rVal = 0.08 / Math.Sqrt(deltaR) / hitLeniency * (1 + 0.8 * (iList[i] + iList[i + 1]));
 
             for (var j = left; j < right; j++)
                 rStep[j] = rVal;
@@ -1265,10 +1234,6 @@ public class BmsStarRatingProcessor
             while (right < noteSeq.Length && noteSeq[right].Head < high)
                 right++;
             cArr[i] = right - left;
-        }
-
-        for (var i = 0; i < baseCorners.Length; i++)
-        {
             var count = BitOperations.PopCount(activeColumnMask[i]);
             ksArr[i] = Math.Max(count, 1);
         }
@@ -1464,7 +1429,7 @@ public class BmsStarRatingProcessor
         // Converted charts may have negative-time heads before the first LN body event.
         // Cover every head-to-head query, including the initial interval with no active bodies.
         pointCandidates[0] = noteSeq.Length == 0 ? 0 : Math.Min(0, noteSeq[0].Head);
-        pointCandidates[1] = TotalTimeT;
+        pointCandidates[1] = totalTime;
         for (var i = 0; i < eventCount; i++)
             pointCandidates[i + 2] = events[i].time;
 

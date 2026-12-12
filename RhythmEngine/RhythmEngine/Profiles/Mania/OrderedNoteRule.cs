@@ -20,13 +20,13 @@ public sealed record OrderedNoteState(NoteState Inner, bool Retired = false) : N
 /// <summary>Time-ordered note lock: a successful later input retires earlier finished objects.</summary>
 /// <param name="inner">Wrapped note rule that provides the note's judgement and timing.</param>
 /// <param name="nextStart">Next distinct start time in the same lane, in song-clock microseconds. Presses for the current note are blocked from this instant. Null when no later note exists.</param>
-public sealed class OrderedNoteRule(INoteRule inner, long? nextStart) : INoteRule, INoteTiming
+public sealed class OrderedNoteRule(INoteTiming inner, long? nextStart) : INoteTiming
 {
     /// <summary>Wrapped rule that owns the note's judgement logic.</summary>
     public INoteRule Inner => inner;
 
     /// <summary>Host-facing timing metadata of the wrapped rule.</summary>
-    public NoteTiming Timing => ((INoteTiming)inner).Timing;
+    public NoteTiming Timing => inner.Timing;
 
     public NoteState CreateState(ChartNote note) => new OrderedNoteState(inner.CreateState(note));
 

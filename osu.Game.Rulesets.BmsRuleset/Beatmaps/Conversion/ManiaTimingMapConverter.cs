@@ -4,7 +4,6 @@ using System.Linq;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 using osu.Game.Rulesets.Objects;
 
 namespace osu.Game.Rulesets.BmsRuleset.Beatmaps.Conversion;
@@ -33,7 +32,7 @@ internal static class ManiaTimingMapConverter
             [],
             scrollEvents,
             [],
-            mainBpm, projection: timing);
+            mainBpm, projection: timing, usesMillisecondCells: true);
     }
 
     private static void setPracticeDivisions(IBeatmap source, BmsMeasureInfo[] measures, BmsTimelineTimeConverter timing)
@@ -75,8 +74,8 @@ internal static class ManiaTimingMapConverter
                     var cell = Math.Ceiling((time - startTime) / step - 0.5);
                     var gridTime = startTime + cell * step;
                     if (time == Math.Truncate(time)
-                            ? Math.Floor(gridTime + BmsPracticeSettings.BOUNDARY_EPSILON) != time
-                            : Math.Abs(gridTime - time) > BmsPracticeSettings.BOUNDARY_EPSILON)
+                            ? Math.Floor(gridTime + BmsTimingMap.GRID_EPSILON) != time
+                            : Math.Abs(gridTime - time) > BmsTimingMap.GRID_EPSILON)
                         return false;
                 }
                 return true;

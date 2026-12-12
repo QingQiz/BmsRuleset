@@ -64,7 +64,7 @@ internal sealed partial class BmsStageHud : BmsHudComponent, ISerialisableDrawab
     internal BmsEmbeddedSkinSource GameplaySkin => ((BmsPlayfield)drawableRuleset.Playfield).GameplaySkin;
 
     // Use the column geometry directly so the sidebar can resize the handle before the next autosize pass.
-    internal float ColumnLayoutWidth => ((BmsPlayfield)drawableRuleset.Playfield).Stage.Columns.Sum(column => ((Drawable)column).LayoutSize.X);
+    internal float ColumnLayoutWidth => ((BmsPlayfield)drawableRuleset.Playfield).Stage.Columns.Sum(column => column.LayoutSize.X);
 
     private StageLayout? inheritedLayout;
     private readonly Container editHandle;

@@ -29,7 +29,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
@@ -56,14 +55,14 @@ public partial class TestSceneBmsAutoScratchInput
         load(BmsLongNoteMode.HellChargeNote, additionalMods: [new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, DrainRate = { Value = 5 } }]);
         seek(3000);
         seek(3200);
-        AddAssert("Mania hold is held", () => scratch.PressedDirections, () => Is.EqualTo(1));
+        AddAssert("Mania hold is held", () => Playfield.Judgements.GetPressedDirections(0), () => Is.EqualTo(1));
         seek(3800);
         seek(3810);
         AddStep("Mania head and tail score through generated inputs", () =>
         {
             Assert.That(observations().Select(observation => observation.ExpectedTime), Is.EqualTo((double[])[3000, 3200, 3800]));
             Assert.That(observations().All(observation => observation.Result == HitResult.Perfect), Is.True);
-            Assert.That(scratch.PressedDirections, Is.Zero);
+            Assert.That(Playfield.Judgements.GetPressedDirections(0), Is.Zero);
             Assert.That(Player.Score.Replay.Frames.OfType<BmsReplayFrame>().Any(frame => frame.Actions.Contains(BmsAction.ScratchReverse)), Is.False);
         });
     }
@@ -274,8 +273,7 @@ public partial class TestSceneBmsReplayRebuild
         {
             var chart = ((BmsScoreProcessor)Player.ScoreProcessor).EngineChart;
             var note = chart.Objects.OfType<BmsNote>().First();
-            var column = (BmsColumn)((BmsPlayfield)Player.DrawableRuleset.Playfield).Stage.Columns[note.Column];
-            var timing = column.Judgements.GetTiming(note);
+            var timing = chart.TimingFor(note);
             return ReferenceEquals(timing.HeadWindows, chart.TimingFor(note).HeadWindows) && timing.HeadDeadline == 136500;
         });
         AddAssert("single profile health remains selected", () => ((BmsHealthProcessor)Player.HealthProcessor).CurrentHealth.Layers.IsEmpty);

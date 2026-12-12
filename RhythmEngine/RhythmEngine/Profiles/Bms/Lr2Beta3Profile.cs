@@ -18,13 +18,38 @@ public static class Lr2Beta3Profile
     /// <summary>The size of one LR2 judgement clock tick in microseconds.</summary>
     private const long clock_tick = 1000;
 
+    /// <summary>The gameplay variant retains the original clock but uses normalised, inheritable gauges.</summary>
+    private static readonly ProfileDescriptor gameplay_descriptor = descriptor with
+    {
+        Evidence = EvidenceLevel.GameplayVariant,
+        Limitations = ["LR2 beta3 timing with layered 0..1 health and an unquantised chart end."],
+    };
+
     public static CompiledProfile Create(KeyChart source, Lr2Beta3Options? options = null)
     {
         options ??= new Lr2Beta3Options();
         if (options.Rank is < BmsRank.VeryHard or > BmsRank.Easy || !Enum.IsDefined(options.Gauge) || options.Total <= 0)
             throw new ArgumentOutOfRangeException(nameof(options));
-        var tap = new Lr2Beta3NoteRule(GetTiming(options.Rank, false));
-        var hold = new Lr2Beta3NoteRule(GetTiming(options.Rank, true));
+
+        var calculator = new BmsGaugeCalculator(CreateGaugeProfile(options.Gauge), options.Total, source.Notes.Length);
+        return compile(source, options.Rank, descriptor, createHealth(calculator), null);
+    }
+
+    /// <summary>Uses the original integer clock with a normalised default gauge and the source chart's exact end.</summary>
+    public static CompiledProfile CompileGameplay(KeyChart source, BmsRank rank, int total, BmsGaugeProfileFamily family, int? fullGaugeOpportunities)
+    {
+        if (total <= 0) throw new ArgumentOutOfRangeException(nameof(total));
+
+        var layer = new BmsGaugeLayer(BmsGauge.Normal, CreateGaugeProfile(Lr2Beta3Gauge.Normal));
+        var health = BmsGaugeHealth.Create(source, layer, total, source.Notes.Length, family, fullGaugeOpportunities);
+        return compile(source, rank, gameplay_descriptor, health, ProfileSupport.CompleteAfter(source.EndTime));
+    }
+
+    private static CompiledProfile compile(KeyChart source, BmsRank rank, ProfileDescriptor profile, HealthConfiguration health,
+                                           Func<SessionCompletionContext, bool>? isComplete)
+    {
+        var tap = new Lr2Beta3NoteRule(GetTiming(rank, false));
+        var hold = new Lr2Beta3NoteRule(GetTiming(rank, true));
         var chart = new Chart(source.LaneCount, source.Notes.Select(note =>
         {
             if (note.Kind is not (KeyNoteKind.Tap or KeyNoteKind.Hold))
@@ -37,10 +62,12 @@ public static class Lr2Beta3Profile
             // A hold whose endpoints collapse onto the same tick still needs a distinct tail.
             var end = isHold ? Math.Max(checked(start + clock_tick), QuantizeTime(note.EndTime)) : start;
             return new ChartNote(note.Id, note.Lane, start, end, isHold ? hold : tap);
-        }), source.Notes.SelectMany(note => BmsProfiles.CreateScoringOpportunities(note.Id, note.Kind)));
-        var score = BmsProfiles.CreateScore();
-        return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, score, createHealth(source.Notes.Length, options), context =>
+        }), source.ScoringOpportunities(note => BmsProfiles.CreateScoringOpportunities(note.Id, note.Kind)));
+        return new CompiledProfile(chart, new SessionConfiguration(profile.Id, BmsProfiles.CreateScore(BmsProfiles.Results), health, context =>
         {
+            if (context.Candidates.Length <= 1)
+                return context.Candidates;
+
             var active = context.Candidates.Where(c => c.Priority == 0).OrderBy(c => c.StartTime).ThenBy(c => c.NoteIndex).Take(1).ToImmutableArray();
             if (!active.IsEmpty)
                 return active;
@@ -51,12 +78,18 @@ public static class Lr2Beta3Profile
                 .. shared, .. context.Candidates.Where(c => !c.Shared && (shared.IsEmpty || Math.Abs(c.Offset) <= 200_000))
                     .OrderBy(c => c.Priority).ThenBy(c => c.StartTime).ThenBy(c => c.NoteIndex).Take(1),
             ];
-        })
+        }, isComplete)
         {
             KeySounds = KeySoundPolicies.Lr2,
             Autoplay = static (compiled, _) => Autoplay.PlanByLane(compiled, Autoplay.JudgementTimes,
                 static note => note.EndTime > note.StartTime, static (_, tail, _) => tail),
-        }, descriptor) { HoldPresentation = BmsProfiles.Lr2HoldPresentation };
+        }, profile)
+        {
+            Results = BmsProfiles.Results,
+            HoldPresentation = BmsProfiles.Lr2HoldPresentation,
+            SettleHold = BmsProfiles.SettleLongNote,
+            EventKind = BmsProfiles.EventKind,
+        };
     }
 
     internal static long QuantizeTime(long time) => time / clock_tick * clock_tick;
@@ -91,10 +124,9 @@ public static class Lr2Beta3Profile
         _ => throw new ArgumentOutOfRangeException(nameof(gauge)),
     };
 
-    private static HealthConfiguration createHealth(int count, Lr2Beta3Options options)
+    private static HealthConfiguration createHealth(BmsGaugeCalculator calculator)
     {
-        var profile = CreateGaugeProfile(options.Gauge);
-        var calculator = new BmsGaugeCalculator(profile, options.Total, count);
+        var profile = calculator.Profile;
         return HealthRules.LatchedGauge(profile.MinHealth * 100, 100, profile.InitialHealth * 100, context =>
             context.Health.HasFailed ? -context.Health.Value : calculator.GetDeltaFor(context.Event.Result, context.Health.Value / 100) * 100,
             value => profile.IsFailed(value / 100), value => value >= profile.ClearThreshold * 100);
@@ -128,7 +160,7 @@ internal sealed record Lr2Beta3NoteState(NoteTimer? Timer, ResultId? Head = null
 }
 
 /// <param name="timing">Head and optional tail timing bounds. A tail window selects the aggregate long-note rule.</param>
-internal sealed class Lr2Beta3NoteRule(NoteTiming timing) : INoteRule, INoteTiming
+internal sealed class Lr2Beta3NoteRule(NoteTiming timing) : INoteTiming
 {
     /// <summary>The head and optional tail timing bounds in microseconds for this rule.</summary>
     public NoteTiming Timing { get; } = timing;

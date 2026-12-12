@@ -231,7 +231,6 @@ public class BmsModInvertTest
     {
         var beatmap = new BmsBeatmap
         {
-            TotalColumns = 8,
             LayoutVariant = BmsLayoutVariant.Bme7K,
             TimingMap = new BmsTimingMap([new BmsMeasureInfo(0, default, BmsPosition.FromPulse(4))],
                 [new BmsBpmEvent(default, 120, 0)],

@@ -38,7 +38,6 @@ public partial class TestSceneBmsShortLnAutoplay : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 3,
             Total = 300,
         };

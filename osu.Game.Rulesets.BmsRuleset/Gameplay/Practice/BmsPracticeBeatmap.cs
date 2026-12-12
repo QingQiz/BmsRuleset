@@ -12,9 +12,16 @@ public static class BmsPracticeBeatmap
 {
     public static (double StartTime, double EndTime) GetTimeBounds(BmsBeatmap beatmap)
     {
-        var start = Math.Min(0, beatmap.HitObjects.Select(note => note.StartTime).DefaultIfEmpty(0).Min());
+        var start = 0d;
+        var end = beatmap.HitObjects.Count == 0 ? 0 : double.NegativeInfinity;
+        foreach (var note in beatmap.HitObjects)
+        {
+            start = Math.Min(start, note.StartTime);
+            end = Math.Max(end, note.GetEndTime());
+        }
+
         // EndTime is exclusive, including when the final object is a tap.
-        var end = beatmap.HitObjects.Select(note => note.GetEndTime()).DefaultIfEmpty(start).Max() + 1;
+        end++;
         if (beatmap.TimingMap is { BpmEvents.Count: > 0 } timingMap)
         {
             // A grid-aligned exclusive endpoint must leave the final tap or hold inside its closing measure.
@@ -33,42 +40,44 @@ public static class BmsPracticeBeatmap
     }
 
     public static int SelectedCount(BmsBeatmap beatmap, BmsPracticeSettings settings)
-    {
-        var millisecondPrecision = beatmap.BeatmapInfo.Ruleset.OnlineID == 3;
-        return beatmap.HitObjects.Count(note => note is not BmsLandmine and not BmsInvisibleNote && settings.Contains(note.StartTime, millisecondPrecision));
-    }
+        => beatmap.HitObjects.Count(note => note is not BmsLandmine and not BmsInvisibleNote && settings.Contains(note.StartTime, beatmap.TimingMap));
 
     public static BmsBeatmap Create(BmsBeatmap fullBeatmap, BmsPracticeSettings settings)
     {
         if (!settings.IsValidFor(fullBeatmap))
             throw new ArgumentOutOfRangeException(nameof(settings));
 
-        var millisecondPrecision = fullBeatmap.BeatmapInfo.Ruleset.OnlineID == 3;
         var practice = (BmsBeatmap)fullBeatmap.Clone();
         practice.BeatmapInfo = fullBeatmap.BeatmapInfo.Clone();
         practice.Difficulty = fullBeatmap.Difficulty.Clone();
         practice.BeatmapInfo.Difficulty = fullBeatmap.BeatmapInfo.Difficulty.Clone();
-        practice.PracticeFullGaugeOpportunities = fullBeatmap.HitObjects.Where(note => note is not BmsInvisibleNote)
-            .Select((note, id) => BmsProfiles.CreateScoringOpportunities(id, BmsEngineChart.KindFor(note)).Length).Sum();
         practice.PracticeEndTime = settings.EndTime;
-        practice.HitObjects = fullBeatmap.HitObjects.Where(note => settings.Contains(note.StartTime, millisecondPrecision))
-            .Select(note => cloneObject(note, practice)).ToList();
-
+        practice.HitObjects = [];
+        var opportunities = 0;
         var background = fullBeatmap.BackgroundSampleEvents.ToList();
-        foreach (var note in fullBeatmap.HitObjects.Where(note => !settings.Contains(note.StartTime, millisecondPrecision) && note is not BmsLandmine and not BmsInvisibleNote))
+        foreach (var note in fullBeatmap.HitObjects)
         {
-            background.AddRange(note.GetSamples());
-            if (note is BmsLongNote longNote)
-                background.AddRange(longNote.GetTailSamples());
+            if (note is not BmsInvisibleNote)
+                opportunities += BmsProfiles.ScoringParts(BmsEngineChart.KindFor(note)).Length;
+
+            if (settings.Contains(note.StartTime, practice.TimingMap))
+                practice.HitObjects.Add(cloneObject(note, practice));
+            else if (note is not BmsLandmine and not BmsInvisibleNote)
+            {
+                background.AddRange(note.GetSamples());
+                if (note is BmsLongNote longNote)
+                    background.AddRange(longNote.GetTailSamples());
+            }
         }
 
+        practice.PracticeFullGaugeOpportunities = opportunities;
         practice.BackgroundSampleEvents = background.OrderBy(sample => sample.Time).ToArray();
-        practice.InvisibleNotes = fullBeatmap.InvisibleNotes.Where(note => settings.Contains(note.StartTime, millisecondPrecision))
+        practice.InvisibleNotes = fullBeatmap.InvisibleNotes.Where(note => settings.Contains(note.StartTime, practice.TimingMap))
             .Select(note => note.CreateKeySoundState(practice)).ToArray();
 
         // This audio-only state never enters HitObjects or the visible invisible-note layer.
         practice.PracticeInitialKeySounds = fullBeatmap.HitObjects.Where(note => note is not BmsLongNote and not BmsLandmine)
-            .Concat(fullBeatmap.InvisibleNotes).Where(note => note.StartTime < settings.StartTime && !settings.Contains(note.StartTime, millisecondPrecision) && note.SampleKey.HasValue)
+            .Concat(fullBeatmap.InvisibleNotes).Where(note => note.StartTime < settings.StartTime && !settings.Contains(note.StartTime, practice.TimingMap) && note.SampleKey.HasValue)
             .OrderBy(note => note.StartTime).ThenBy(note => note is BmsInvisibleNote ? 0 : 1)
             .GroupBy(note => note.Column).Select(column => column.Last().CreateKeySoundState(practice)).ToArray();
 

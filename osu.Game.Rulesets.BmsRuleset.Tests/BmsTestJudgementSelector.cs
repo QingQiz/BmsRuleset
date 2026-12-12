@@ -40,7 +40,7 @@ internal static class BmsTestJudgementSelector
             BmsHitObject note = c.IsLongNote ? new BmsLongNote { Duration = c.EndTime - c.StartTime } : new BmsNote();
             note.StartTime = c.StartTime;
             note.Column = c.Column;
-            note.ExRank = c.JudgementRate * 100 / BmsEngineRules.RateForRank(layout, 2);
+            note.ExRank = c.JudgementRate * 100 / BmsJudgementRules.For(BmsLayout.GetModes(layout).Judgement).RateForRank(2);
             note.Beatmap = beatmap;
             return note;
         }).ToArray();
@@ -56,9 +56,7 @@ internal static class BmsTestJudgementSelector
         if (modifiers.HasFlag(BmsJudgementModifiers.NoGreat))
             mods.Add(new BmsModNoGreat());
 
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap,
-            Enumerable.Range(0, BmsLayout.GetTotalColumns(layout)).Select(index => new BmsJudgementColumnDefinition(index, output)).ToArray(),
-            profile: GameplayProfile.FromMods(mods));
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output, GameplayProfile.FromMods(mods));
 
         foreach (var candidate in ordered.Where(c => c.Column == column && (c.IsJudged || c.HasMistake)))
         {
@@ -78,7 +76,7 @@ internal static class BmsTestJudgementSelector
             selection = new BmsJudgementSelection(ordered.First(c => c.StartTime == expected && c.Column == lane), result, result == HitResult.Miss);
         output.StatePublished = (note, state, _) =>
         {
-            if (note.Column == column && note.Kind == KeyNoteKind.Hold && engine.GetColumn(column).GetNote(note).Parts[0].Time / 1000.0 == inputTime && !state.TailJudged)
+            if (note.Column == column && note.Kind == KeyNoteKind.Hold && engine.GetNote(note).Parts[0].Time / 1000.0 == inputTime && !state.TailJudged)
                 selection = new BmsJudgementSelection(ordered[Array.IndexOf(objects, note)], state.HeadResult, false);
         };
         engine.QueueInput(inputTime, column, true, false);

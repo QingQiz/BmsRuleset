@@ -11,7 +11,4 @@ public readonly record struct BmsChartMetadata(
     double? Total,
     float? PlayLevel,
     BmsLongNoteMode LockedLongNoteMode = BmsLongNoteMode.Undefined,
-    double? ExRank = null)
-{
-    public int KeyCount => BmsLayout.GetTotalColumns(LayoutVariant);
-}
+    double? ExRank = null);

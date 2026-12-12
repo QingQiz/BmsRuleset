@@ -102,6 +102,6 @@ public class BmsGaugeProfileTest
     [TestCase(BmsLayoutVariant.Popn9K, BmsGaugeProfileFamily.Pms)]
     public void TestLayoutSelectsGaugeProfileFamily(BmsLayoutVariant layout, BmsGaugeProfileFamily expected)
     {
-        Assert.That(BmsGaugeProfileFamilyProvider.FromLayout(layout), Is.EqualTo(expected));
+        Assert.That(BmsLayout.GetModes(layout).Gauge, Is.EqualTo(expected));
     }
 }

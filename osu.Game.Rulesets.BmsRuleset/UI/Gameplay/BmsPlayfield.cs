@@ -20,7 +20,6 @@ using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Configuration;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Embedded;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Runtime;
@@ -60,7 +59,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         activeSkin = new BmsEmbeddedSkinSource();
         skinCache = new BmsGameplaySkinCache(activeSkin);
 
-        TotalColumns = Math.Max(1, beatmap.TotalColumns);
+        TotalColumns = beatmap.TotalColumns;
         InitialPoolSizes = BmsHitObjectPoolPlan.Create(beatmap.HitObjects, TotalColumns);
         InitialHitExplosionSizes = BmsHitObjectPoolPlan.CreateHitExplosionSizes(beatmap.HitObjects, TotalColumns);
         InitialLongNoteHitExplosionSizes = BmsHitObjectPoolPlan.CreateLongNoteHitExplosionSizes(beatmap.HitObjects, TotalColumns);
@@ -76,8 +75,6 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
 
         Stage = new BmsStage(this);
         Stage.SkinHitTargetPositionChanged += onSkinHitTargetPositionChanged;
-        foreach (var column in Stage.Columns.Cast<BmsColumn>())
-            column.JudgementBridge = new BmsJudgementBridge(this, column);
 
         InternalChildren =
         [
@@ -87,22 +84,12 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
 
     private void initialiseJudgementEngine()
     {
-        var judgementColumns = Stage.Columns.Cast<BmsColumn>().ToArray();
-        judgementEngine = new BmsJudgementEngine(EngineChart, judgementColumns.Select(column =>
-            new BmsJudgementColumnDefinition(column.Index, column.JudgementBridge)).ToArray(), chart =>
+        Judgements = new BmsJudgementEngine(EngineChart, index => Stage.Columns[index].JudgementBridge, chart =>
             healthProcessor?.CreateEngineHealth(chart) ?? chart.Configuration.Health, session =>
         {
             scoreProcessor?.ApplyEngineState(session);
             healthProcessor?.ApplyEngineState(session);
         });
-
-        foreach (var column in judgementColumns)
-        {
-            column.Judgements = judgementEngine.GetColumn(column.Index);
-            var container = (BmsColumnHitObjectContainer)column.HitObjectContainer;
-            container.Judgements = column.Judgements;
-            container.JudgementBridge = column.JudgementBridge;
-        }
     }
 
     #endregion
@@ -114,10 +101,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         ScrollController.ScrollSpeedChanged -= onScrollSpeedChanged;
         Stage.SkinHitTargetPositionChanged -= onSkinHitTargetPositionChanged;
         foreach (var column in Stage.Columns)
-        {
-            if (column is Playfield playfield)
-                playfield.NewResult -= onNewResult;
-        }
+            column.NewResult -= onNewResult;
 
         parentSkin.SourceChanged -= updateEmbeddedSkinFallback;
         base.Dispose(isDisposing);
@@ -137,7 +121,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
 
             if (col >= 0 && col < Stage.Columns.Length)
             {
-                ((Playfield)Stage.Columns[col]).Add(hitObject);
+                Stage.Columns[col].Add(hitObject);
                 return;
             }
         }
@@ -235,9 +219,10 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
     private DrawableRuleset drawableRuleset { get; set; } = null!;
 
     [Resolved]
-    private IBmsGameplayEvents gameplayEvents { get; set; } = null!;
+    private BmsGameplayEvents gameplayEvents { get; set; } = null!;
 
-    private BmsJudgementEngine judgementEngine = null!;
+    /// <summary>Single publication state shared by all columns and replay rebuilds.</summary>
+    internal BmsJudgementEngine Judgements { get; private set; } = null!;
 
     #endregion
 
@@ -263,7 +248,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         if (column == null || column.Value >= TotalColumns)
             return false;
 
-        judgementEngine.QueueInput(Time.Current, column.Value, true, BmsKeyBindingConfiguration.IsReverseScratch(e.Action));
+        Judgements.QueueInput(Time.Current, column.Value, true, BmsKeyBindingConfiguration.IsReverseScratch(e.Action));
         return true;
     }
 
@@ -283,7 +268,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         if (column == null || column.Value >= TotalColumns)
             return;
 
-        judgementEngine.QueueInput(Time.Current, column.Value, false, BmsKeyBindingConfiguration.IsReverseScratch(e.Action));
+        Judgements.QueueInput(Time.Current, column.Value, false, BmsKeyBindingConfiguration.IsReverseScratch(e.Action));
     }
 
     private void processJudgementFrame()
@@ -291,7 +276,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         if (replayVisualsPending && isReplaySeekFrame)
         {
             replayVisualsPending = false;
-            foreach (var column in Stage.Columns.Cast<BmsColumn>())
+            foreach (var column in Stage.Columns)
                 column.JudgementBridge.SynchroniseReplayVisuals();
             gameplayEvents.RaiseReplaySeeked();
         }
@@ -299,22 +284,20 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         if (Clock is IHasReplayHandler { ReplayInputHandler: BmsFramedReplayInputHandler { IsJudgementFrame: false } })
             return;
 
-        judgementEngine.ProcessFrame(new BmsFrameContext(Time.Current, (Clock as IGameplayClock)?.GetTrueGameplayRate() ?? Clock.Rate,
+        Judgements.ProcessFrame(new BmsFrameContext(Time.Current, (Clock as IGameplayClock)?.GetTrueGameplayRate() ?? Clock.Rate,
             (Clock as IGameplayClock)?.IsRewinding == true), Time.Elapsed, JudgementAlgorithm);
     }
 
     internal void CompleteAtEnd(double time)
     {
         processJudgementFrame();
-        judgementEngine.CompleteLongNotesAtEnd(new BmsFrameContext(time,
+        Judgements.CompleteLongNotesAtEnd(new BmsFrameContext(time,
             (Clock as IGameplayClock)?.GetTrueGameplayRate() ?? Clock.Rate));
     }
 
     #endregion
 
     #region Scroll Speed
-
-    public double ScrollSpeed => ScrollController.ScrollSpeed;
 
     private void onScrollSpeedChanged(double multiplier)
     {
@@ -369,7 +352,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         // Parent input is forwarded before FrameStabilityContainer advances our clock.
         // Flush that complete batch here so its original judgement time is preserved;
         // local devices and replay inputs are flushed later in UpdateSubTree.
-        if (IsLoaded && judgementEngine.HasPendingInputs)
+        if (IsLoaded && Judgements.HasPendingInputs)
             processJudgementFrame();
 
         skinCache.RefreshIdleSkins();
@@ -447,11 +430,8 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         // Subscribe to per-column NewResult events so BmsPlayfield aggregates all results.
         foreach (var column in Stage.Columns)
         {
-            if (column is Playfield pf)
-            {
-                pf.NewResult += onNewResult;
-                AddNested(pf);
-            }
+            column.NewResult += onNewResult;
+            AddNested(column);
         }
 
         VisualOffset.BindValueChanged(_ => ApplyVisualOffsetToAllLifetimes());
@@ -527,9 +507,9 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         requestJudgementDisplay(result.Type);
     }
 
-    internal void RegisterNonConsumingJudgement(HitResult type, double expectedTime, int column, in BmsFrameContext frame)
+    internal void RegisterNonConsumingJudgement(HitResult type, double expectedTime, in BmsFrameContext frame)
     {
-        scoreProcessor?.RegisterNonConsumingJudgement(type, frame.SimulationTime, expectedTime, column, frame.EngineResult!);
+        scoreProcessor?.RegisterNonConsumingJudgement(type, frame.SimulationTime, expectedTime, frame.EngineResult!);
         ApplyEngineResult(frame.EngineResult!);
         requestJudgementDisplay(type);
     }
@@ -546,7 +526,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         if (result is HitResult.IgnoreMiss or HitResult.IgnoreHit)
             return;
 
-        if (judgementEngine.Profile.TimingKindFor(result) == ResultTimingKind.Untimed)
+        if (Judgements.Compiled.Profile.TimingKindFor(result) == ResultTimingKind.Untimed)
             textEventController.TriggerMistake(gameplayEvents.RaiseText);
 
         gameplayEvents.RaiseJudgementDisplayed(result);

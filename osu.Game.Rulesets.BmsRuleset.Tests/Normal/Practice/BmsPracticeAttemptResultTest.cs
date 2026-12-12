@@ -26,7 +26,6 @@ public class BmsPracticeAttemptResultTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = [note, hold],
         };
         BmsJudgementEvent[] judgements =
@@ -45,7 +44,7 @@ public class BmsPracticeAttemptResultTest
             BmsTestHealth.History(origin + 500, [new(BmsGaugeType.Normal, 0.6, false)]),
             BmsTestHealth.History(origin + 4000, [new(BmsGaugeType.Normal, 0.4, false)]),
         ];
-        var score = new ScoreInfo { HitEvents = BmsJudgementEventProjection.CreateTimingHitEvents(judgements) };
+        var score = new ScoreInfo { HitEvents = BmsJudgementEventProjection.Project(judgements, 0).Timing };
         var result = BmsPracticeAttemptResult.Create(1, score, gauges, beatmap,
             new BmsPracticeSettings { StartTime = origin, EndTime = origin + 1000 }, judgements);
         var statistics = result.Statistics;

@@ -40,7 +40,7 @@ public partial class TestSceneBmsBeatorajaHcnLandmineFrameOrder : BmsPlayerTestS
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = total,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = total,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects = [new BmsLongNote { Kind = KeyNoteKind.SustainHold, StartTime = 3000, Duration = 2000, Column = 1 },
                 new BmsLandmine { StartTime = 3201, Column = mineColumn, LandmineDamagePercent = 10 },
@@ -140,7 +140,7 @@ public partial class TestSceneBmsBeatorajaHcnLandmineFrameOrder : BmsPlayerTestS
                 Assert.That(events.Select(e => e.Source.Column), Is.EqualTo(expectedColumns), "source columns " + label);
                 Assert.That(events.Select(e => e.Source.StartTime), Is.EqualTo(expectedTimes), "source times " + label);
                 Assert.That(events.Select(e => e.Source.LandmineDamagePercent), Is.EqualTo(expectedDamage), "mine damage " + label);
-                Assert.That(events.All(e => !e.SuppressPenalty && e.TimingObservations.Count == 1), Is.True, "one unsuppressed observation per event " + label);
+                Assert.That(events.All(e => !e.SuppressPenalty && e.TimingObservations.Length == 1), Is.True, "one unsuppressed observation per event " + label);
                 Assert.That(events.Select(e => e.TimingObservations.Single().Kind), Is.EqualTo(expectedTimingKinds), "timing kinds " + label);
                 Assert.That(events.Select(e => e.TimingObservations.Single().ActualTime), Is.EqualTo(expectedTimes), "actual times " + label);
                 Assert.That(events.Select(e => e.TimingObservations.Single().ExpectedTime), Is.EqualTo(expectedTimes), "expected times " + label);

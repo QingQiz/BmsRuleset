@@ -28,7 +28,7 @@ public sealed class GameplaySession : IGameplaySession
     public long? Time => session.CurrentTime;
 
     /// <inheritdoc />
-    public SessionFrame Current => frame([], true);
+    public SessionFrame Current => frame([], [], true);
 
     public GameplaySession(Chart chart, SessionConfiguration configuration)
     {
@@ -60,26 +60,29 @@ public sealed class GameplaySession : IGameplaySession
         var batch = rebuilt.AdvanceTo(time, replayInputs);
         session = rebuilt;
         generation++;
-        return frame(batch.Transitions, true);
+        return frame(batch.Transitions, [], true);
     }
 
     public SessionFrame Restart()
     {
         session.Reset();
         generation++;
-        return frame([], true);
+        return Current;
     }
 
     public IGameplaySession Clone() => new GameplaySession(this);
 
     public NoteSnapshot GetNote(int noteId) => session.GetNote(noteId);
 
-    private SessionFrame frame(JudgementBatch batch) => frame(batch.Transitions, false, batch.Inputs);
+    private SessionFrame frame(JudgementBatch batch) => frame(batch.Transitions, batch.Inputs, false);
 
-    private SessionFrame frame(ImmutableArray<NoteTransition> transitions, bool isSnapshot, ImmutableArray<InputDispatch> inputs = default)
-        => new(generation, isSnapshot, session.CurrentTime, transitions, isSnapshot ? session.GetNotes() : [],
-            session.Score, session.Health, session.MaximumScore, session.Completed, session.Outcome)
+    private SessionFrame frame(ImmutableArray<NoteTransition> transitions, ImmutableArray<InputDispatch> inputs, bool isSnapshot)
+    {
+        var outcome = session.OutcomeAt(session.CurrentTime, out var completed);
+        return new SessionFrame(generation, isSnapshot, session.CurrentTime, transitions, isSnapshot ? session.GetNotes() : [],
+            session.Score, session.Health, session.MaximumScore, completed, outcome)
         {
-            Inputs = inputs.IsDefault ? [] : inputs,
+            Inputs = inputs,
         };
+    }
 }

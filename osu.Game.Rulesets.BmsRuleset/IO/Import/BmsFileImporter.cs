@@ -18,7 +18,7 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Database;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 
 namespace osu.Game.Rulesets.BmsRuleset.IO.Import;
@@ -276,14 +276,10 @@ public partial class BmsFileImporter(RealmAccess realm, Storage storage, INotifi
             if (summary.StarRatingNoteTimings.Count == 0)
                 return 0;
 
-            var layout = summary.Metadata.LayoutVariant;
-            var judgementRate = summary.Metadata.ExRank is { } exRank
-                ? BmsEngineRules.RateForExRank(layout, exRank)
-                : BmsEngineRules.RateForRank(layout, summary.Metadata.Rank);
-
-            return new BmsStarRatingProcessor()
-                .Compute(summary.StarRatingNoteTimings, summary.Metadata.KeyCount, summary.Metadata.Rank, layout: layout, judgementRate: judgementRate, cancellationToken: cancellationToken)
-                .StarRating;
+            var metadata = summary.Metadata;
+            var window = BmsGameplayProfile.INSTANCE.RatingWindowFor(metadata.LayoutVariant, metadata.Rank, metadata.ExRank);
+            return BmsStarRatingProcessor.Compute(summary.StarRatingNoteTimings, metadata.LayoutVariant, BmsHitLeniency.FromGreatWindow(window),
+                cancellationToken: cancellationToken).StarRating;
         }
         catch (OperationCanceledException)
         {

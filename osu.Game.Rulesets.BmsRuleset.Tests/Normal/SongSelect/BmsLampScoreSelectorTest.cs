@@ -25,7 +25,7 @@ public class BmsScoreSelectorLampTest
         var noModScore = score(900);
         var modScore = score(1_000, create(modType));
 
-        Assert.That(BmsLampScoreSelector.SelectBest([modScore, noModScore], []), Is.SameAs(noModScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([modScore, noModScore], []).Score, Is.SameAs(noModScore));
     }
 
     [TestCase(typeof(BmsModHideScratch))]
@@ -35,7 +35,7 @@ public class BmsScoreSelectorLampTest
         var noModScore = score(1_000);
         var modScore = score(900, create(modType));
 
-        Assert.That(BmsLampScoreSelector.SelectBest([noModScore, modScore], [create(modType)]), Is.SameAs(noModScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noModScore, modScore], [create(modType)]).Score, Is.SameAs(noModScore));
     }
 
     [Test]
@@ -44,7 +44,7 @@ public class BmsScoreSelectorLampTest
         var noModScore = score(1_000);
         var autoScratchScore = score(900, new BmsModAutoScratch());
 
-        Assert.That(BmsLampScoreSelector.SelectBest([noModScore, autoScratchScore], [new BmsModAutoScratch()]), Is.SameAs(noModScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noModScore, autoScratchScore], [new BmsModAutoScratch()]).Score, Is.SameAs(noModScore));
     }
 
     [TestCase(typeof(BmsModHalfTime), typeof(BmsModDoubleTime))]
@@ -54,7 +54,7 @@ public class BmsScoreSelectorLampTest
         var selectedRateScore = score(900, create(selectedRateModType));
         var otherRateScore = score(1_000, create(otherRateModType));
 
-        Assert.That(BmsLampScoreSelector.SelectBest([otherRateScore, selectedRateScore], [create(selectedRateModType)]), Is.SameAs(selectedRateModType == typeof(BmsModHalfTime) ? otherRateScore : selectedRateScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([otherRateScore, selectedRateScore], [create(selectedRateModType)]).Score, Is.SameAs(selectedRateModType == typeof(BmsModHalfTime) ? otherRateScore : selectedRateScore));
     }
 
     [TestCase(typeof(BmsModHalfTime), 0.80)]
@@ -64,8 +64,8 @@ public class BmsScoreSelectorLampTest
         var selectedRateScore = score(900, rateMod(rateModType, selectedSpeed));
         var defaultRateScore = score(1_000, create(rateModType));
 
-        Assert.That(BmsLampScoreSelector.SelectBest([defaultRateScore, selectedRateScore], [rateMod(rateModType, selectedSpeed)]), Is.SameAs(selectedRateScore));
-        Assert.That(BmsLampScoreSelector.SelectBest([selectedRateScore], [create(rateModType)]), Is.SameAs(selectedRateScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([defaultRateScore, selectedRateScore], [rateMod(rateModType, selectedSpeed)]).Score, Is.SameAs(selectedRateScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([selectedRateScore], [create(rateModType)]).Score, Is.SameAs(selectedRateScore));
     }
 
     [TestCase(typeof(BmsModHalfTime))]
@@ -87,7 +87,7 @@ public class BmsScoreSelectorLampTest
 
         var existingScore = score(1_000, mod);
 
-        Assert.That(BmsLampScoreSelector.SelectBest([existingScore], [create(rateModType)]), Is.SameAs(existingScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([existingScore], [create(rateModType)]).Score, Is.SameAs(existingScore));
     }
 
     [Test]
@@ -96,7 +96,7 @@ public class BmsScoreSelectorLampTest
         var noModScore = score(1_000);
         var halfTimeScore = score(900, new BmsModHalfTime());
 
-        Assert.That(BmsLampScoreSelector.SelectBest([noModScore, halfTimeScore], [new BmsModHalfTime()]), Is.SameAs(noModScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noModScore, halfTimeScore], [new BmsModHalfTime()]).Score, Is.SameAs(noModScore));
     }
 
     [Test]
@@ -105,7 +105,7 @@ public class BmsScoreSelectorLampTest
         var noModScore = score(1_000);
         var constantScore = score(900, new BmsModConstant());
 
-        Assert.That(BmsLampScoreSelector.SelectBest([noModScore, constantScore], [new BmsModConstant()]), Is.SameAs(noModScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noModScore, constantScore], [new BmsModConstant()]).Score, Is.SameAs(noModScore));
     }
 
     [Test]
@@ -114,14 +114,14 @@ public class BmsScoreSelectorLampTest
         var mirrorScore = score(1_000, new BmsModMirror());
         var noModScore = score(900);
 
-        Assert.That(BmsLampScoreSelector.SelectBest([noModScore, mirrorScore], []), Is.SameAs(mirrorScore));
-        Assert.That(BmsLampScoreSelector.SelectBest([noModScore, mirrorScore], [new BmsModMirror()]), Is.SameAs(mirrorScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noModScore, mirrorScore], []).Score, Is.SameAs(mirrorScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noModScore, mirrorScore], [new BmsModMirror()]).Score, Is.SameAs(mirrorScore));
     }
 
     [Test]
     public void TestSelectedDoubleTimeHidesScoreWithoutMod()
     {
-        Assert.That(BmsLampScoreSelector.SelectBest([score(1_000)], [new BmsModDoubleTime()]), Is.Null);
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([score(1_000)], [new BmsModDoubleTime()]).Score, Is.Null);
     }
 
     [TestCase(typeof(BmsModHardGauge))]
@@ -131,7 +131,7 @@ public class BmsScoreSelectorLampTest
     {
         var existingScore = score(1_000);
 
-        Assert.That(BmsLampScoreSelector.SelectBest([existingScore], [create(modType)]), Is.SameAs(existingScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([existingScore], [create(modType)]).Score, Is.SameAs(existingScore));
     }
 
     [Test]
@@ -139,9 +139,9 @@ public class BmsScoreSelectorLampTest
     {
         var autoScratchScore = score(1_000, new BmsModAutoScratch());
 
-        Assert.That(BmsLampScoreSelector.SelectBest([autoScratchScore], [new BmsModAutoScratch(), new BmsModHideScratch()]), Is.SameAs(autoScratchScore));
-        Assert.That(BmsLampScoreSelector.SelectBest([autoScratchScore], [new BmsModAutoScratch(), new BmsModHardGauge()]), Is.SameAs(autoScratchScore));
-        Assert.That(BmsLampScoreSelector.SelectBest([autoScratchScore], [new BmsModAutoScratch(), new BmsModDoubleTime()]), Is.Null);
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([autoScratchScore], [new BmsModAutoScratch(), new BmsModHideScratch()]).Score, Is.SameAs(autoScratchScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([autoScratchScore], [new BmsModAutoScratch(), new BmsModHardGauge()]).Score, Is.SameAs(autoScratchScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([autoScratchScore], [new BmsModAutoScratch(), new BmsModDoubleTime()]).Score, Is.Null);
     }
 
     [Test]
@@ -150,10 +150,10 @@ public class BmsScoreSelectorLampTest
         var hideScratchScore = score(1_000, new BmsModHideScratch());
         var hideScratchConstantScore = score(1_000, new BmsModHideScratch(), new BmsModConstant());
 
-        Assert.That(BmsLampScoreSelector.SelectBest([hideScratchScore], [new BmsModHideScratch(), new BmsModConstant()]), Is.SameAs(hideScratchScore));
-        Assert.That(BmsLampScoreSelector.SelectBest([hideScratchConstantScore], [new BmsModHideScratch()]), Is.Null);
-        Assert.That(BmsLampScoreSelector.SelectBest([hideScratchConstantScore], [new BmsModHideScratch(), new BmsModConstant(), new BmsModHalfTime()]), Is.SameAs(hideScratchConstantScore));
-        Assert.That(BmsLampScoreSelector.SelectBest([hideScratchConstantScore], [new BmsModHideScratch(), new BmsModHalfTime()]), Is.Null);
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([hideScratchScore], [new BmsModHideScratch(), new BmsModConstant()]).Score, Is.SameAs(hideScratchScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([hideScratchConstantScore], [new BmsModHideScratch()]).Score, Is.Null);
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([hideScratchConstantScore], [new BmsModHideScratch(), new BmsModConstant(), new BmsModHalfTime()]).Score, Is.SameAs(hideScratchConstantScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([hideScratchConstantScore], [new BmsModHideScratch(), new BmsModHalfTime()]).Score, Is.Null);
     }
 
     [TestCase(typeof(BmsModLongNote))]
@@ -165,10 +165,10 @@ public class BmsScoreSelectorLampTest
         var modeScore = score(1_000, create(modType));
 
         // LongNote mode scores remain eligible for an unmodified selection.
-        Assert.That(BmsLampScoreSelector.SelectBest([modeScore, noModScore], []), Is.SameAs(modeScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([modeScore, noModScore], []).Score, Is.SameAs(modeScore));
         // Selecting a LongNote mode does not hide an unmodified score.
-        Assert.That(BmsLampScoreSelector.SelectBest([noModScore], [create(modType)]), Is.SameAs(noModScore));
-        Assert.That(BmsLampScoreSelector.SelectBest([modeScore], [create(modType)]), Is.SameAs(modeScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noModScore], [create(modType)]).Score, Is.SameAs(noModScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([modeScore], [create(modType)]).Score, Is.SameAs(modeScore));
     }
 
     [TestCase(typeof(BmsModLongNote), typeof(BmsModChargeNote))]
@@ -181,7 +181,7 @@ public class BmsScoreSelectorLampTest
     {
         var modeScore = score(1_000, create(scoreModType));
 
-        Assert.That(BmsLampScoreSelector.SelectBest([modeScore], [create(selectedModType)]), Is.SameAs(modeScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([modeScore], [create(selectedModType)]).Score, Is.SameAs(modeScore));
     }
 
     [Test]
@@ -190,7 +190,7 @@ public class BmsScoreSelectorLampTest
         var harderClear = score(1_000, ScoreRank.D, stats((HitResult.Perfect, 1), (HitResult.Ok, 1)));
         var easierFullCombo = score(900, ScoreRank.A, stats((HitResult.Perfect, 1), (HitResult.Good, 1)), new BmsModHideScratch());
 
-        Assert.That(BmsLampScoreSelector.SelectBest([harderClear, easierFullCombo], [new BmsModHideScratch()]), Is.SameAs(easierFullCombo));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([harderClear, easierFullCombo], [new BmsModHideScratch()]).Score, Is.SameAs(easierFullCombo));
     }
 
     [TestCase(typeof(BmsModNoGood))]
@@ -201,13 +201,13 @@ public class BmsScoreSelectorLampTest
         var constrainedScore = score(900, create(modType));
 
         // NG/NE scores remain eligible for an unmodified selection.
-        Assert.That(BmsLampScoreSelector.SelectBest([constrainedScore], []), Is.SameAs(constrainedScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([constrainedScore], []).Score, Is.SameAs(constrainedScore));
 
         // Selecting NG/NE does not hide an unmodified score.
-        Assert.That(BmsLampScoreSelector.SelectBest([noModScore], [create(modType)]), Is.SameAs(noModScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noModScore], [create(modType)]).Score, Is.SameAs(noModScore));
 
         // A NG/NE score remains eligible regardless of the selected Mod.
-        Assert.That(BmsLampScoreSelector.SelectBest([constrainedScore], [create(modType)]), Is.SameAs(constrainedScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([constrainedScore], [create(modType)]).Score, Is.SameAs(constrainedScore));
     }
 
     [Test]
@@ -216,8 +216,8 @@ public class BmsScoreSelectorLampTest
         var noGoodScore = score(1_000, new BmsModNoGood());
         var noGreatScore = score(900, new BmsModNoGreat());
 
-        Assert.That(BmsLampScoreSelector.SelectBest([noGreatScore], [new BmsModNoGood()]), Is.SameAs(noGreatScore));
-        Assert.That(BmsLampScoreSelector.SelectBest([noGoodScore], [new BmsModNoGreat()]), Is.SameAs(noGoodScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noGreatScore], [new BmsModNoGood()]).Score, Is.SameAs(noGreatScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([noGoodScore], [new BmsModNoGreat()]).Score, Is.SameAs(noGoodScore));
     }
 
     [Test]
@@ -227,16 +227,18 @@ public class BmsScoreSelectorLampTest
         var laterScore = score(1_000, date: new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero));
         var lowerScore = score(900, date: new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
-        Assert.That(BmsLampScoreSelector.SelectBest([laterScore, lowerScore, earlierScore], []), Is.SameAs(earlierScore));
+        Assert.That(BmsLampScoreSelector.SelectPanelResult([laterScore, lowerScore, earlierScore], []).Score, Is.SameAs(earlierScore));
     }
 
     [Test]
-    public void TestBetterLampBeatsHigherScore()
+    public void BestLampAndHighestRankCanComeFromDifferentAttempts()
     {
-        var highScoreClear = score(1_000, ScoreRank.D, stats((HitResult.Perfect, 1), (HitResult.Ok, 1)));
+        var highScoreClear = score(1_000, ScoreRank.A, stats((HitResult.Perfect, 1), (HitResult.Ok, 1)));
         var lowScoreHardClear = score(900, ScoreRank.D, stats((HitResult.Perfect, 1), (HitResult.Ok, 1)), new BmsModHardGauge());
 
-        Assert.That(BmsLampScoreSelector.SelectBest([highScoreClear, lowScoreHardClear], []), Is.SameAs(lowScoreHardClear));
+        var result = BmsLampScoreSelector.SelectPanelResult([highScoreClear, lowScoreHardClear], []);
+        Assert.That(result.Score, Is.SameAs(lowScoreHardClear));
+        Assert.That(result.Rank, Is.EqualTo(ScoreRank.A));
     }
 
     private static ScoreInfo score(long totalScore, params Mod[] mods) =>

@@ -9,7 +9,10 @@ using System.Text.Json;
 using System.Threading;
 using NUnit.Framework;
 using RhythmEngine.Core;
+using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Bms;
+using RhythmEngine.Profiles.Common;
+using osu.Framework.Localisation;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
@@ -40,6 +43,97 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Replay;
 [TestFixture]
 public class BmsReplaySimulationTest
 {
+    [Test]
+    public void CustomScoreTableSurvivesModifiersFrameworkProjectionAndClonedReplay()
+    {
+        var beatmap = createBeatmap();
+        beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 });
+        beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 2, StartTime = 2000 });
+        Mod[] mods = [new WeightedScoreMod(), new BmsModNoBad()];
+        using var score = new BmsScoreProcessor();
+        using var health = new BmsHealthProcessor();
+        score.Mods.Value = mods;
+        health.Mods = mods;
+        score.ApplyBeatmap(beatmap);
+        health.ApplyBeatmap(beatmap);
+        var output = new BmsProcessorJudgementOutput(score, health, _ => { });
+        Action<SessionFrame> publish = score.ApplyEngineState;
+        publish += health.ApplyEngineState;
+        var engine = new BmsJudgementEngine(score.EngineChart, _ => output, health.CreateEngineHealth, publish);
+        var replay = createReplay(new BmsReplayFrame(1000, BmsAction.Key1), new BmsReplayFrame(1010),
+            new BmsReplayFrame(2030, BmsAction.Key2), new BmsReplayFrame(3000));
+        BmsReplaySimulation.AdvanceTo(beatmap, replay, mods, engine, 3000, null);
+        var saved = new ScoreInfo { Ruleset = new BmsRuleset().RulesetInfo, Mods = mods };
+        score.PopulateScore(saved);
+        var profile = GameplayProfile.FromMods(saved.Mods);
+        var states = new List<ScoreState>();
+        var history = BmsReplaySimulation.Run(beatmap, replay, saved, onScore: states.Add);
+        Assert.That(history.Judgements.Select(j => j.Result), Is.EqualTo([HitResult.Perfect, HitResult.Great]));
+        Assert.That(history.MaximumScore, Is.EqualTo(10));
+        Assert.That(states.Select(state => state.Score), Is.EqualTo([0, 5, 9]));
+        Assert.That(states[^1].AccuracyMaximum, Is.EqualTo(20));
+        Assert.That(profile.StoredScore(saved), Is.EqualTo(states[^1].Score));
+        Assert.That(profile.StoredMaximumScore(saved), Is.EqualTo(history.MaximumScore));
+        Assert.That(saved.Accuracy, Is.EqualTo(.7).Within(1e-9));
+        Assert.That(saved.TotalScoreWithoutMods, Is.EqualTo(900_000));
+        Assert.That(saved.Rank, Is.EqualTo(ScoreRank.S));
+        Assert.That(profile.ScoreForRank(ScoreRank.S, history.MaximumScore), Is.Null);
+        Assert.That(profile.StoredScore(new ScoreInfo { Accuracy = .7 }, history.MaximumScore), Is.Null);
+    }
+
+    private sealed class WeightedScoreMod : Mod, IApplicableToGameplayProfile
+    {
+        /// <summary>Different base units for score and accuracy, with a 70% S cutoff.</summary>
+        private static readonly ResultRules scoring = BmsProfiles.Results with
+        {
+            Values = BmsProfiles.Results.Values.SetItem(BmsResults.PGREAT, new ResultValue(5, 10, ComboChange.Increment))
+                .SetItem(BmsResults.GREAT, new ResultValue(4, 4, ComboChange.Increment)),
+            Grades = new AccuracyGrades(.7, .6, .5, .4),
+        };
+
+        public override string Name => nameof(WeightedScoreMod);
+        public override string Acronym => "WS";
+        public override LocalisableString Description => Name;
+
+        GameplayProfile IApplicableToGameplayProfile.ApplyToGameplayProfile(GameplayProfile profile, IEnumerable<Mod> mods)
+            => new BmsGameplayProfile(scoring: scoring);
+    }
+
+    [Test]
+    public void NonzeroPoorUsesSavedScoreRatherThanCountingAMineAsEarnedPoints()
+    {
+        var scoring = BmsProfiles.Results with
+        {
+            Values = BmsProfiles.Results.Values.SetItem(BmsResults.POOR, new ResultValue(1, 0, ComboChange.Reset)),
+        };
+        var profile = new BmsGameplayProfile(scoring: scoring);
+        var beatmap = createBeatmap();
+        beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 });
+        beatmap.HitObjects.Add(new BmsLandmine { Beatmap = beatmap, Column = 2, StartTime = 1500, LandmineDamagePercent = 5 });
+        var compiled = new BmsEngineChart(beatmap, profile);
+        var session = compiled.Rules.CreateSession();
+        session.AdvanceTo(2_000_000, [new InputEvent(1_000_000, 1, true), new InputEvent(1_490_000, 2, true)]);
+        var saved = new ScoreInfo
+        {
+            TotalScoreWithoutMods = 1_000_000,
+            Statistics = new Dictionary<HitResult, int> { [HitResult.Perfect] = 1, [HitResult.Meh] = 1 },
+            MaximumStatistics = new Dictionary<HitResult, int> { [HitResult.Perfect] = 1 },
+        };
+        Assert.That(profile.StoredScore(saved), Is.EqualTo(profile.DisplayScore(session.Score.Score, compiled.MaximumScore)));
+        Assert.That(profile.StoredMaximumScore(saved), Is.Null);
+    }
+
+    [Test]
+    public void ManiaIdleFramesDoNotDuplicateScoreProgression()
+    {
+        var beatmap = createBeatmap();
+        beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 });
+        var replay = createReplay(new BmsReplayFrame(0), new BmsReplayFrame(1000, BmsAction.Key1), new BmsReplayFrame(1500));
+        var states = new List<ScoreState>();
+        BmsReplaySimulation.Run(beatmap, replay, new ScoreInfo { Mods = [new BmsModManiaProfile()] }, onScore: states.Add, captureHealthHistory: false);
+        Assert.That(states.Select(state => state.JudgedOpportunities), Is.EqualTo([0, 1]));
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]
@@ -118,8 +212,7 @@ public class BmsReplaySimulationTest
             Assert.That(result.HitEvents.Select(entry => entry.TimeOffset), Is.EqualTo([40d, -10d]));
         });
 
-        var statistics = BmsResultStatisticsData.Create(new ScoreInfo(), beatmap, result.HitEvents,
-            BmsJudgementEventProjection.CreateScoringHitEvents(result.Judgements), result.Gauges);
+        var statistics = BmsResultStatisticsData.Create(new ScoreInfo(), beatmap, result.HitEvents, result.Scoring, result.Gauges);
         var presses = BmsHitScatterStatistic.FilterData(statistics.Scatter.Overall, true, false);
         var releases = BmsHitScatterStatistic.FilterData(statistics.Scatter.Overall, false, true);
         var releaseOffsets = BmsHitOffsetStatistic.FilterStatistics(statistics.Offset, false, true);
@@ -210,7 +303,7 @@ public class BmsReplaySimulationTest
         beatmap.HitObjects.Add(new BmsLongNote { Kind = beatmap.LockedLongNoteMode.ToNoteKind(), Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 1000 });
         beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 2, StartTime = 1000 });
         var result = simulate(beatmap, createReplay(new BmsReplayFrame(0), new BmsReplayFrame(1000), new BmsReplayFrame(1500)));
-        var deadline = 1000.001 + BmsEngineRules.GetTiming(beatmap.LayoutVariant, 1, beatmap.Rank, false).SlowWindowFor(HitResult.Ok);
+        var deadline = 1000.001 + BmsTestJudgements.GetTiming(beatmap.LayoutVariant, 1, beatmap.Rank, false).SlowWindowFor(HitResult.Ok);
         Assert.That(result.Judgements.SelectMany(entry => entry.TimingObservations).Single(observation => observation.Kind == BmsTimingObservationKind.LongNoteHead).ActualTime,
             Is.EqualTo(deadline));
     }
@@ -248,18 +341,35 @@ public class BmsReplaySimulationTest
         var compiled = new BmsEngineChart(beatmap, GameplayProfile.FromMods(mods));
         var output = new BmsRecordingJudgementOutput();
         var engine = new BmsJudgementEngine(compiled,
-            Enumerable.Range(0, compiled.Chart.LaneCount).Select(column => new BmsJudgementColumnDefinition(column, output)).ToArray());
+            _ => output);
         var firstFrame = new BmsReplayFrame(1000, BmsAction.Key1);
         var replay = createReplay(new BmsReplayFrame(1600), firstFrame, new BmsReplayFrame(1000, BmsAction.Key2));
         var handler = new BmsFramedReplayInputHandler(replay);
 
         engine.QueueInput(firstFrame.Time, first.Column, true, false);
         engine.ProcessFrame(new BmsFrameContext(firstFrame.Time, 1), 0);
-        BmsReplaySimulation.AdvanceTo(beatmap, replay, mods, engine, compiled.Chart.LaneCount, 1500, _ => { },
+        BmsReplaySimulation.AdvanceTo(beatmap, replay, mods, engine, 1500, _ => { },
             resume: new BmsReplayPosition(firstFrame.Time, firstFrame), orderedFrames: handler.OrderedCompleteFrames);
 
         Assert.That(output.MainResults, Is.EqualTo(2));
         Assert.That(output.GetMainResult(second).Type, Is.EqualTo(HitResult.Perfect));
+    }
+
+    [Test]
+    public void ReorderedHeldKeysKeepTheirReleaseOrderBeforeANewPress()
+    {
+        var beatmap = createBeatmap(BmsLongNoteMode.ChargeNote);
+        foreach (var column in new[] { 1, 2 })
+            beatmap.HitObjects.Add(new BmsLongNote { Beatmap = beatmap, Column = column, Kind = beatmap.LockedLongNoteMode.ToNoteKind(), StartTime = 1000, Duration = 500 });
+        beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 3, StartTime = 1500 });
+
+        var result = simulate(beatmap, createReplay(
+            new BmsReplayFrame(1000, BmsAction.Key2, BmsAction.Key1),
+            new BmsReplayFrame(1200, BmsAction.Key1, BmsAction.Key2),
+            new BmsReplayFrame(1500, BmsAction.Key3)));
+
+        Assert.That(result.Judgements.Select(entry => entry.Source.Column), Is.EqualTo([2, 1, 2, 1, 3]));
+        Assert.That(result.Judgements.Select(entry => entry.Result), Is.All.EqualTo(HitResult.Perfect));
     }
 
     [Test]
@@ -398,7 +508,6 @@ public class BmsReplaySimulationTest
         var stage = BmsResultStatisticsData.Load(source, beatmap, createReplay(new BmsReplayFrame(1010, BmsAction.Key1)), default)!;
         var unplayed = createBeatmap();
         unplayed.LayoutVariant = BmsLayoutVariant.Popn9KDouble;
-        unplayed.TotalColumns = 18;
         unplayed.HitObjects.Add(new BmsNote { Beatmap = unplayed, Column = 17, StartTime = 3000 });
         var course = BmsResultStatisticsData.CreateCourse(
             [stage, BmsResultStatisticsData.Create(new ScoreInfo(), unplayed)]);
@@ -636,12 +745,11 @@ public class BmsReplaySimulationTest
     private static BmsBeatmap createBeatmap(BmsLongNoteMode mode = BmsLongNoteMode.LongNote) => new()
     {
         LayoutVariant = BmsLayoutVariant.Bme7K,
-        TotalColumns = 8,
         Rank = 2,
         LockedLongNoteMode = mode,
     };
 
-    private static (IReadOnlyList<BmsJudgementEvent> Judgements, IReadOnlyList<GameplayHealthHistoryEvent> Gauges, List<HitEvent> HitEvents)
+    private static (IReadOnlyList<BmsJudgementEvent> Judgements, IReadOnlyList<GameplayHealthHistoryEvent> Gauges, List<HitEvent> HitEvents, List<HitEvent> Scoring)
         simulate(BmsBeatmap beatmap, ReplayData replay, ScoreInfo? source = null)
     {
         foreach (var note in beatmap.HitObjects)
@@ -656,7 +764,8 @@ public class BmsReplaySimulationTest
         }
 
         var result = BmsReplaySimulation.Run(beatmap, replay, source ?? new ScoreInfo { Passed = true });
-        return (result.Judgements, result.Gauges, BmsJudgementEventProjection.CreateTimingHitEvents(result.Judgements));
+        var (timing, scoring) = BmsJudgementEventProjection.Project(result.Judgements, 0);
+        return (result.Judgements, result.Gauges, timing, scoring);
     }
 
     private static ReplayData createReplay(params BmsReplayFrame[] frames) => new()

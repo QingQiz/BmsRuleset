@@ -30,7 +30,7 @@ public partial class TestSceneBmsPracticeChart
             span = (chart.Viewport.Maximum - chart.Viewport.Minimum) / chart.OverviewColumns;
             var beatmap = new BmsBeatmap
             {
-                TotalColumns = keys,
+                LayoutVariant = BmsLayout.VariantFromTotalColumns(keys),
                 HitObjects =
                 [
                     new BmsLongNote { StartTime = span - 1000, Duration = 2000, Column = 1 },
@@ -203,7 +203,6 @@ public partial class TestSceneBmsPracticeChart
         ((Container)chart.Parent!).Size = new Vector2(width, height);
         var beatmap = new BmsBeatmap
         {
-            TotalColumns = keys,
             LayoutVariant = keys == 18 ? BmsLayoutVariant.Popn9KDouble : keys == 16 ? BmsLayoutVariant.Bme7KDouble : BmsLayoutVariant.Bme7K,
             HitObjects = Enumerable.Range(0, 360).Select(index => (BmsHitObject)new BmsNote { StartTime = index * 1000, Column = index % keys })
                 .Append(new BmsNote { StartTime = 359999, Column = 0 }).ToList(),

@@ -24,7 +24,7 @@ public sealed class TimingWindows
 
     public TimingWindows(IEnumerable<TimingWindow> entries)
     {
-        Entries = [..entries];
+        Entries = entries.ToImmutableArray();
         if (Entries.IsEmpty || Entries.Any(w => w.Result == null || w.Early > w.Late))
             throw new ArgumentException("Nonempty, named, ordered time ranges are required.", nameof(entries));
 

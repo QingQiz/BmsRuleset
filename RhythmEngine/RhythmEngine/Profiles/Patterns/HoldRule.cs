@@ -4,7 +4,7 @@ using RhythmEngine.Profiles.Common;
 
 namespace RhythmEngine.Profiles.Patterns;
 
-public sealed class HoldRule : INoteRule, INoteTiming
+public sealed class HoldRule : INoteTiming
 {
     /// <summary>Head and tail windows, passive deadlines and input bounds exposed by this rule.</summary>
     public NoteTiming Timing { get; }
@@ -37,9 +37,9 @@ public sealed class HoldRule : INoteRule, INoteTiming
             throw new ArgumentOutOfRangeException(nameof(configuration));
 
         Configuration = configuration;
-        Timing = new NoteTiming(configuration.HeadWindows, configuration.HeadDeadline, configuration.NonResolvingHeadResults,
+        Timing = new NoteTiming(configuration.HeadWindows, configuration.HeadDeadline, configuration.EmptyInput?.Results,
             configuration.EndMode == HoldEndMode.Release ? configuration.TailDeadline : configuration.AutomaticEndOffset,
-            configuration.ResolvedHeadWindows?.Entries.Max(window => window.Late) ?? 0, configuration.TailWindows,
+            configuration.EmptyInput?.ResolvedDeadline ?? 0, configuration.TailWindows,
             Math.Min(configuration.LatestRecoveryOffset ?? long.MaxValue,
                 configuration.EndMode == HoldEndMode.Release ? configuration.TailDeadline : configuration.AutomaticEndOffset));
     }
@@ -60,15 +60,15 @@ public sealed class HoldRule : INoteRule, INoteTiming
         if (state.TailResolved)
         {
             var resolvedOffset = context.Time - context.Note.StartTime;
-            if (input.Pressed && Configuration.ResolvedHeadWindows?.ResultFor(resolvedOffset) is { } resolvedResult)
-                return new InputCandidate(noteIndex, context.Note.StartTime, resolvedOffset, Configuration.CandidatePriority?.Invoke(resolvedResult) ?? 1);
+            if (input.Pressed && Configuration.EmptyInput?.ResolvedWindows?.ResultFor(resolvedOffset) is { } resolvedResult)
+                return new InputCandidate(noteIndex, context.Note.StartTime, resolvedOffset, Configuration.EmptyInput?.CandidatePriority?.Invoke(resolvedResult) ?? 1);
 
             return Configuration.Balance == null ? null : new InputCandidate(noteIndex, context.Note.StartTime, 0, 0, true);
         }
 
         if (state.HeadResult != null)
         {
-            if (state.HeadOffset == null && state.HeadResult == Configuration.MissResult && !Configuration.RecoverMissedHead)
+            if (state.HeadOffset == null && state.HeadResult == Configuration.MissResult && Configuration.MissedHead != MissedHeadMode.Recover)
                 return Configuration.Balance == null ? null : new InputCandidate(noteIndex, context.Note.StartTime, 0, 0, true);
 
             if (input.Pressed && Configuration.LatestRecoveryOffset is { } latest && context.Time > context.Note.EndTime + latest)
@@ -82,10 +82,10 @@ public sealed class HoldRule : INoteRule, INoteTiming
 
         var offset = context.Time - context.Note.StartTime;
         var result = input.Pressed ? Configuration.HeadWindows.ResultFor(offset) : null;
-        if (state.Mistake && Configuration.SuppressRepeatedMistakes && (result == null || !Configuration.RecoveringHeadResults.Contains(result)))
+        if (result == null || Configuration.EmptyInput?.Allows(result, state.Mistake) == false)
             return null;
 
-        return result == null ? null : new InputCandidate(noteIndex, context.Note.StartTime, offset, Configuration.CandidatePriority?.Invoke(result) ?? 1);
+        return new InputCandidate(noteIndex, context.Note.StartTime, offset, Configuration.EmptyInput?.CandidatePriority?.Invoke(result) ?? 1);
     }
 
     public NoteUpdate ApplyInput(NoteContext context, InputEvent input)
@@ -93,9 +93,9 @@ public sealed class HoldRule : INoteRule, INoteTiming
         var state = integrate(context, (HoldState)context.State);
         var emissions = ImmutableArray.CreateBuilder<NoteEmission>();
         state = emitBalance(context, state, emissions);
-        if (state.TailResolved && input.Pressed && Configuration.ResolvedHeadWindows?.ResultFor(context.Time - context.Note.StartTime) is { } ghost)
+        if (state.TailResolved && input.Pressed && Configuration.EmptyInput?.ResolvedWindows?.ResultFor(context.Time - context.Note.StartTime) is { } ghost)
             emissions.Add(new NoteEmission(NoteParts.EMPTY, ghost, context.Note.StartTime, context.Time - context.Note.StartTime));
-        if (state.TailResolved || (state.HeadResult == Configuration.MissResult && state.HeadOffset == null && !Configuration.RecoverMissedHead))
+        if (state.TailResolved || (state.HeadResult == Configuration.MissResult && state.HeadOffset == null && Configuration.MissedHead != MissedHeadMode.Recover))
             return new NoteUpdate(schedule(context.Note, state, context.Time, context.Input.Held), emissions.ToImmutable());
 
         if (state.HeadResult != null && Configuration.EndMode == HoldEndMode.Automatic
@@ -110,7 +110,7 @@ public sealed class HoldRule : INoteRule, INoteTiming
             var offset = context.Time - context.Note.StartTime;
             var result = Configuration.HeadWindows.ResultFor(offset)!;
 
-            if (Configuration.NonResolvingHeadResults.Contains(result))
+            if (Configuration.EmptyInput?.Results.Contains(result) == true)
             {
                 return new NoteUpdate(schedule(context.Note, state with { Mistake = true }, context.Time, context.Input.Held),
                     [new NoteEmission(NoteParts.EMPTY, result, context.Note.StartTime, offset)]);
@@ -213,8 +213,8 @@ public sealed class HoldRule : INoteRule, INoteTiming
         {
             state = state with { HeadResult = Configuration.MissResult, HeadTime = context.Time, Holding = false, BodyBreakLatched = true };
             emissions.Add(new NoteEmission(NoteParts.HEAD, Configuration.MissResult, context.Note.StartTime,
-                SuppressPenalty: state.Mistake && Configuration.SuppressRepeatedMistakes));
-            if (!Configuration.ContinueAfterMissedHead && !Configuration.RecoverMissedHead)
+                SuppressPenalty: state.Mistake && Configuration.EmptyInput?.RecoveryResults != null));
+            if (Configuration.MissedHead == MissedHeadMode.Resolve)
                 return resolve(context, state, Configuration.MissResult, null, HoldResolution.MissedHead, emissions);
         }
 
@@ -277,7 +277,7 @@ public sealed class HoldRule : INoteRule, INoteTiming
             emissions.Add(emission with
             {
                 SuppressPenalty = reason == HoldResolution.MissedHead && Configuration.SuppressMissedHeadPenalty
-                                                                      && state.Mistake && Configuration.SuppressRepeatedMistakes
+                                                                      && state.Mistake && Configuration.EmptyInput?.RecoveryResults != null
             });
         }
 
@@ -315,7 +315,7 @@ public sealed class HoldRule : INoteRule, INoteTiming
     {
         if (state.TailResolved)
         {
-            var until = Configuration.ResolvedHeadWindows?.Entries.Max(w => note.StartTime + w.Late + 1) ?? now;
+            var until = Configuration.EmptyInput?.ResolvedWindows == null ? now : note.StartTime + Timing.ResolvedHeadDeadline + 1;
             if (Configuration.Balance != null)
                 until = Math.Max(until, note.EndTime);
             if (now >= until)

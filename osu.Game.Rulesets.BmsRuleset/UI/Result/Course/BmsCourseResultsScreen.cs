@@ -55,9 +55,7 @@ internal partial class BmsCourseResultsScreen : BmsResultsScreen
         var aggregateScore = BmsCourseScoreAggregation.CreateScore(session);
         if (recordResult)
         {
-            var finalGaugeType = session.CurrentHealth is { } health
-                ? session.GetGaugeStates(health).FirstOrDefault(state => !state.Failed)?.GaugeType
-                : null;
+            var finalGaugeType = session.CurrentHealth?.Survivors.FirstOrDefault()?.GaugeType;
             var store = BmsRulesetRuntime.CourseResults;
             if (store != null)
                 _ = store.RecordAsync(session.Course.Id, session.Status, aggregateScore.Rank, aggregateScore, BmsCourseAttemptData.From(session), finalGaugeType);

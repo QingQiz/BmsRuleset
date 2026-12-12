@@ -10,7 +10,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
@@ -35,8 +34,8 @@ public partial class TestSceneBmsBeatorajaPmsConsumers : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Popn9K, TotalColumns = 9, Rank = 2, Total = 30,
-            HitObjects = [new BmsNote { StartTime = 1000, Column = 1 },
+            LayoutVariant = BmsLayoutVariant.Popn9K, Rank = 2, Total = 30,
+            HitObjects = [new BmsNote { StartTime = 1000.0004, Column = 1 },
                 new BmsNote { StartTime = 2000, Column = 1 }, new BmsNote { StartTime = 3000, Column = 1 }],
         };
         BmsTestBeatmaps.SetupBeatmapInfo(beatmap, ruleset);
@@ -64,7 +63,7 @@ public partial class TestSceneBmsBeatorajaPmsConsumers : BmsPlayerTestScene
             var saved = new ScoreInfo(); score.PopulateScore(saved);
             var hit = saved.HitEvents.Single();
             Assert.That(((BmsHitObject)hit.HitObject).Column, Is.EqualTo(1));
-            Assert.That(hit.HitObject.StartTime, Is.EqualTo(1000));
+            Assert.That(hit.HitObject.StartTime, Is.EqualTo(1000.0004));
             Assert.That(hit.TimeOffset, Is.EqualTo(-150));
             var scatter = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, (BmsBeatmap)Player.GameplayState.Beatmap, saved.HitEvents).Scatter;
             Assert.That(scatter.Keys[1].Data.Points.Single().DisplayOffset(scatter.Keys[1].Data.OffsetRange), Is.EqualTo(-150));
@@ -120,7 +119,7 @@ public partial class TestSceneBmsBeatorajaPmsConsumers : BmsPlayerTestScene
             Assert.That(events.Single(e => e.SuppressPenalty).Source.IsScoring, Is.True);
             Assert.That(restored.ScoreInfo.Statistics.GetValueOrDefault(HitResult.Miss), Is.EqualTo(1));
             Assert.That(restored.ScoreInfo.Statistics.GetValueOrDefault(HitResult.Meh), Is.Zero);
-            Assert.That(BmsJudgementEventProjection.CreateTimingHitEvents(events).Select(e => e.Result), Is.EqualTo(new[] { HitResult.Perfect, HitResult.Miss, HitResult.Perfect }));
+            Assert.That(saved.ScoreInfo.HitEvents.Select(e => e.Result), Is.EqualTo(new[] { HitResult.Perfect, HitResult.Miss, HitResult.Perfect }));
             Assert.That(BmsScoreGraph.ScoreAtProgress(4, BmsTestExScore.States(BmsTestExScore.CreateProgression(events)), 2, 3), Is.EqualTo(2));
             Assert.That(score.Accuracy.Value, Is.EqualTo(2d / 3).Within(1e-10));
             // GaugeProperty.NORMAL_PMS has a 120% ceiling; graph positions are normalised to it.

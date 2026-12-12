@@ -15,16 +15,14 @@ public enum BmsPreviewTrackPlaybackMode
     GameplayClockOnly,
 }
 
-public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
+public sealed partial class BmsPreviewTrack : Track, IAdjustableAudioComponent
 {
     private const double restore_fade_duration = 2_500;
     private const double seek_fade_out_duration = 20;
     private const double seek_fade_in_duration = 50;
 
-    private readonly BindableDouble previewOutputVolume = new(1);
     private readonly BindableDouble restoreFadeVolume = new(1);
     private readonly BindableDouble seekFadeVolume = new(1);
-    private readonly IAggregateAudioAdjustment audioManagerAdjustments;
 
     private readonly StopwatchClock clock = new();
 
@@ -32,10 +30,10 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
     private double? unresolvedRestorePosition;
 
     private long restoreFadeStart;
-    private bool restoreFadeInProgress;
+    private RestoreFadePhase restoreFadePhase;
 
-    private double? pendingSeekPosition;
-    private bool pendingSeekSuccess;
+    /// <summary>Latest seek target in milliseconds and whether it was in bounds, or null outside a pending seek.</summary>
+    private (double Position, bool Success)? pendingSeek;
     private long seekFadeStart;
     private double seekFadeStartVolume = 1;
     private SeekFadePhase seekFadePhase;
@@ -57,7 +55,7 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
             lock (clock)
             {
                 var time = seekOffset + clock.CurrentTime;
-                return PlaybackMode == BmsPreviewTrackPlaybackMode.GameplayClockOnly || !IsLengthFinal ? time : Math.Min(Length, time);
+                return PlaybackMode == BmsPreviewTrackPlaybackMode.GameplayClockOnly || !isLengthFinal ? time : Math.Min(Length, time);
             }
         }
     }
@@ -71,36 +69,13 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
                 return;
 
             field = value;
-            previewOutputVolume.Value = value == BmsPreviewTrackPlaybackMode.Preview ? 1 : 0;
-            OnPlaybackModeChanged(value);
+            changePlaybackMode(value);
         }
     }
 
-    internal double PreviewPlaybackGain => AggregateVolume.Value
-                                           * previewOutputVolume.Value
-                                           * restoreFadeVolume.Value
-                                           * seekFadeVolume.Value;
-
-    protected virtual bool CanComplete => true;
-
-    protected virtual bool StartClockImmediately => true;
-
-    protected virtual bool IsLengthFinal => true;
-
-    protected bool IsRestoreFadePending { get; private set; }
-
-    protected bool IsSeekFadePending => seekFadePhase == SeekFadePhase.WaitingForAudio;
-
-    protected BmsPreviewTrack(IAggregateAudioAdjustment audioManagerAdjustments)
-        : base("bms-preview")
-    {
-        this.audioManagerAdjustments = audioManagerAdjustments;
-
-        // Track rate adjustments do not reach the standalone clock automatically.
-        AggregateFrequency.ValueChanged += _ => updateClockRate();
-        AggregateTempo.ValueChanged += _ => updateClockRate();
-        updateClockRate();
-    }
+    internal double PreviewPlaybackGain => PlaybackMode == BmsPreviewTrackPlaybackMode.Preview
+        ? AggregateVolume.Value * restoreFadeVolume.Value * seekFadeVolume.Value
+        : 0;
 
     public override void Start() => StartAsync().WaitSafely();
 
@@ -129,11 +104,13 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
     public override void Reset() => EnqueueAction(() =>
     {
         cancelSeekFade();
-        IsRestoreFadePending = false;
-        restoreFadeInProgress = false;
-        restoreFadeVolume.Value = 1;
+        cancelRestoreFade();
         unresolvedRestorePosition = null;
-        resetInternal();
+        lock (clock) clock.Reset();
+        seekOffset = 0;
+        previewStartPending = false;
+        pendingPreviewPosition = null;
+        playback?.Reset();
         base.Reset();
     }).WaitSafely();
 
@@ -145,40 +122,31 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
 
             if (gameplayTime is { } time)
             {
-                var target = IsLengthFinal ? Math.Clamp(time, 0, Length) : Math.Max(0, time);
+                var target = isLengthFinal ? Math.Clamp(time, 0, Length) : Math.Max(0, time);
 
-                if (!IsLengthFinal)
+                if (!isLengthFinal)
                     unresolvedRestorePosition = target;
 
                 seekInternal(target, target == time);
             }
-            else if (!IsLengthFinal)
+            else if (!isLengthFinal)
                 unresolvedRestorePosition = CurrentTime;
 
             PlaybackMode = BmsPreviewTrackPlaybackMode.Preview;
             Volume.Value = 1;
 
-            if (IsLengthFinal && CurrentTime >= Length)
+            if (isLengthFinal && CurrentTime >= Length)
                 seekInternal(0, true);
 
-            prepareRestoreFade();
+            restoreFadeVolume.Value = 0;
+            restoreFadePhase = RestoreFadePhase.WaitingForAudio;
             startInternal();
         }).WaitSafely();
     }
 
-    protected override void UpdateState()
+    private void checkCompletion()
     {
-        base.UpdateState();
-        updateRestoreFade();
-        updateSeekFade();
-
-        if (PlaybackMode == BmsPreviewTrackPlaybackMode.GameplayClockOnly)
-            return;
-
-        if (!CanComplete)
-            return;
-
-        if (!IsLengthFinal)
+        if (PlaybackMode == BmsPreviewTrackPlaybackMode.GameplayClockOnly || !isLengthFinal)
             return;
 
         lock (clock)
@@ -196,59 +164,29 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
         }
     }
 
-    protected override void Dispose(bool disposing)
-    {
-        if (!IsDisposed)
-        {
-            lock (clock) clock.Stop();
-        }
-
-        base.Dispose(disposing);
-    }
-
-    protected virtual void PrepareStart()
-    {
-    }
-
-    protected virtual void OnPlaybackModeChanged(BmsPreviewTrackPlaybackMode mode)
-    {
-    }
-
-    protected abstract void StartPlayback();
-
-    protected abstract void StopPlayback();
-
-    protected abstract void SeekPlayback(double seek, bool wasRunning);
-
-    protected abstract void ResetPlayback();
-
-    protected void StartClock()
+    private void startClockWhenReady()
     {
         lock (clock) clock.Start();
     }
 
-    protected void BeginPendingRestoreFade()
+    private void beginPendingFades()
     {
-        if (!IsRestoreFadePending)
-            return;
+        if (restoreFadePhase == RestoreFadePhase.WaitingForAudio)
+        {
+            restoreFadeStart = Stopwatch.GetTimestamp();
+            restoreFadePhase = RestoreFadePhase.FadingIn;
+        }
 
-        IsRestoreFadePending = false;
-        restoreFadeStart = Stopwatch.GetTimestamp();
-        restoreFadeInProgress = true;
+        if (seekFadePhase == SeekFadePhase.WaitingForAudio)
+        {
+            seekFadeStart = Stopwatch.GetTimestamp();
+            seekFadePhase = SeekFadePhase.FadingIn;
+        }
     }
 
-    protected void BeginPendingSeekFade()
+    private bool tryResolvePendingRestorePosition()
     {
-        if (!IsSeekFadePending)
-            return;
-
-        seekFadeStart = Stopwatch.GetTimestamp();
-        seekFadePhase = SeekFadePhase.FadingIn;
-    }
-
-    protected bool TryResolvePendingRestorePosition()
-    {
-        if (!IsLengthFinal || unresolvedRestorePosition is not { } requestedPosition)
+        if (!isLengthFinal || unresolvedRestorePosition is not { } requestedPosition)
             return false;
 
         unresolvedRestorePosition = null;
@@ -269,7 +207,7 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
     {
         // The PCM mixer follows AudioManager aggregate gain directly, while wrapper and mod adjustments
         // must remain on the logical owner so they can be mirrored without double-applying globals.
-        if (!ReferenceEquals(component, audioManagerAdjustments))
+        if (!ReferenceEquals(component, audioManager))
             base.BindAdjustments(component);
     }
 
@@ -281,7 +219,7 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
     /// </remarks>
     public new void UnbindAdjustments(IAggregateAudioAdjustment component)
     {
-        if (!ReferenceEquals(component, audioManagerAdjustments))
+        if (!ReferenceEquals(component, audioManager))
             base.UnbindAdjustments(component);
     }
 
@@ -289,21 +227,15 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
 
     void IAdjustableAudioComponent.UnbindAdjustments(IAggregateAudioAdjustment component) => UnbindAdjustments(component);
 
-    private void prepareRestoreFade()
-    {
-        restoreFadeVolume.Value = 0;
-        IsRestoreFadePending = true;
-        restoreFadeInProgress = false;
-    }
-
     private void updateRestoreFade()
     {
-        if (!restoreFadeInProgress)
+        if (restoreFadePhase != RestoreFadePhase.FadingIn)
             return;
 
         var progress = Stopwatch.GetElapsedTime(restoreFadeStart).TotalMilliseconds / restore_fade_duration;
         restoreFadeVolume.Value = Math.Min(1, progress);
-        restoreFadeInProgress = progress < 1;
+        if (progress >= 1)
+            restoreFadePhase = RestoreFadePhase.None;
     }
 
     private void updateClockRate()
@@ -314,24 +246,34 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
 
     private void startInternal()
     {
-        PrepareStart();
+        consumeTimeline();
 
-        if (Length == 0 || (PlaybackMode == BmsPreviewTrackPlaybackMode.Preview && IsLengthFinal && CurrentTime >= Length))
+        if (Length == 0 || (PlaybackMode == BmsPreviewTrackPlaybackMode.Preview && isLengthFinal && CurrentTime >= Length))
             return;
 
-        StartPlayback();
+        if (PlaybackMode == BmsPreviewTrackPlaybackMode.GameplayClockOnly)
+        {
+            startClockWhenReady();
+            return;
+        }
 
-        if (StartClockImmediately)
-            StartClock();
+        if (!IsRunning)
+            previewStartPending = true;
+
+        if (playback != null)
+            playback.Start(CurrentTime);
+        else
+            pendingPreviewPosition = CurrentTime;
     }
 
     private void stopInternal()
     {
-        if (pendingSeekPosition is { })
-            performPendingSeek();
+        performPendingSeek();
 
         lock (clock) clock.Stop();
-        StopPlayback();
+        previewStartPending = false;
+        pendingPreviewPosition = null;
+        playback?.Stop();
         cancelSeekFade();
     }
 
@@ -345,8 +287,7 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
             return;
         }
 
-        pendingSeekPosition = seek;
-        pendingSeekSuccess = success;
+        pendingSeek = (seek, success);
 
         if (seekFadePhase == SeekFadePhase.FadingOut)
             return;
@@ -366,7 +307,8 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
     {
         if (PlaybackMode != BmsPreviewTrackPlaybackMode.Preview && seekFadePhase != SeekFadePhase.None)
         {
-            completePendingSeek();
+            performPendingSeek();
+            cancelSeekFade();
             return;
         }
 
@@ -398,36 +340,26 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
 
     private void performPendingSeek()
     {
-        if (pendingSeekPosition is not { } seek)
+        if (pendingSeek is not { } seek)
             return;
 
-        var success = pendingSeekSuccess;
-        pendingSeekPosition = null;
+        pendingSeek = null;
         seekFadeVolume.Value = 0;
         cancelRestoreFade();
-        seekInternal(seek, success);
+        seekInternal(seek.Position, seek.Success);
         seekFadePhase = SeekFadePhase.WaitingForAudio;
-    }
-
-    private void completePendingSeek()
-    {
-        if (pendingSeekPosition is not null)
-            performPendingSeek();
-
-        cancelSeekFade();
     }
 
     private void cancelSeekFade()
     {
-        pendingSeekPosition = null;
+        pendingSeek = null;
         seekFadePhase = SeekFadePhase.None;
         seekFadeVolume.Value = 1;
     }
 
     private void cancelRestoreFade()
     {
-        IsRestoreFadePending = false;
-        restoreFadeInProgress = false;
+        restoreFadePhase = RestoreFadePhase.None;
         restoreFadeVolume.Value = 1;
     }
 
@@ -444,14 +376,17 @@ public abstract class BmsPreviewTrack : Track, IAdjustableAudioComponent
                 clock.Reset();
         }
 
-        SeekPlayback(seek, wasRunning);
+        if (playback != null)
+            playback.Seek(seek, PlaybackMode == BmsPreviewTrackPlaybackMode.Preview);
+        else if ((wasRunning || previewStartPending) && PlaybackMode == BmsPreviewTrackPlaybackMode.Preview)
+            pendingPreviewPosition = seek;
     }
 
-    private void resetInternal()
+    private enum RestoreFadePhase
     {
-        lock (clock) clock.Reset();
-        seekOffset = 0;
-        ResetPlayback();
+        None,
+        WaitingForAudio,
+        FadingIn,
     }
 
     private enum SeekFadePhase

@@ -1,4 +1,3 @@
-using RhythmEngine.Core;
 using RhythmEngine.Profiles.Bms;
 using System.Collections.Generic;
 using System.Linq;
@@ -68,7 +67,7 @@ internal sealed class BmsCourseSession
 
     internal int CurrentStageIndex { get; private set; }
 
-    internal HealthState? CurrentHealth { get; private set; }
+    internal BmsGaugeSnapshot? CurrentHealth { get; private set; }
 
     internal bool AdvanceRequested { get; private set; }
 
@@ -128,7 +127,7 @@ internal sealed class BmsCourseSession
         CurrentStage.Status = BmsCourseStageStatus.Playing;
     }
 
-    internal void CompleteCurrentStage(ScoreInfo score, HealthState health)
+    internal void CompleteCurrentStage(ScoreInfo score, BmsGaugeSnapshot health)
     {
         ensurePlaying();
         storeResult(score, health, score.Passed ? BmsCourseStageStatus.Passed : BmsCourseStageStatus.Failed);
@@ -143,14 +142,14 @@ internal sealed class BmsCourseSession
             Status = BmsCourseStatus.Passed;
     }
 
-    internal void FailCurrentStage(ScoreInfo score, HealthState health)
+    internal void FailCurrentStage(ScoreInfo score, BmsGaugeSnapshot health)
     {
         ensurePlaying();
         storeResult(score, health, BmsCourseStageStatus.Failed);
         Status = BmsCourseStatus.Failed;
     }
 
-    internal void AbortCurrentStage(ScoreInfo score, HealthState health)
+    internal void AbortCurrentStage(ScoreInfo score, BmsGaugeSnapshot health)
     {
         ensurePlaying();
         storeResult(score, health, BmsCourseStageStatus.Aborted);
@@ -371,7 +370,7 @@ internal sealed class BmsCourseSession
     private void updateHealthSettings()
     {
         var family = ResolveCourseGaugeProfileFamily(Course.Constraints);
-        var previous = CurrentHealth is { } health ? GetGaugeStates(health) : [];
+        var previous = CurrentHealth?.Survivors.ToArray();
         if (Mods.OfType<BmsModAutoGauge>().FirstOrDefault() is { } autoGauge)
         {
             autoGauge.GaugeProfileFamily.Value = family;
@@ -386,24 +385,10 @@ internal sealed class BmsCourseSession
         }
 
         double? startingHealth(BmsGaugeType type)
-            => CurrentHealth == null ? 1 : previous.FirstOrDefault(state => state.GaugeType == type && !state.Failed)?.Health;
+            => previous == null ? 1 : previous.FirstOrDefault(state => state.GaugeType == type)?.Health;
     }
 
-    internal IReadOnlyList<BmsGaugeStateSnapshot> GetGaugeStates(HealthState health)
-    {
-        var types = Mods.OfType<BmsModAutoGauge>().FirstOrDefault() is { } autoGauge
-            ? new[]
-            {
-                (BmsGaugeType.ExHardClass, autoGauge.ExHardClassHealth.Value),
-                (BmsGaugeType.ExClass, autoGauge.ExClassHealth.Value),
-                (BmsGaugeType.Class, autoGauge.ClassHealth.Value),
-            }.Where(pair => pair.Item2.HasValue).Select(pair => pair.Item1).ToArray()
-            : Mods.OfType<BmsModGauge>().Select(mod => mod.GaugeType).ToArray();
-
-        return types.Select((type, index) => new BmsGaugeStateSnapshot(type, health.Layers[index].Value, health.Layers[index].HasFailed)).ToArray();
-    }
-
-    private void storeResult(ScoreInfo score, HealthState health, BmsCourseStageStatus stageStatus)
+    private void storeResult(ScoreInfo score, BmsGaugeSnapshot health, BmsCourseStageStatus stageStatus)
     {
         CurrentHealth = health;
         CurrentStage.Score = score.DeepClone();

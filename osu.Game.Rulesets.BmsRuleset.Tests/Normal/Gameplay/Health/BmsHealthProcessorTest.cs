@@ -92,7 +92,7 @@ public class BmsHealthProcessorTest
         {
             var note = new BmsLongNote { StartTime = 1000, Duration = 500, Column = 1 };
             result = new BmsLongNoteJudgementResult(note, note.CreateJudgement(),
-                [new BmsLongNoteEndpointResult(note, BmsLongNoteEndpointKind.Tail, 1000, 1, HitResult.Ok, applicationTime)]);
+                [new BmsLongNoteEndpointResult(note, BmsLongNoteEndpointKind.Tail, applicationTime, 1, HitResult.Ok) { EngineOffset = -500_000 }]);
         }
         else
         {
@@ -117,7 +117,7 @@ public class BmsHealthProcessorTest
     public void TestRebuildRestoresFailureAndAllGaugeLayers()
     {
         var processor = new BmsHealthProcessor();
-        processor.Gauge().SetGaugeTypes([BmsGaugeType.Hard, BmsGaugeType.Normal], initialStates:
+        processor.Gauge().SeedGauges(
         [
             new(BmsGaugeType.Hard, 0.01, false),
             new(BmsGaugeType.Normal, 0.2, false),
@@ -156,7 +156,7 @@ public class BmsHealthProcessorTest
             1 => Math.BitIncrement(threshold),
             _ => threshold,
         };
-        processor.Gauge().RestoreGaugeStates([new(gaugeType, health, false)]);
+        processor.Gauge().SeedGauges([new(gaugeType, health, false)], family);
 
         Assert.That(processor.EvaluateTestClear(), Is.EqualTo(boundary >= 0));
     }
@@ -173,7 +173,7 @@ public class BmsHealthProcessorTest
             1 => Math.BitIncrement(threshold),
             _ => threshold,
         };
-        processor.Gauge().RestoreGaugeStates(
+        processor.Gauge().SeedGauges(
         [
             new(BmsGaugeType.Hazard, 0, true),
             new(BmsGaugeType.ExHard, 0, true),
@@ -181,7 +181,7 @@ public class BmsHealthProcessorTest
             new(BmsGaugeType.Normal, normalHealth, false),
             new(BmsGaugeType.Easy, threshold, false),
             new(BmsGaugeType.AssistEasy, threshold, false),
-        ]);
+        ], family);
 
         Assert.That(processor.EvaluateTestClear(), Is.True);
         Assert.That(processor.Gauge().WorstGaugeType, Is.EqualTo(boundary < 0 ? BmsGaugeType.Easy : BmsGaugeType.Normal));
@@ -192,14 +192,11 @@ public class BmsHealthProcessorTest
     {
         var processor = new BmsHealthProcessor();
 
-        processor.Gauge().SetGaugeTypes(
-            [BmsGaugeType.Hard, BmsGaugeType.Normal],
-            replaceExisting: true,
-            initialStates:
-            [
-                new BmsGaugeStateSnapshot(BmsGaugeType.Hard, 0, true),
-                new BmsGaugeStateSnapshot(BmsGaugeType.Normal, 0.42, false),
-            ]);
+        processor.Gauge().SeedGauges(
+        [
+            new BmsGaugeStateSnapshot(BmsGaugeType.Hard, 0, true),
+            new BmsGaugeStateSnapshot(BmsGaugeType.Normal, 0.42, false),
+        ]);
 
         var states = processor.Gauge().CurrentGaugeStates;
 
@@ -216,9 +213,9 @@ public class BmsHealthProcessorTest
     {
         var processor = new BmsHealthProcessor();
         processor.Gauge().SetGaugeType(BmsGaugeType.Class);
-        processor.ApplyBeatmap(new BmsBeatmap());
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
 
-        processor.Gauge().RestoreGaugeStates([new(BmsGaugeType.Class, 0.42, false)]);
+        processor.Gauge().SeedGauges([new(BmsGaugeType.Class, 0.42, false)]);
 
         Assert.Multiple(() =>
         {
@@ -233,9 +230,9 @@ public class BmsHealthProcessorTest
     {
         var processor = new BmsHealthProcessor();
         processor.Gauge().SetGaugeType(BmsGaugeType.Class);
-        processor.ApplyBeatmap(new BmsBeatmap());
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
 
-        processor.Gauge().RestoreGaugeStates([new(BmsGaugeType.Class, 2, false)]);
+        processor.Gauge().SeedGauges([new(BmsGaugeType.Class, 2, false)]);
 
         Assert.That(processor.Health.Value, Is.EqualTo(1));
     }
@@ -244,9 +241,9 @@ public class BmsHealthProcessorTest
     public void TestSingleGaugeUsesStateList()
     {
         var processor = new BmsHealthProcessor();
-        processor.Gauge().SetGaugeTypes([BmsGaugeType.Class], replaceExisting: true);
-        processor.ApplyBeatmap(new BmsBeatmap());
-        processor.Gauge().RestoreGaugeStates([new(BmsGaugeType.Class, 0.42, false)]);
+        processor.Gauge().SetGaugeType(BmsGaugeType.Class);
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
+        processor.Gauge().SeedGauges([new(BmsGaugeType.Class, 0.42, false)]);
 
         Assert.Multiple(() =>
         {
@@ -264,7 +261,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
@@ -290,7 +286,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsHitObject { StartTime = 1000, Column = 1 },
@@ -315,17 +310,15 @@ public class BmsHealthProcessorTest
     public void TestGaugeStatesRetainLayerFailureAndActiveGaugeSwitch()
     {
         var processor = new BmsHealthProcessor();
-        processor.Gauge().SetGaugeTypes([BmsGaugeType.Hard, BmsGaugeType.Normal]);
 
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
+        processor.Gauge().SeedGauges([new(BmsGaugeType.Hard, 0.01, false), new(BmsGaugeType.Normal, 0.2, false)]);
         processor.ApplyTestBodyTick(false);
 
         var states = processor.Gauge().CurrentGaugeStates;
@@ -344,7 +337,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
@@ -367,18 +359,11 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
 
-        // Should have 2 states (Hard first, Easy second), NOT 3.
-        Assert.That(processor.Gauge().GaugeType, Is.EqualTo(BmsGaugeType.Hard));
-
-        // SetGaugeType with an already-present type is a no-op.
-        processor.Gauge().SetGaugeType(BmsGaugeType.Easy);
-        // GaugeType should still be Hard (the active one wasn't changed).
-        Assert.That(processor.Gauge().GaugeType, Is.EqualTo(BmsGaugeType.Hard));
+        Assert.That(processor.Gauge().CurrentGaugeStates.Select(state => state.GaugeType), Is.EqualTo([BmsGaugeType.Hard, BmsGaugeType.Easy]));
     }
 
     [Test]
@@ -390,7 +375,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 200,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
@@ -413,11 +397,10 @@ public class BmsHealthProcessorTest
         processor.ApplyBeatmap(new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         });
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
         processor.ApplyTestEmptyPoor();
 
         Assert.That(processor.Health.Value, Is.Zero);
@@ -431,12 +414,11 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
         processor.ApplyTestEmptyPoor();
 
         Assert.That(processor.Health.Value, Is.EqualTo(0.02));
@@ -449,12 +431,11 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.8, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.8, false)]);
         processor.ApplyTestEmptyPoor();
 
         Assert.That(processor.Health.Value, Is.EqualTo(0.78).Within(0.001));
@@ -468,7 +449,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 10,
             HitObjects =
             {
@@ -498,7 +478,6 @@ public class BmsHealthProcessorTest
         processor.ApplyBeatmap(new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         });
 
@@ -512,7 +491,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 400,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
@@ -532,7 +510,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
@@ -547,7 +524,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 100,
             HitObjects =
             {
@@ -575,7 +551,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 80,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
@@ -596,7 +571,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 10,
             HitObjects =
             {
@@ -625,11 +599,10 @@ public class BmsHealthProcessorTest
         processor.ApplyBeatmap(new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         });
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
 
         Assert.That(processor.EvaluateTestClear(), Is.True);
     }
@@ -642,7 +615,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
@@ -664,7 +636,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsLandmine { StartTime = 1000, Column = 1, LandmineDamagePercent = 25 },
@@ -673,17 +644,17 @@ public class BmsHealthProcessorTest
         };
         processor.ApplyBeatmap(beatmap);
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.8, false)]);
-        var mine = (BmsLandmine)beatmap.HitObjects[0];
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.8, false)]);
         foreach (var note in beatmap.HitObjects)
             note.Beatmap = beatmap;
         var output = new BmsRecordingJudgementOutput();
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, [new(mine.Column, output), new(2, output)],
-            processor.CreateEngineHealth);
+        double? value = null;
+        var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), _ => output,
+            processor.CreateEngineHealth, frame => value = frame.Health.Value);
         engine.ProcessFrame(new BmsFrameContext(1000, 1), 1000);
 
         Assert.That(processor.Health.Value, Is.EqualTo(0.8).Within(0.001));
-        Assert.That(engine.Session().Health.Value, Is.EqualTo(0.8));
+        Assert.That(value, Is.EqualTo(0.8));
         Assert.That(output.MainResults, Is.Zero);
         Assert.That(processor.HasFailed, Is.False);
     }
@@ -695,7 +666,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsLandmine { StartTime = 1000, Column = 1, LandmineDamagePercent = 25 },
@@ -704,7 +674,7 @@ public class BmsHealthProcessorTest
         };
         processor.ApplyBeatmap(beatmap);
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.8, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.8, false)]);
         processor.ApplyTestResult(new BmsJudgementResult(beatmap.HitObjects[0], beatmap.HitObjects[0].CreateJudgement())
         {
             Type = HitResult.Meh,
@@ -721,7 +691,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 80,
             HitObjects =
             {
@@ -748,7 +717,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsLandmine { StartTime = 1000, Column = 1, LandmineDamagePercent = 647.5 },
@@ -757,7 +725,7 @@ public class BmsHealthProcessorTest
         };
         processor.ApplyBeatmap(beatmap);
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 1, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 1, false)]);
         processor.ApplyTestResult(new BmsJudgementResult(beatmap.HitObjects[0], beatmap.HitObjects[0].CreateJudgement())
         {
             Type = HitResult.Meh,
@@ -775,11 +743,10 @@ public class BmsHealthProcessorTest
         processor.ApplyBeatmap(new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         });
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.79, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.79, false)]);
 
         Assert.That(processor.EvaluateTestClear(), Is.False);
     }
@@ -793,7 +760,6 @@ public class BmsHealthProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         processor.ApplyBeatmap(beatmap);
@@ -808,9 +774,7 @@ public class BmsHealthProcessorTest
     {
         var processor = new BmsHealthProcessor();
         processor.Gauge().SetGaugeTypes([BmsGaugeType.Hazard, BmsGaugeType.Hard]);
-        processor.Gauge().SetGaugeTypes(
-            [BmsGaugeType.ExHardClass, BmsGaugeType.ExClass, BmsGaugeType.Class],
-            replaceExisting: true);
+        processor.Gauge().SetGaugeTypes(BmsModAutoGauge.COURSE_AUTO_GAUGE_CHAIN);
 
         Assert.Multiple(() =>
         {
@@ -854,8 +818,7 @@ public class BmsHealthProcessorTest
         [Values(1e-9, double.Epsilon)] double remaining)
     {
         using var processor = new BmsHealthProcessor();
-        processor.Gauge().SetGaugeTypes([type], profileFamilyOverride: BmsGaugeProfileFamily.FiveKeys,
-            initialStates: [new(type, remaining, false)]);
+        processor.Gauge().SetGaugeType(type, BmsGaugeProfileFamily.FiveKeys, remaining);
         var note = new BmsNote { StartTime = 1000, Column = 1 };
         processor.ApplyTestResult(new BmsJudgementResult(note, note.CreateJudgement()) { Type = HitResult.Good });
 
@@ -877,11 +840,9 @@ public class BmsHealthProcessorTest
     public void TestCourseAutoGaugeRestoresEachLayerIndependently()
     {
         var processor = new BmsHealthProcessor();
-        processor.ApplyBeatmap(new BmsBeatmap());
-        processor.Gauge().SetGaugeTypes(
-            [BmsGaugeType.ExHardClass, BmsGaugeType.ExClass, BmsGaugeType.Class],
-            replaceExisting: true);
-        processor.Gauge().RestoreGaugeStates(
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
+        processor.Gauge().SetGaugeTypes(BmsModAutoGauge.COURSE_AUTO_GAUGE_CHAIN);
+        processor.Gauge().SeedGauges(
         [
             new(BmsGaugeType.ExHardClass, 0, true),
             new(BmsGaugeType.ExClass, 0.42, false),

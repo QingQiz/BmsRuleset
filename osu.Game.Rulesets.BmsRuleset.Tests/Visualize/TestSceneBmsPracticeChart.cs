@@ -143,7 +143,7 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
         osu.Framework.Graphics.Primitives.RectangleF[] histogram = [];
         AddStep("show two different bursts and a silent second", () =>
         {
-            var beatmap = new BmsBeatmap { TotalColumns = 8, LayoutVariant = BmsLayoutVariant.Bme7K };
+            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
             beatmap.HitObjects = Enumerable.Range(1, 8).Select(i => (BmsHitObject)new BmsNote { StartTime = i * 100, Column = i % 8 })
                 .Concat(Enumerable.Range(1, 4).Select(i => (BmsHitObject)new BmsNote { StartTime = 1000 + i * 100, Column = i }))
                 .Append(new BmsNote { StartTime = 3999, Column = 1 }).ToList();
@@ -197,7 +197,6 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
         {
             var beatmap = new BmsBeatmap
             {
-                TotalColumns = 8,
                 LayoutVariant = BmsLayoutVariant.Bme7K,
                 HitObjects = empty ? [new BmsLandmine { StartTime = 0 }]
                     : [new BmsNote { StartTime = 0 }, new BmsNote { StartTime = 1_000_000_000 }],
@@ -410,7 +409,6 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
         {
             var beatmap = new BmsBeatmap
             {
-                TotalColumns = 8,
                 LayoutVariant = BmsLayoutVariant.Bme7K,
                 HitObjects =
                 [
@@ -439,7 +437,6 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
         {
             var beatmap = new BmsBeatmap
             {
-                TotalColumns = 8,
                 LayoutVariant = BmsLayoutVariant.Bme7K,
                 HitObjects =
                 [
@@ -500,7 +497,6 @@ public partial class TestSceneBmsPracticeChart : OsuManualInputManagerTestScene
         {
             var beatmap = new BmsBeatmap
             {
-                TotalColumns = 8,
                 LayoutVariant = BmsLayoutVariant.Bme7K,
                 HitObjects =
                 [

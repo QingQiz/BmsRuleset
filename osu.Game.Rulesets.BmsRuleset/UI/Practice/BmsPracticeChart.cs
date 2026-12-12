@@ -88,15 +88,11 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
             return BmsStrings.PracticeDensityWindow(window.StartTime, window.EndTime, window.NotesPerSecond);
         }
     }
-    public double SelectedEnd
-    {
-        get
-        {
-            var millisecondPrecision = beatmap?.BeatmapInfo.Ruleset.OnlineID == 3;
-            return Math.Max(settings.EndTime, beatmap?.HitObjects.Where(h => settings.Contains(h.StartTime, millisecondPrecision))
-                .Select(h => h.GetEndTime()).DefaultIfEmpty(settings.EndTime).Max() ?? settings.EndTime);
-        }
-    }
+
+    /// <summary>Exclusive range end in milliseconds, extended to fit any selected hold tails.</summary>
+    public double SelectedEnd => beatmap == null ? settings.EndTime : beatmap.HitObjects
+        .Where(note => settings.Contains(note.StartTime, beatmap.TimingMap))
+        .Select(note => note.GetEndTime()).Append(settings.EndTime).Max();
 
     public BmsPracticeChart()
     {
@@ -228,7 +224,7 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
             return;
 
         rectangle(0, 0, DrawWidth, DrawHeight, palette.Background6);
-        var laneWidth = (chartRight - time_gutter) / Math.Max(1, beatmap.TotalColumns);
+        var laneWidth = (chartRight - time_gutter) / beatmap.TotalColumns;
         for (var column = 0; column < beatmap.TotalColumns; column++)
         {
             var scratch = BmsLayout.IsScratchColumn(column, beatmap.LayoutVariant);
@@ -260,14 +256,13 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
             }
         }
 
-        var millisecondPrecision = beatmap.BeatmapInfo.Ruleset.OnlineID == 3;
-        drawNoteIntervals(millisecondPrecision, boundaryLabels, measureLabelPositions);
+        drawNoteIntervals(boundaryLabels, measureLabelPositions);
         foreach (var note in beatmap.HitObjects)
         {
             var end = note.GetEndTime();
             if (end < Viewport.Start || note.StartTime > Viewport.End)
                 continue;
-            var selected = settings.Contains(note.StartTime, millisecondPrecision);
+            var selected = settings.Contains(note.StartTime, beatmap.TimingMap);
             var colour = note is BmsLandmine ? Colour4.FromHex("F2798C") : noteColour(note.Column);
             colour = colour.Opacity(selected ? 1 : 0.25f);
             var x = time_gutter + visualColumn(note.Column) * laneWidth;
@@ -303,7 +298,7 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
         plot.Commit();
     }
 
-    private void drawNoteIntervals(bool millisecondPrecision, (float Start, float End) boundaryLabels, List<float> measureLabelPositions)
+    private void drawNoteIntervals((float Start, float End) boundaryLabels, List<float> measureLabelPositions)
     {
         if (!grid.HasLines)
             return;
@@ -325,7 +320,7 @@ public partial class BmsPracticeChart : CompositeDrawable, IHasTooltip
                 continue;
 
             var next = i + 1 < noteRows.Length ? noteRows[i + 1] : double.PositiveInfinity;
-            if (grid.GetNoteInterval(time, next, millisecondPrecision) is not { } fraction)
+            if (grid.GetNoteInterval(time, next) is not { } fraction)
                 continue;
 
             rectangle(time_gutter - 5, y - 0.5f, 5, 1, colour.Opacity(0.7f));

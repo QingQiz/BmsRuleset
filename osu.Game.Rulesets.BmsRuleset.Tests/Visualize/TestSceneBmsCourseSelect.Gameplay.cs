@@ -21,7 +21,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.IO.Import;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Components;
@@ -114,7 +113,7 @@ public partial class TestSceneBmsCourseSelect
                 ((BmsInputManager)player.ChildrenOfType<BmsDrawableRuleset>().Single().KeyBindingInputManager).KeyBindingContainer.TriggerPressed(BmsAction.Key1);
                 return true;
             });
-            AddUntilStep("long note held", () => ((BmsColumn)player.ChildrenOfType<BmsPlayfield>().Single().Stage.Columns[1])
+            AddUntilStep("long note held", () => player.ChildrenOfType<BmsPlayfield>().Single().Stage.Columns[1]
                 .Judgements.GetLongNoteState(playable.HitObjects.OfType<BmsLongNote>().Single()).IsHolding);
         }
         else

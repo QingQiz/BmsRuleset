@@ -13,7 +13,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Tests.Visual;
@@ -36,7 +35,6 @@ public partial class TestSceneBmsInvertGameplay : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = doublePlay ? BmsLayoutVariant.Bme7KDouble : BmsLayoutVariant.Bme7K,
-            TotalColumns = doublePlay ? 16 : 8,
             Rank = 2,
         };
         foreach (var offset in offsets)
@@ -121,7 +119,7 @@ public partial class TestSceneBmsInvertGameplay : BmsPlayerTestScene
         => AddAssert("converted long notes remain visible while held", () =>
             Playfield.AllColumnAliveObjects().Count(d => d.HitObject.StartTime == 1500
                                                         && d.HitObject is BmsLongNote note && d.IsPresent
-                                                        && ((BmsColumn)Playfield.Stage.Columns[note.Column]).Judgements.GetLongNoteState(note).IsHolding)
+                                                        && Playfield.Stage.Columns[note.Column].Judgements.GetLongNoteState(note).IsHolding)
             == (doublePlay ? 16 : 8));
 
     private void assertCompleted(BmsLongNoteMode mode)

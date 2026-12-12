@@ -7,6 +7,7 @@ using System.Text.Json;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
 using osu.Game.Rulesets.BmsRuleset.IO.Import;
 using osu.Game.Rulesets.BmsRuleset.Tests.Normal.Difficulty;
@@ -23,11 +24,8 @@ public class BmsDifficultyImportPerformanceTest
     {
         var notes = BmsDifficultyPerformanceRegressionTest.CreateBeatmap(count).HitObjects
             .Select(n => new BmsNoteTiming(n.Column, n.StartTime, n is BmsLongNote ln ? ln.EndTime : n.StartTime)).ToArray();
-        measure(() =>
-        {
-            var result = new BmsStarRatingProcessor().ComputeStarRating(notes, 8, 2);
-            return result;
-        });
+        var tolerance = BmsHitLeniency.FromGreatWindow(45);
+        measure(() => BmsStarRatingProcessor.Compute(notes, BmsLayoutVariant.Bme7K, tolerance).StarRating);
     }
 
     [Test]

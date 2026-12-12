@@ -18,7 +18,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.Scoring;
@@ -76,7 +75,6 @@ public partial class TestSceneBmsReplayRebuild : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = layout,
-            TotalColumns = layout == BmsLayoutVariant.Popn9K ? 9 : 8,
             Rank = 2,
             Total = 100,
             HitObjects =
@@ -390,7 +388,7 @@ public partial class TestSceneBmsReplayRebuild : BmsPlayerTestScene
                 Assert.That(Player.DrawableRuleset.FrameStableClock.CurrentTime, Is.EqualTo(time));
                 Playfield.ScrollController.SetConfiguredScrollSpeed(8);
                 Playfield.OnPressed(new KeyBindingPressEvent<BmsAction>(new InputState(), BmsAction.IncreaseScrollSpeed));
-                Assert.That(Playfield.ScrollSpeed, Is.GreaterThan(8));
+                Assert.That(Playfield.ScrollController.ScrollSpeed, Is.GreaterThan(8));
             });
         }
     }
@@ -432,9 +430,9 @@ public partial class TestSceneBmsReplayRebuild : BmsPlayerTestScene
             Display = health.DisplayProfile.Value,
             health.HasFailed,
             EngineFailed = health.CurrentHealth.HasFailed,
-            Columns = Playfield.Stage.Columns.Cast<BmsColumn>().Select(column => new
+            Columns = Playfield.Stage.Columns.Select(column => new
             {
-                column.Judgements.PressedDirections,
+                PressedDirections = column.Judgements.GetPressedDirections(column.Index),
                 Holds = Playfield.Beatmap.HitObjects.OfType<BmsLongNote>().Where(note => note.Column == column.Index)
                     .Select(column.Judgements.GetNote).ToArray(),
             }).ToArray(),

@@ -12,7 +12,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
@@ -251,7 +250,6 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
             Total = 160,
         };
@@ -387,8 +385,8 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
 
     private static bool veryOffsetsAreOutsideBadWindows()
     {
-        var headTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
-        var tailTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
+        var headTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
+        var tailTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
 
         return headTable.HitAt(very_fast_press!.Value) == HitResult.None
                && headTable.HitAt(very_slow_press!.Value) == HitResult.None
@@ -398,7 +396,7 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
 
     private static bool releaseOffsetsMatchTailWindows()
     {
-        var tailTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
+        var tailTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
 
         return tailTable.HitAt(normal_release!.Value) == HitResult.Perfect
                && tailTable.HitAt(fast_release!.Value) == HitResult.Ok
@@ -409,8 +407,8 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
 
     private static bool badEdgeOffsetsMatchWindows()
     {
-        var headTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
-        var tailTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
+        var headTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
+        var tailTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
 
         return headTable.HitAt(bad_fast_edge) == HitResult.Ok
                && headTable.HitAt(before_bad_fast_edge) == HitResult.None
@@ -460,7 +458,7 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
         if (firstPress == null)
             return null;
 
-        var headTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
+        var headTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
 
         if (headTable.HitAt(firstPress.Value) == HitResult.None)
             return null;
@@ -470,7 +468,7 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
         if (firstFastRelease == null)
             return null;
 
-        var tailTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
+        var tailTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
 
         if (tailResultForRelease(mode, firstPress.Value, firstFastRelease.Value, tailTable) != HitResult.Meh)
             return null;
@@ -563,8 +561,8 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
     // tail table and can replace the head offset when the release-side miss is worse.
     private static IReadOnlyList<HitResult> expectedJudgementSequence(LongNoteVisualCase testCase, BmsLongNoteMode mode)
     {
-        var headTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
-        var tailTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
+        var headTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
+        var tailTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
         var firstPress = testCase.FirstPressOffset;
 
         if (firstPress == null)
@@ -614,7 +612,7 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
             return tailResultForRelease(releaseFromHead, tailTable);
 
         var tailOffset = releaseFromHead - long_note_duration;
-        var headTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
+        var headTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
         var headResult = headTable.HitAt(firstPress);
         var releaseResult = tailTable.HitAt(tailOffset);
         var result = (HitResult)Math.Min((int)headResult, (int)(releaseResult == HitResult.None ? HitResult.Meh : releaseResult));
@@ -642,7 +640,7 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
     private static IEnumerable<HealthEvent> healthEvents(LongNoteVisualCase testCase, BmsLongNoteMode mode, IReadOnlyList<HitResult> sequence)
     {
         var firstPress = testCase.FirstPressOffset;
-        var headTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
+        var headTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
 
         if (mode == BmsLongNoteMode.HellChargeNote
             && (firstPress == null || headTable.HitAt(firstPress.Value) == HitResult.None))
@@ -689,12 +687,12 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
         if (bodyStartOffset == null && firstPress == null)
             yield break;
 
-        var headTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
+        var headTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
 
         if (bodyStartOffset == null && headTable.HitAt(firstPress!.Value) == HitResult.None)
             yield break;
 
-        var tailTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
+        var tailTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: true);
         var offset = bodyStartOffset ?? Math.Max(0, firstPress!.Value);
         var accumulator = 0d;
         var boundaries = testCase.Inputs
@@ -758,7 +756,7 @@ public partial class TestSceneBmsLongNoteJudgement : BmsPlayerTestScene
         if (firstReleaseBeforeTail == null || firstReleaseBeforeTail.Value > offset)
             return false;
 
-        var headTable = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
+        var headTable = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, columns[0], rank: 2, tail: false);
         return headTable.HitAt(firstPress.Value) != HitResult.None
                && tailTable.HitAt(firstReleaseBeforeTail.Value - long_note_duration) is HitResult.Perfect or HitResult.Great or HitResult.Good;
     }

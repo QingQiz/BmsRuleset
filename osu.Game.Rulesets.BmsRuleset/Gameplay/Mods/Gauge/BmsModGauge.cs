@@ -42,21 +42,37 @@ public abstract class BmsModGauge : Mod, IApplicableToHealthProcessor
 
     public override Type[] IncompatibleMods => gauge_mod_types.Where(t => t != GetType()).ToArray();
 
-    public void ApplyToHealthProcessor(HealthProcessor healthProcessor)
+    internal static void ApplyReplayGauges(GameplayHealth model, IReadOnlyList<Mod> mods,
+                                           IReadOnlyList<BmsGaugeStateSnapshot>? courseStates = null, BmsGaugeProfileFamily? courseFamily = null)
     {
-        if (healthProcessor is not BmsHealthProcessor { Model: BmsGaugeController health })
+        if (model is not BmsGaugeController health)
             return;
 
-        var family = GaugeProfileFamily.Value ?? health.ConfiguredProfileFamily;
-        if (GaugeType is BmsGaugeType.Class or BmsGaugeType.ExClass or BmsGaugeType.ExHardClass)
-            health.ConfigureGaugeContext(true, family);
+        // Inherited gauges already identify the surviving layers; replay mods describe the original selection.
+        if (courseStates != null)
+        {
+            health.SeedGauges(courseStates, courseFamily);
+            return;
+        }
 
-        if (InitialHealth.Value is { } initialHealth)
-            health.SetGaugeTypes([GaugeType], replaceExisting: true, profileFamilyOverride: family,
-                initialStates: [new BmsGaugeStateSnapshot(GaugeType, initialHealth, false)]);
+        // An extra tier on an Auto Gauge score records the outcome, not a second starting gauge.
+        if (mods.OfType<BmsModAutoGauge>().FirstOrDefault() is { } autoGauge)
+            autoGauge.Configure(health);
         else
-            health.SetGaugeType(GaugeType, family);
+        {
+            foreach (var gauge in mods.OfType<BmsModGauge>())
+                gauge.configure(health);
+        }
     }
+
+    public void ApplyToHealthProcessor(HealthProcessor healthProcessor)
+    {
+        // A tier stored alongside Auto Gauge is an attribution, regardless of framework callback order.
+        if (healthProcessor is BmsHealthProcessor { Model: BmsGaugeController health } processor && !processor.Mods.Any(mod => mod is BmsModAutoGauge))
+            configure(health);
+    }
+
+    private void configure(BmsGaugeController health) => health.SetGaugeType(GaugeType, GaugeProfileFamily.Value, InitialHealth.Value);
 
     public static BmsModGauge? CreateForType(BmsGaugeType type) =>
         gauge_mod_by_type.TryGetValue(type, out var t) ? (BmsModGauge)Activator.CreateInstance(t)! : null;

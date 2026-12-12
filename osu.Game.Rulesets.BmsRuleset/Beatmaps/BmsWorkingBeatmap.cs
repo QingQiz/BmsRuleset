@@ -133,7 +133,7 @@ public class BmsWorkingBeatmap : WorkingBeatmap
         return null; // fall back to TrackVirtual by WorkingBeatmap.LoadTrack
     }
 
-    private BmsEventPreviewTrack createPreviewTrack(IBeatmap beatmap, IBmsBeatmap bmsBeatmap)
+    private BmsPreviewTrack createPreviewTrack(IBeatmap beatmap, IBmsBeatmap bmsBeatmap)
     {
         List<Func<CancellationToken, BmsEventPreviewTimeline>> timelineSources = [];
 
@@ -147,7 +147,7 @@ public class BmsWorkingBeatmap : WorkingBeatmap
             beatmap, bmsBeatmap,
             cancellationToken));
 
-        return new BmsEventPreviewTrack(timelineSources, Metadata.Source, audioManager);
+        return new BmsPreviewTrack(timelineSources, Metadata.Source, audioManager);
     }
 
     protected override IBeatmap GetBeatmap()

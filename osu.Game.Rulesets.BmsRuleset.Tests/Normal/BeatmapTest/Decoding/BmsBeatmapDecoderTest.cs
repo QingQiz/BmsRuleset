@@ -13,7 +13,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 
@@ -99,12 +98,12 @@ public class BmsBeatmapDecoderTest
             Assert.That(summary.EndTimeObjectCount, Is.EqualTo(parsed.HitObjects.Count(h => h.IsLongNote)));
             Assert.That(summary.ScratchObjectCount,
                 Is.EqualTo(parsed.HitObjects.Count(h => BmsLayout.IsScratchColumn(h.Column, parsed.LayoutVariant))));
-            Assert.That(summary.StarRatingNoteTimings.Count, Is.EqualTo(parsed.HitObjects.Count(h => !h.IsMine)));
-            Assert.That(computeStarRating(summary.StarRatingNoteTimings, summary.Metadata.KeyCount, summary.Metadata.Rank),
-                Is.EqualTo(computeStarRating(parsed.HitObjects
-                    .Where(h => !h.IsMine)
-                    .Select(h => new BmsNoteTiming(h.Column, h.StartTime, h.IsLongNote ? h.StartTime + h.Duration : h.StartTime))
-                    .ToList(), parsed.TotalColumns, parsed.Rank)).Within(0.000001));
+            var timings = parsed.HitObjects.Where(h => !h.IsMine)
+                .Select(h => new BmsNoteTiming(h.Column, h.StartTime, h.IsLongNote ? h.StartTime + h.Duration : h.StartTime)).ToArray();
+            Assert.That(summary.StarRatingNoteTimings, Is.EquivalentTo(timings));
+            var tolerance = BmsHitLeniency.FromGreatWindow(45);
+            Assert.That(BmsStarRatingProcessor.Compute(summary.StarRatingNoteTimings, summary.Metadata.LayoutVariant, tolerance).StarRating,
+                Is.EqualTo(BmsStarRatingProcessor.Compute(timings, parsed.LayoutVariant, tolerance).StarRating).Within(0.000001));
         });
     }
 
@@ -168,9 +167,6 @@ public class BmsBeatmapDecoderTest
         return endTime > 0 ? endTime : 0;
     }
 
-    private static double computeStarRating(IReadOnlyList<BmsNoteTiming> noteTimings, int totalColumns, int rank) =>
-        noteTimings.Count == 0 ? 0 : new BmsStarRatingProcessor().Compute(noteTimings, totalColumns, rank).StarRating;
-
     [Test]
     public void TestBareExRankSetsInitialJudgementRate()
     {
@@ -183,7 +179,7 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var note = converted.HitObjects.Single();
 
-        Assert.That(BmsEngineRules.RateFor(note), Is.EqualTo(1.125).Within(0.0001));
+        Assert.That(BmsTestJudgements.RateFor(note), Is.EqualTo(1.125).Within(0.0001));
     }
 
     [Test]
@@ -676,7 +672,7 @@ public class BmsBeatmapDecoderTest
 
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
 
-        Assert.That(converted.HitObjects.Select(note => BmsEngineRules.RateFor(note)), Is.EqualTo([1.5, 1.5, 0.375, 0.375]).Within(0.0001));
+        Assert.That(converted.HitObjects.Select(note => BmsTestJudgements.RateFor(note)), Is.EqualTo([1.5, 1.5, 0.375, 0.375]).Within(0.0001));
     }
 
     [Test]
@@ -692,7 +688,7 @@ public class BmsBeatmapDecoderTest
 
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
 
-        Assert.That(converted.HitObjects.Select(note => BmsEngineRules.RateFor(note)), Is.EqualTo([1.5, 1.5, 1.5, 1.5]).Within(0.0001));
+        Assert.That(converted.HitObjects.Select(note => BmsTestJudgements.RateFor(note)), Is.EqualTo([1.5, 1.5, 1.5, 1.5]).Within(0.0001));
     }
 
     [Test]
@@ -954,7 +950,7 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var note = converted.HitObjects.Single();
 
-        Assert.That(BmsEngineRules.RateFor(note), Is.EqualTo(0.75).Within(0.0001));
+        Assert.That(BmsTestJudgements.RateFor(note), Is.EqualTo(0.75).Within(0.0001));
     }
 
     [Test]
@@ -970,7 +966,7 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var note = converted.HitObjects.Single();
 
-        Assert.That(BmsEngineRules.RateFor(note), Is.EqualTo(0.65625).Within(0.0001));
+        Assert.That(BmsTestJudgements.RateFor(note), Is.EqualTo(0.65625).Within(0.0001));
     }
 
     [Test]
@@ -986,7 +982,7 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var note = converted.HitObjects.Single();
 
-        Assert.That(BmsEngineRules.RateFor(note), Is.EqualTo(1.5).Within(0.0001));
+        Assert.That(BmsTestJudgements.RateFor(note), Is.EqualTo(1.5).Within(0.0001));
     }
 
     [Test]
@@ -1113,7 +1109,7 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var note = converted.HitObjects.Single();
 
-        Assert.That(BmsEngineRules.RateFor(note), Is.EqualTo(0.75).Within(0.0001));
+        Assert.That(BmsTestJudgements.RateFor(note), Is.EqualTo(0.75).Within(0.0001));
     }
 
     [Test]
@@ -1901,7 +1897,7 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var note = converted.HitObjects.Single();
 
-        Assert.That(BmsEngineRules.RateFor(note), Is.EqualTo(0.75).Within(0.0001));
+        Assert.That(BmsTestJudgements.RateFor(note), Is.EqualTo(0.75).Within(0.0001));
     }
 
     [Test]
@@ -2088,7 +2084,7 @@ public class BmsBeatmapDecoderTest
         var converted = (BmsBeatmap)new BmsBeatmapConverter(beatmap, new BmsRuleset()).Convert();
         var note = converted.HitObjects.Single();
 
-        Assert.That(BmsEngineRules.RateFor(note), Is.EqualTo(0.25).Within(0.0001));
+        Assert.That(BmsTestJudgements.RateFor(note), Is.EqualTo(0.25).Within(0.0001));
     }
 
     [Test]

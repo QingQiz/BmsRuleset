@@ -13,6 +13,8 @@ using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Online.Spectator;
+using osu.Game.Rulesets.BmsRuleset.Beatmaps.Conversion;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Scoring;
@@ -212,7 +214,7 @@ public static class BmsReplayPatcher
     {
         // The database ID still identifies the original mania record. Let its importer decode the .osr first;
         // exports and requests made by mania itself must continue to see the original score.
-        if (scoreInfo is not ScoreInfo requested || !isBmsScore(requested) || __result?.ScoreInfo.Ruleset.OnlineID != 3)
+        if (scoreInfo is not ScoreInfo requested || !isBmsScore(requested) || __result?.ScoreInfo.Ruleset.OnlineID != Mania7KBeatmapConverter.RULESET_ONLINE_ID)
             return;
 
         if (__result.ScoreInfo.ID != requested.ID || requested.BeatmapInfo == null || __result.Replay.Frames.Count == 0)
@@ -221,14 +223,14 @@ public static class BmsReplayPatcher
             return;
         }
 
-        if (__result.ScoreInfo.Mods.Any(mod => mod.Acronym is "HO" or "NR" or "EZ" or "HR" || mod is osu.Game.Rulesets.Mods.ModRandom { Seed.Value: null }))
+        if (!ManiaScoreConversion.SupportsReplay(__result.ScoreInfo))
         {
             BmsLogger.Log("This mania replay uses a chart or judgement modifier that BMS cannot reproduce.", LogLevel.Important);
             __result = null;
             return;
         }
 
-        __result = BmsManiaReplay.Convert(__result, requested, ___beatmaps().GetWorkingBeatmap(requested.BeatmapInfo).Beatmap);
+        __result = ManiaScoreConversion.ConvertReplay(__result, requested, ___beatmaps().GetWorkingBeatmap(requested.BeatmapInfo).Beatmap);
     }
 
     private static bool getDatabasedScorePrefix(IScoreInfo originalScoreInfo, ScoreManager __instance, ref ScoreInfo __result)

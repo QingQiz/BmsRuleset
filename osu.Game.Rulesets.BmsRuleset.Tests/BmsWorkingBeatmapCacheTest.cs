@@ -180,7 +180,6 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
 
             var working = new BmsWorkingBeatmap(new StubWorkingBeatmap(audio, new BmsBeatmap(), directory), audio);
             previewTrack = (BmsPreviewTrack)working.LoadTrack();
-            Assert.That(previewTrack, Is.TypeOf<BmsEventPreviewTrack>());
             previewTrack.Start();
         });
 
@@ -192,7 +191,7 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
             };
 
             Child = gameplayClock;
-            gameplayClock.Add(drawableRuleset = new BmsDrawableRuleset(new BmsRuleset(), new BmsBeatmap()));
+            gameplayClock.Add(drawableRuleset = new BmsDrawableRuleset(new BmsRuleset(), new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K }));
         });
 
         AddUntilStep("preview clock remains in preview mode during loading", () =>
@@ -249,7 +248,7 @@ public partial class BmsWorkingBeatmapCacheTest : OsuTestScene
             };
 
             Child = gameplayClock;
-            gameplayClock.Add(drawableRuleset = new BmsDrawableRuleset(new BmsRuleset(), new BmsBeatmap()));
+            gameplayClock.Add(drawableRuleset = new BmsDrawableRuleset(new BmsRuleset(), new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K }));
         });
 
         AddUntilStep("single-file preview continues during loading", () =>

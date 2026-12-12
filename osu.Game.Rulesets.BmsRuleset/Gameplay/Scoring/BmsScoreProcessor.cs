@@ -42,6 +42,9 @@ public partial class BmsScoreProcessor : ScoreProcessor
     internal ScoreState EngineScore { get; private set; } = new();
     private bool engineCompleted;
 
+    /// <summary>Engine counts are authoritative only during synchronous projection, not when a spectator header replaces framework statistics.</summary>
+    private bool projectingScore;
+
     internal void ApplyEngineState(SessionFrame frame)
     {
         ApplyEngineScore(frame.Score);
@@ -51,9 +54,13 @@ public partial class BmsScoreProcessor : ScoreProcessor
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "updateScore")]
     private static extern void updateScore(ScoreProcessor processor);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "updateRank")]
+    private static extern void updateRank(ScoreProcessor processor);
+
     internal BmsEngineChart EngineChart { get; private set; } = null!;
     private readonly List<BmsJudgementEvent> judgementEvents = [];
-    private readonly List<TimingHitEventEntry> timingHitEventEntries = [];
+    /// <summary>Actual song times in milliseconds, including the original press time of empty inputs.</summary>
+    private readonly List<double> timingTimes = [];
     private readonly List<HitEvent> timingHitEvents = [];
 
     public IReadOnlyList<BmsJudgementEvent> JudgementEvents => judgementEvents;
@@ -80,35 +87,38 @@ public partial class BmsScoreProcessor : ScoreProcessor
     public override void ApplyBeatmap(IBeatmap beatmap)
     {
         EngineChart = new BmsEngineChart((BmsBeatmap)beatmap, profile);
-        // Only the active playable conversion publishes framework windows; rating and practice compilation are read-only.
+        // Bind only the playable conversion. Per-note ordering wrappers can share the same immutable timing table.
+        var windows = new Dictionary<(TimingWindows Head, long Deadline), HitWindows>();
         foreach (var note in EngineChart.Objects)
-            note.HitWindows = profile.CreateHitWindows(note, EngineChart.TimingFor(note), NoteParts.HEAD);
+        {
+            var timing = EngineChart.TimingFor(note);
+            var key = (timing.HeadWindows, timing.HeadDeadline);
+            if (!windows.TryGetValue(key, out var head))
+                windows.Add(key, head = profile.CreateHitWindows(note, timing, NoteParts.HEAD));
+            note.HitWindows = head;
+        }
+
         base.ApplyBeatmap(beatmap);
     }
 
-    public override int GetBaseScoreForResult(HitResult result) => profile.AccuracyValue(result);
+    public override int GetBaseScoreForResult(HitResult result) => (int)(profile.ValueFor(result)?.Accuracy ?? 0);
 
     public override ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results)
-        => profile.RankFromScore(accuracy, results);
+        => projectingScore && ReferenceEquals(results, ScoreResultCounts)
+            ? profile.RankFromScore(accuracy, EngineScore.ResultCounts)
+            : profile.RankFromScore(accuracy, results);
 
     public override double AccuracyCutoffFromRank(ScoreRank rank) => profile.AccuracyCutoffFromRank(rank);
 
-    public void RegisterNonConsumingJudgement(HitResult result, double eventTime, double expectedTime, int column, RhythmEngine.Core.JudgementResult engineResult)
+    public void RegisterNonConsumingJudgement(HitResult result, double eventTime, double expectedTime, RhythmEngine.Core.JudgementResult engineResult)
     {
         ApplyEngineScore(engineResult.Score);
         StatisticsVersion++;
-        var source = new BmsJudgementSource(eventTime, column,
-            profile.EventKind(engineResult.Event) == GameplayEventKind.NonConsumingHit
-                ? BmsJudgementSourceKind.NonConsumingHit
-                : BmsJudgementSourceKind.EmptyInput);
-        var observation = new BmsTimingObservation(BmsTimingObservationKind.Note, expectedTime, eventTime, 1, result);
-        var judgementEvent = new BmsJudgementEvent(source, result, [observation]);
+        var judgement = engineResult.Event;
+        var judgementEvent = BmsJudgementEvent.FromInput(EngineChart.Rules.EventKind(judgement), result, eventTime, expectedTime, judgement);
         addJudgementEvent(judgementEvent);
-
         if (!IsRebuildingReplay)
-        {
-            NonConsumingJudgementRegistered?.Invoke(observation);
-        }
+            NonConsumingJudgementRegistered?.Invoke(judgementEvent.TimingObservations[0]);
     }
 
     /// <summary>
@@ -124,7 +134,7 @@ public partial class BmsScoreProcessor : ScoreProcessor
             SuppressPenalty = suppressPenalty,
             EngineResult = engineResult,
         };
-        result.SetTiming(endpointResult.ApplicationTime ?? endpointResult.EventTime, endpointResult.GameplayRate);
+        result.SetTiming(endpointResult.ApplicationTime, endpointResult.GameplayRate);
         ApplyResult(result);
         return result;
     }
@@ -153,24 +163,25 @@ public partial class BmsScoreProcessor : ScoreProcessor
         if (storeResults)
         {
             EngineScore = EngineScore with { Score = EngineChart.MaximumScore };
-            foreach (var (result, count) in EngineChart.Chart.Notes.SelectMany(profile.MaximumAuxiliaryResults))
+            var plan = EngineChart.Chart.ScorePlan;
+            HighestCombo.Value = plan.MaximumCombo;
+            foreach (var tick in plan.Ticks)
             {
-                ScoreResultCounts[result] = ScoreResultCounts.GetValueOrDefault(result) + count;
-                if (result.AffectsCombo())
-                    HighestCombo.Value += count;
+                var result = profile.HitResultFor(tick.Result);
+                ScoreResultCounts[result] = ScoreResultCounts.GetValueOrDefault(result) + tick.Count;
             }
 
             var statistics = GetScoreProcessorStatistics();
-            statistics.BaseScore = statistics.MaximumBaseScore = EngineChart.Chart.ScorePlan.MaximumAccuracy;
+            statistics.BaseScore = statistics.MaximumBaseScore = plan.MaximumAccuracy;
             SetScoreProcessorStatistics(statistics);
         }
 
         base.Reset(storeResults);
-        EngineScore = EngineChart.Score.InitialState;
+        EngineScore = EngineChart.Configuration.Score.InitialState;
         engineCompleted = false;
         TotalScoreWithoutMods.Value = 0;
         judgementEvents.Clear();
-        timingHitEventEntries.Clear();
+        timingTimes.Clear();
         timingHitEvents.Clear();
         StatisticsVersion++;
     }
@@ -202,6 +213,7 @@ public partial class BmsScoreProcessor : ScoreProcessor
         if (ReferenceEquals(EngineScore, state))
             return;
 
+        var countsChanged = !ReferenceEquals(EngineScore.ResultCounts, state.ResultCounts);
         EngineScore = state;
         StatisticsVersion++;
         Combo.Value = state.Combo;
@@ -221,7 +233,19 @@ public partial class BmsScoreProcessor : ScoreProcessor
                 ScoreResultCounts[result] = ScoreResultCounts.GetValueOrDefault(result) + count;
         }
 
-        updateScore(this);
+        projectingScore = true;
+        try
+        {
+            var previousAccuracy = Accuracy.Value;
+            updateScore(this);
+            // Accuracy.ValueChanged normally refreshes rank, but a mine can disqualify a perfect grade without changing accuracy.
+            if (countsChanged && Accuracy.Value == previousAccuracy)
+                updateRank(this);
+        }
+        finally
+        {
+            projectingScore = false;
+        }
     }
 
     protected override void RemoveScoreChange(JudgementResult result)
@@ -230,7 +254,7 @@ public partial class BmsScoreProcessor : ScoreProcessor
     protected override HitEvent CreateHitEvent(JudgementResult result)
     {
         var frameworkEvent = base.CreateHitEvent(result);
-        var judgementEvent = createJudgementEvent(result);
+        var judgementEvent = createJudgementEvent((BmsJudgementResult)result);
         var timingHitEvent = addJudgementEvent(judgementEvent, result.HitObject);
 
         if (judgementEvent.SuppressPenalty)
@@ -263,11 +287,6 @@ public partial class BmsScoreProcessor : ScoreProcessor
     private HitEvent? addJudgementEvent(BmsJudgementEvent judgementEvent, HitObject? sourceHitObject = null)
     {
         judgementEvents.Add(judgementEvent);
-        return addTimingHitEvents(judgementEvent, sourceHitObject);
-    }
-
-    private HitEvent? addTimingHitEvents(BmsJudgementEvent judgementEvent, HitObject? sourceHitObject)
-    {
         if (judgementEvent.SuppressPenalty)
             return null;
 
@@ -282,10 +301,18 @@ public partial class BmsScoreProcessor : ScoreProcessor
                 ? sourceHitObject
                 : BmsJudgementEventProjection.CreateTimingHitObject(judgementEvent.Source, observation);
 
-            timingHitEventEntries.Insert(insertionIndex, new TimingHitEventEntry(observation, hitObject));
-            timingHitEvents.Insert(insertionIndex, createTimingHitEvent(insertionIndex));
-            lastTimingHitEvent = timingHitEvents[insertionIndex];
-            repairNextTimingHitEvent(insertionIndex);
+            var previous = insertionIndex == 0 ? null : timingHitEvents[insertionIndex - 1].HitObject;
+            var hit = BmsJudgementEventProjection.CreateTimingHitEvent(observation, hitObject, previous);
+            timingTimes.Insert(insertionIndex, observation.ActualTime);
+            timingHitEvents.Insert(insertionIndex, hit);
+            lastTimingHitEvent = hit;
+
+            // A late LN head changes only its immediate successor's predecessor.
+            if (insertionIndex + 1 < timingHitEvents.Count)
+            {
+                var next = timingHitEvents[insertionIndex + 1];
+                timingHitEvents[insertionIndex + 1] = new HitEvent(next.TimeOffset, next.GameplayRate, next.Result, next.HitObject, hitObject, next.Position);
+            }
         }
 
         return lastTimingHitEvent;
@@ -293,18 +320,18 @@ public partial class BmsScoreProcessor : ScoreProcessor
 
     private int findTimingInsertionIndex(double actualTime)
     {
-        if (timingHitEventEntries.Count == 0 || timingHitEventEntries[^1].Observation.ActualTime <= actualTime)
-            return timingHitEventEntries.Count;
+        if (timingTimes.Count == 0 || timingTimes[^1] <= actualTime)
+            return timingTimes.Count;
 
         var low = 0;
-        var high = timingHitEventEntries.Count;
+        var high = timingTimes.Count;
 
         // Match OrderBy's stable ordering by placing equal-time observations after existing entries.
         while (low < high)
         {
             var middle = low + (high - low) / 2;
 
-            if (timingHitEventEntries[middle].Observation.ActualTime <= actualTime)
+            if (timingTimes[middle] <= actualTime)
                 low = middle + 1;
             else
                 high = middle;
@@ -313,52 +340,16 @@ public partial class BmsScoreProcessor : ScoreProcessor
         return low;
     }
 
-    private HitEvent createTimingHitEvent(int index)
+    private static BmsJudgementEvent createJudgementEvent(BmsJudgementResult result)
     {
-        var entry = timingHitEventEntries[index];
-        return BmsJudgementEventProjection.CreateTimingHitEvent(entry.Observation, entry.HitObject,
-            index == 0 ? null : timingHitEvents[index - 1].HitObject);
-    }
-
-    private void repairNextTimingHitEvent(int index)
-    {
-        var nextIndex = index + 1;
-
-        if (nextIndex < timingHitEvents.Count)
-            timingHitEvents[nextIndex] = createTimingHitEvent(nextIndex);
-    }
-
-    private static BmsJudgementEvent createJudgementEvent(JudgementResult result)
-    {
-        if (result is BmsLongNoteJudgementResult longNoteResult)
+        if (result is BmsLongNoteJudgementResult hold)
         {
-            var source = longNoteResult.EndpointResults[0].Source;
-            var observations = longNoteResult.EndpointResults.Select(endpoint => new BmsTimingObservation(
-                endpoint.Kind == BmsLongNoteEndpointKind.Head
-                    ? BmsTimingObservationKind.LongNoteHead
-                    : BmsTimingObservationKind.LongNoteTail,
-                endpoint.ExpectedTime,
-                endpoint.EventTime,
-                endpoint.GameplayRate,
-                endpoint.Result)).ToArray();
-
-            return new BmsJudgementEvent(
-                BmsJudgementSource.From(longNoteResult.EndpointResults.Count > 1 ? source : result.HitObject),
-                result.Type,
-                observations,
-                longNoteResult.SuppressPenalty);
+            var endpoints = hold.EndpointResults;
+            return BmsJudgementEvent.FromHold(BmsJudgementSource.From(endpoints.Count > 1 ? endpoints[0].Source : result.HitObject),
+                result.Type, endpoints, hold.SuppressPenalty);
         }
 
-        var expectedTime = result.HitObject.GetEndTime();
-        return new BmsJudgementEvent(BmsJudgementSource.From(result.HitObject), result.Type,
-        [
-            new BmsTimingObservation(
-                BmsTimingObservationKind.Note,
-                expectedTime,
-                result is BmsJudgementResult bms ? bms.EventTime : expectedTime + result.TimeOffset,
-                result.GameplayRate,
-                result.Type),
-        ], result is BmsJudgementResult { SuppressPenalty: true });
+        return BmsJudgementEvent.FromNote(result.HitObject, result.Type, result.EventTime, result.GameplayRate, result.EngineResult!.Event);
     }
 
     private class JudgementOrderComparer : IComparer<HitObject>
@@ -382,8 +373,4 @@ public partial class BmsScoreProcessor : ScoreProcessor
             return 0;
         }
     }
-
-    private readonly record struct TimingHitEventEntry(
-        BmsTimingObservation Observation,
-        HitObject HitObject);
 }

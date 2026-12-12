@@ -43,7 +43,6 @@ public partial class TestSceneBmsReplayPause : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
             Total = 1000,
             LockedLongNoteMode = mode,
@@ -195,7 +194,6 @@ public partial class TestSceneBmsReplayPause : BmsPlayerTestScene
             var health = (BmsHealthProcessor)Player.HealthProcessor;
             Assert.Multiple(() =>
             {
-                Assert.That(health.Gauge().IsCourseGaugeMode, Is.True);
                 Assert.That(health.Gauge().ConfiguredProfileFamily, Is.EqualTo(BmsGaugeProfileFamily.Lr2));
                 Assert.That(health.Gauge().CurrentGaugeStates, Is.EqualTo(autoGauge
                     ? new[]

@@ -12,7 +12,6 @@ public sealed record BmsParseResult(
     double? Total,
     BmsTimingMap TimingMap,
     BmsLayoutVariant LayoutVariant,
-    int TotalColumns,
     IReadOnlyDictionary<int, BmsSampleDefinition> SampleDefinitions,
     IReadOnlyList<BmsSampleEvent> BackgroundSampleEvents,
     IReadOnlyList<BmsParsedHitObject> HitObjects,

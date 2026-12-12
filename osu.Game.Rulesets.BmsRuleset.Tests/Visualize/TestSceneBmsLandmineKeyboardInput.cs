@@ -37,7 +37,7 @@ public partial class TestSceneBmsLandmineKeyboardInput : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 240,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 240,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects = [new BmsLongNote { Kind = KeyNoteKind.SustainHold, StartTime = 3000, Duration = 2000, Column = 1 },
                 new BmsLandmine { StartTime = 3201, Column = 2, LandmineDamagePercent = 10 },
@@ -108,7 +108,7 @@ public partial class TestSceneBmsLandmineKeyboardInput : BmsPlayerTestScene
                 Assert.That(events.Select(e => e.Source.Kind), Is.EqualTo(expectedMine
                     ? new[] { BmsJudgementSourceKind.LongNote, BmsJudgementSourceKind.Landmine } : [BmsJudgementSourceKind.LongNote]));
                 Assert.That(events.Select(e => e.Source.Column), Is.EqualTo(expectedMine ? new[] { 1, 2 } : [1]));
-                Assert.That(events.All(e => !e.SuppressPenalty && e.TimingObservations.Count == 1), Is.True);
+                Assert.That(events.All(e => !e.SuppressPenalty && e.TimingObservations.Length == 1), Is.True);
                 Assert.That(events.Select(e => e.TimingObservations.Single().ActualTime), Is.EqualTo(expectedMine ? new[] { 3000d, 3201 } : [3000d]));
                 Assert.That(events.Select(e => e.TimingObservations.Single().TimeOffset), Is.All.EqualTo(0));
             });

@@ -106,7 +106,7 @@ public partial class BmsHitErrorMeter : HitErrorMeter
     private double floatingAverageOffset;
     private bool averageUpdatePending;
     private BmsScoreProcessor? scoreProcessor;
-    private IBmsGameplayEvents? gameplayEvents;
+    private BmsGameplayEvents? gameplayEvents;
 
     private Triangle arrow = null!;
     private Box background = null!;
@@ -298,7 +298,9 @@ public partial class BmsHitErrorMeter : HitErrorMeter
             return;
         }
 
-        processObservation(judgement.TimeOffset, judgement.Type);
+        // Framework time also drives rewind and may be clamped to a different window than the judged one.
+        var offset = (judgement as BmsJudgementResult)?.EngineResult?.Event.Offset / 1000.0 ?? judgement.TimeOffset;
+        processObservation(offset, judgement.Type);
     }
 
     private void processObservation(double offset, HitResult result, bool isRelease = false)

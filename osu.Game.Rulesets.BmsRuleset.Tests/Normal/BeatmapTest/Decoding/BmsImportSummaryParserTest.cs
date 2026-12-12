@@ -188,7 +188,7 @@ public class BmsImportSummaryParserTest
             Assert.That(summary.Metadata.Total, Is.EqualTo(parsed.Total));
             Assert.That(summary.Metadata.PlayLevel, Is.EqualTo(parsed.PlayLevel));
             Assert.That(summary.Metadata.LockedLongNoteMode, Is.EqualTo(parsed.LockedLongNoteMode));
-            Assert.That(summary.Metadata.KeyCount, Is.EqualTo(parsed.TotalColumns));
+            Assert.That(summary.Metadata.LayoutVariant, Is.EqualTo(parsed.LayoutVariant));
             Assert.That(summary.TotalObjectCount, Is.EqualTo(parsed.HitObjects.Count));
             Assert.That(summary.EndTimeObjectCount, Is.EqualTo(parsed.HitObjects.Count(n => n.IsLongNote)));
             Assert.That(summary.ScratchObjectCount, Is.EqualTo(parsed.HitObjects.Count(n => BmsLayout.IsScratchColumn(n.Column, parsed.LayoutVariant))));

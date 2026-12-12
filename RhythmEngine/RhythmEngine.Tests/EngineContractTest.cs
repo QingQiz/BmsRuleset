@@ -43,7 +43,7 @@ public class EngineContractTest
         var hit = new ResultId("hit");
         var miss = new ResultId("miss");
         var rule = new TapRule(new TapConfiguration(new TimingWindows([new(hit, -30000, 30000), new(empty, -500000, -30001)]),
-            30000, miss, NonResolvingResults: [empty]));
+            30000, miss, EmptyInput: new EmptyInputPolicy([empty])));
         var session = new JudgementSession(new Chart(1, [new ChartNote(7, 0, 1000000, 1000000, rule)], []), configuration());
         var early = session.AdvanceTo(700000,
         [
@@ -173,6 +173,15 @@ public class EngineContractTest
         var batch = session.AdvanceTo(970_000, [new InputEvent(970_000, 0, true)]);
 
         Assert.That(batch.Transitions.Select(t => t.After.Id), Is.EqualTo([7, 5]));
+    }
+
+    [Test]
+    public void ChartRejectsDuplicateNoteAndScoringKeys()
+    {
+        var note = new ChartNote(7, 0, 1_000_000, 1_000_000, tapRule());
+        var opportunity = new ScoringOpportunity(note.Id, NoteParts.TAP, 3);
+        Assert.Throws<ArgumentException>(() => _ = new Chart(1, [note, note with { StartTime = 2_000_000, EndTime = 2_000_000 }], []));
+        Assert.Throws<ArgumentException>(() => _ = new Chart(1, [note], [opportunity, opportunity with { MaximumAccuracy = 1 }]));
     }
 
     [Test]

@@ -38,7 +38,7 @@ public partial class BmsPreviewTrackTest
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "blocked.wav"), TimeSpan.FromSeconds(1));
             BmsPcmTestHelpers.WritePcmWave(Path.Combine(directory, "next.wav"), TimeSpan.FromSeconds(1));
             preparationProbe = new PreviewPreparationProbe();
-            previous = new BmsEventPreviewTrack(_ => BmsEventPreviewTimeline.CreateSingleFile("blocked.wav"), directory, audio);
+            previous = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.CreateSingleFile("blocked.wav")], directory, audio);
             audio.AddItem(previous);
             _ = previous.StartAsync();
         });
@@ -48,7 +48,7 @@ public partial class BmsPreviewTrackTest
         {
             stop = previous.StopAsync();
             previous.Dispose();
-            next = new BmsEventPreviewTrack(_ => BmsEventPreviewTimeline.CreateSingleFile("next.wav"), directory, audio);
+            next = new BmsPreviewTrack([_ => BmsEventPreviewTimeline.CreateSingleFile("next.wav")], directory, audio);
             audio.AddItem(next);
             _ = next.StartAsync();
         });

@@ -40,7 +40,7 @@ public partial class TestSceneBmsBeatorajaHcnFrameOrder : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = total,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = total,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects = [new BmsLongNote { Kind = KeyNoteKind.SustainHold, StartTime = 3000, Duration = 2000, Column = hcnColumn },
                 new BmsNote { StartTime = released ? 3203 : 3350, Column = hcnColumn == 1 ? 2 : 1 },

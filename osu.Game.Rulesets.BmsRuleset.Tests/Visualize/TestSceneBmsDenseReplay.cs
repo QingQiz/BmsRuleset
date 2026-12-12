@@ -17,7 +17,6 @@ using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
@@ -63,7 +62,7 @@ public partial class TestSceneBmsDenseReplay : BmsPlayerTestScene
 
     protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
     {
-        var chart = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 3 };
+        var chart = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 3 };
         // The engine uses integral microseconds; keep distinct presses representable in its time domain.
         for (var i = 0; i < note_count; i++)
             chart.HitObjects.Add(new BmsNote { StartTime = 3000 + i * 0.001, Column = i % 8 });
@@ -141,7 +140,7 @@ public partial class TestSceneBmsDenseReplay : BmsPlayerTestScene
             foreach (var entry in Playfield.Stage.Columns.SelectMany(c => c.HitObjectContainer.Entries))
             {
                 var note = (BmsNote)entry.HitObject;
-                var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, note.Column, BmsEngineRules.RateFor(note), false);
+                var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, note.Column, BmsTestJudgements.RateFor(note), false);
                 Assert.That(entry.LifetimeStart, Is.LessThanOrEqualTo(note.StartTime - table.FastWindowFor(HitResult.Miss)));
             }
         });
@@ -440,7 +439,7 @@ public partial class TestSceneBmsDenseReplay : BmsPlayerTestScene
         seek(2999);
         AddStep("burst does not construct skin trees on the update thread", () =>
         {
-            var column = (BmsColumn)Playfield.Stage.Columns[1];
+            var column = Playfield.Stage.Columns[1];
             var pools = column.ChildrenOfType<DrawablePool<BmsHitExplosion>>().ToArray();
             var count = pools.Sum(p => p.CurrentPoolSize);
             for (var i = 0; i < note_count / 8; i++)
@@ -461,7 +460,7 @@ public partial class TestSceneBmsDenseReplay : BmsPlayerTestScene
         seek(0);
         AddStep("capture idle pulse skin and reload source", () =>
         {
-            var pool = ((BmsColumn)Playfield.Stage.Columns[1]).ChildrenOfType<DrawablePool<BmsHitExplosion>>().First();
+            var pool = Playfield.Stage.Columns[1].ChildrenOfType<DrawablePool<BmsHitExplosion>>().First();
             var pulse = pool.Get();
             skin = pulse.ChildrenOfType<BmsCachedSkinnableDrawable>().Single();
             previous = skin.Drawable;

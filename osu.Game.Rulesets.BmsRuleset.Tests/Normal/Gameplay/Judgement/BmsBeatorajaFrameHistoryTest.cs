@@ -147,7 +147,7 @@ public class BmsBeatorajaFrameHistoryTest
             var note = new BmsLongNote { Kind = KeyNoteKind.SustainHold, StartTime = 1000, Duration = 2000, Column = 1 };
             var beatmap = new BmsBeatmap
             {
-                LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2,
+                LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2,
                 Total = 12, LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
                 HitObjects = [note, new BmsNote { StartTime = 10000, Column = 1 }],
             };

@@ -106,7 +106,7 @@ public partial class BmsCourseSessionTest
         var session = createSession();
 
         session.BeginCurrentStage();
-        session.AbortCurrentStage(createScore(false, 1000), BmsTestHealth.ToState(gaugeStates(0.3)));
+        session.AbortCurrentStage(createScore(false, 1000), BmsTestHealth.CourseSnapshot(gaugeStates(0.3)));
 
         Assert.Multiple(() =>
         {
@@ -123,7 +123,7 @@ public partial class BmsCourseSessionTest
         var session = createSession();
 
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(true, 2000), BmsTestHealth.ToState(gaugeStates(0.6)));
+        session.CompleteCurrentStage(createScore(true, 2000), BmsTestHealth.CourseSnapshot(gaugeStates(0.6)));
         session.AbortAfterStageResult();
 
         Assert.Multiple(() =>
@@ -155,7 +155,7 @@ public partial class BmsCourseSessionTest
     {
         var session = createSession(mods: [new BmsModAutoGauge()], gaugeType: BmsGaugeType.ExHardClass);
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(true), BmsTestHealth.ToState([
+        session.CompleteCurrentStage(createScore(true), BmsTestHealth.CourseSnapshot([
             new BmsGaugeStateSnapshot(BmsGaugeType.ExHardClass, 0, true),
             new BmsGaugeStateSnapshot(BmsGaugeType.ExClass, 0.42, false),
             new BmsGaugeStateSnapshot(BmsGaugeType.Class, 0.81, false),
@@ -186,7 +186,6 @@ public partial class BmsCourseSessionTest
 
         Assert.Multiple(() =>
         {
-            Assert.That(healthProcessor.Gauge().IsCourseGaugeMode, Is.True);
             Assert.That(healthProcessor.Gauge().CurrentGaugeStates.Select(state => state.GaugeType), Is.EqualTo(
             [
                 BmsGaugeType.ExHardClass,
@@ -203,7 +202,7 @@ public partial class BmsCourseSessionTest
         var session = createSession();
 
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(true), BmsTestHealth.ToState(gaugeStates(0.5)));
+        session.CompleteCurrentStage(createScore(true), BmsTestHealth.CourseSnapshot(gaugeStates(0.5)));
         session.RequestAdvance();
         session.AbortAfterStageResult();
 
@@ -223,7 +222,7 @@ public partial class BmsCourseSessionTest
         ];
 
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(true), BmsTestHealth.ToState(states));
+        session.CompleteCurrentStage(createScore(true), BmsTestHealth.CourseSnapshot(states));
 
         Assert.That(session.CourseGauges(), Is.EqualTo(states));
     }
@@ -237,7 +236,7 @@ public partial class BmsCourseSessionTest
         healthProcessor.Health.ValueChanged += change => observedHealth.Add(change.NewValue);
 
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(true), BmsTestHealth.ToState(gaugeStates(0.42)));
+        session.CompleteCurrentStage(createScore(true), BmsTestHealth.CourseSnapshot(gaugeStates(0.42)));
         session.RequestAdvance();
         session.Advance();
         session.Mods.OfType<BmsModClassGauge>().Single().ApplyToHealthProcessor(healthProcessor);
@@ -632,7 +631,7 @@ public partial class BmsCourseSessionTest
             new BmsGaugeStateSnapshot(BmsGaugeType.Class, 0.81, false),
         ];
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(score, BmsTestHealth.ToState(states));
+        session.CompleteCurrentStage(score, BmsTestHealth.CourseSnapshot(states));
 
         Assert.That(session.CurrentStage.Score, Is.Not.SameAs(score));
         Assert.That(session.CurrentStage.Score!.TotalScore, Is.EqualTo(score.TotalScore));
@@ -765,7 +764,7 @@ public partial class BmsCourseSessionTest
         var session = createSession(mods: [new BmsModClassGauge()]);
         var firstStage = session.Mods.OfType<BmsModClassGauge>().Single();
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(true), BmsTestHealth.ToState(gaugeStates(0.42)));
+        session.CompleteCurrentStage(createScore(true), BmsTestHealth.CourseSnapshot(gaugeStates(0.42)));
         session.RequestAdvance();
         session.Advance();
 
@@ -787,7 +786,7 @@ public partial class BmsCourseSessionTest
         var session = createSession(mods: [new BmsModAutoGauge()], gaugeType: BmsGaugeType.ExHardClass);
         var firstStage = session.Mods.OfType<BmsModAutoGauge>().Single();
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(true), BmsTestHealth.ToState([
+        session.CompleteCurrentStage(createScore(true), BmsTestHealth.CourseSnapshot([
             new BmsGaugeStateSnapshot(BmsGaugeType.ExHardClass, 0, true),
             new BmsGaugeStateSnapshot(BmsGaugeType.ExClass, 0.42, false),
             new BmsGaugeStateSnapshot(BmsGaugeType.Class, 0.81, false),
@@ -826,7 +825,7 @@ public partial class BmsCourseSessionTest
         var session = createSession();
 
         session.BeginCurrentStage();
-        session.FailCurrentStage(createScore(false, 654321), BmsTestHealth.ToState(gaugeStates(0, true)));
+        session.FailCurrentStage(createScore(false, 654321), BmsTestHealth.CourseSnapshot(gaugeStates(0, true)));
 
         Assert.Multiple(() =>
         {
@@ -846,7 +845,7 @@ public partial class BmsCourseSessionTest
         var session = createSession(stageCount);
 
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(false, 100), BmsTestHealth.ToState(gaugeStates(0, true)));
+        session.CompleteCurrentStage(createScore(false, 100), BmsTestHealth.CourseSnapshot(gaugeStates(0, true)));
 
         Assert.Multiple(() =>
         {
@@ -868,7 +867,7 @@ public partial class BmsCourseSessionTest
         var session = createSession(1);
 
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(createScore(true), BmsTestHealth.ToState(gaugeStates(0.75)));
+        session.CompleteCurrentStage(createScore(true), BmsTestHealth.CourseSnapshot(gaugeStates(0.75)));
 
         Assert.That(session.Status, Is.EqualTo(BmsCourseStatus.Passed));
         Assert.That(session.CurrentStage.Status, Is.EqualTo(BmsCourseStageStatus.Passed));
@@ -882,7 +881,7 @@ public partial class BmsCourseSessionTest
         var score = createScore(true, 123456);
 
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(score, BmsTestHealth.ToState(gaugeStates(0.42)));
+        session.CompleteCurrentStage(score, BmsTestHealth.CourseSnapshot(gaugeStates(0.42)));
 
         Assert.Multiple(() =>
         {

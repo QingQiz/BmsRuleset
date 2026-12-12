@@ -1,4 +1,5 @@
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
@@ -7,14 +8,13 @@ using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Rulesets.Scoring;
-using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Result.Statistic;
 
 [TestFixture]
 public class BmsJudgementEventConsumerTest
 {
-    private static (ScoreInfo Score, BmsJudgementEvent[] Events) createStandardLongNoteScore(HitResult result)
+    private static (List<HitEvent> Timing, List<HitEvent> Scoring) createStandardLongNoteScore(HitResult result)
     {
         var longNote = new BmsLongNote { StartTime = 1000, Duration = 500, Column = 1 };
         BmsJudgementEvent[] events =
@@ -25,17 +25,12 @@ public class BmsJudgementEventConsumerTest
                 new BmsTimingObservation(BmsTimingObservationKind.LongNoteTail, 1500, 1519, 1, result),
             ]),
         ];
-        var score = new ScoreInfo
-        {
-            Passed = true, HitEvents = BmsJudgementEventProjection.CreateTimingHitEvents(events)
-        };
-        return (score, events);
+        return BmsJudgementEventProjection.Project(events, 0);
     }
 
     private static BmsBeatmap createBeatmap() => new()
     {
         LayoutVariant = BmsLayoutVariant.Bme7K,
-        TotalColumns = 8,
         Total = 200,
         HitObjects =
         {
@@ -48,12 +43,12 @@ public class BmsJudgementEventConsumerTest
     public void TestTimingProjectionMarksLongNoteRelease()
     {
         var score = createStandardLongNoteScore(HitResult.Great);
-        var data = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, createBeatmap(), score.Score.HitEvents).Scatter;
+        var data = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, createBeatmap(), score.Timing).Scatter;
 
         Assert.Multiple(() =>
         {
-            Assert.That(score.Score.HitEvents[0].HitObject, Is.TypeOf<BmsNote>());
-            Assert.That(score.Score.HitEvents[1].HitObject, Is.TypeOf<BmsLongNoteTailHitObject>());
+            Assert.That(score.Timing[0].HitObject, Is.TypeOf<BmsNote>());
+            Assert.That(score.Timing[1].HitObject, Is.TypeOf<BmsLongNoteTailHitObject>());
             Assert.That(data.Overall.Points.Select(point => point.IsRelease), Is.EqualTo([false, true]));
         });
     }
@@ -62,8 +57,7 @@ public class BmsJudgementEventConsumerTest
     public void TestTimelineUsesCanonicalResultAndBothTimingObservations()
     {
         var score = createStandardLongNoteScore(HitResult.Great);
-        var data = BmsTimelineStatistic.CreateData(BmsGameplayProfile.INSTANCE, createBeatmap(), score.Score.HitEvents,
-            BmsJudgementEventProjection.CreateScoringHitEvents(score.Events));
+        var data = BmsTimelineStatistic.CreateData(BmsGameplayProfile.INSTANCE, createBeatmap(), score.Timing, score.Scoring);
 
         Assert.Multiple(() =>
         {

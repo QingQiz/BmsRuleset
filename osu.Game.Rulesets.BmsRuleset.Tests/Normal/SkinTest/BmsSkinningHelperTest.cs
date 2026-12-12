@@ -286,7 +286,6 @@ public class BmsSkinningHelperTest
         var transformer = new BmsLegacySkinTransformer(skin, new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         });
         var factory = ((IBmsGameplaySkinDrawableSource)transformer).GetDrawableFactory(
             new BmsSkinComponentLookup(BmsSkinComponents.HitExplosion, BmsLayoutVariant.Bme7K, 1));
@@ -354,7 +353,6 @@ public class BmsSkinningHelperTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsLongNote { Column = 1, StartTime = 1000, Duration = 500 },
@@ -444,7 +442,6 @@ public class BmsSkinningHelperTest
         var transformer = new BmsLegacySkinTransformer(skin, new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         });
 
         var noteFactory = ((IBmsGameplaySkinDrawableSource)transformer).GetDrawableFactory(
@@ -469,7 +466,6 @@ public class BmsSkinningHelperTest
         var transformer = new BmsLegacySkinTransformer(skin, new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         });
 
         Assert.DoesNotThrow(() =>
@@ -493,7 +489,6 @@ public class BmsSkinningHelperTest
         var transformer = new BmsLegacySkinTransformer(skin, new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         });
         var factory = ((IBmsGameplaySkinDrawableSource)transformer).GetDrawableFactory(
             new BmsSkinComponentLookup(BmsSkinComponents.Note, BmsLayoutVariant.Bme7K, 1));

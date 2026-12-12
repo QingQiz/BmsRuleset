@@ -79,7 +79,7 @@ public class BmsHitWindowsTest
     private static HitWindows createWindows(int rank = 2, BmsLayoutVariant layout = BmsLayoutVariant.Bme7K,
                                             int column = 1, double? exRank = null)
     {
-        var beatmap = new BmsBeatmap { Rank = rank, LayoutVariant = layout, TotalColumns = BmsLayout.GetTotalColumns(layout) };
+        var beatmap = new BmsBeatmap { Rank = rank, LayoutVariant = layout };
         var note = new BmsNote { Beatmap = beatmap, Column = column, ExRank = exRank };
         beatmap.HitObjects.Add(note);
         note.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);

@@ -65,7 +65,6 @@ public partial class TestSceneBmsCautionAutoplay : BmsPlayerTestScene
         var fresh = new BmsBeatmap
         {
             LayoutVariant = src.LayoutVariant,
-            TotalColumns = src.TotalColumns,
             Rank = src.Rank,
             Total = src.Total,
             TimingMap = src.TimingMap,

@@ -62,7 +62,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects = { source },
         };
@@ -90,7 +89,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             LockedLongNoteMode = BmsLongNoteMode.ChargeNote,
             HitObjects = { source },
         };
@@ -117,7 +115,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             LockedLongNoteMode = BmsLongNoteMode.ChargeNote,
             HitObjects = { source },
         };
@@ -147,7 +144,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             LockedLongNoteMode = BmsLongNoteMode.ChargeNote,
             HitObjects = { source },
         };
@@ -164,7 +160,7 @@ public class BmsLongNoteJudgementTest
     [Test]
     public void TestFastReleaseBeforeTailWindowIsPoor()
     {
-        var tail = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 3, tail: true);
+        var tail = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 3, tail: true);
 
         Assert.That(tail.HitAt(-500), Is.EqualTo(HitResult.None));
         Assert.That(tail.PastDeadline(-500), Is.False);
@@ -177,7 +173,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 10,
             LockedLongNoteMode = BmsLongNoteMode.ChargeNote,
             HitObjects =
@@ -193,7 +188,7 @@ public class BmsLongNoteJudgementTest
         };
         processor.ApplyBeatmap(bindNotes(beatmap));
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.5, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.5, false)]);
         var source = (BmsLongNote)beatmap.HitObjects[0];
         var endpoint = BmsTestJudgements.CreateEndpoint(source, 1500);
         var result = new BmsJudgementResult(endpoint, endpoint.CreateJudgement())
@@ -216,7 +211,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 100,
             LockedLongNoteMode = BmsLongNoteMode.ChargeNote,
             HitObjects =
@@ -232,7 +226,7 @@ public class BmsLongNoteJudgementTest
         };
         processor.ApplyBeatmap(bindNotes(beatmap));
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.2, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.2, false)]);
         var source = (BmsLongNote)beatmap.HitObjects[0];
         var endpoint = BmsTestJudgements.CreateEndpoint(source, 1500);
         var result = new BmsJudgementResult(endpoint, endpoint.CreateJudgement())
@@ -286,7 +280,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 100,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects =
@@ -302,7 +295,7 @@ public class BmsLongNoteJudgementTest
         };
         processor.ApplyBeatmap(bindNotes(beatmap));
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.01, false)]);
         processor.ApplyTestBodyTick(false);
 
         Assert.That(processor.Health.Value, Is.Zero);
@@ -316,7 +309,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 100,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects =
@@ -332,7 +324,7 @@ public class BmsLongNoteJudgementTest
         };
         processor.ApplyBeatmap(bindNotes(beatmap));
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.005, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.005, false)]);
         processor.ApplyTestBodyTick(false);
 
         Assert.That(processor.Health.Value, Is.EqualTo(0.02));
@@ -347,7 +339,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 100,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects =
@@ -363,7 +354,7 @@ public class BmsLongNoteJudgementTest
         };
         processor.ApplyBeatmap(bindNotes(beatmap));
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.5, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.5, false)]);
         var before = processor.Health.Value;
         processor.ApplyTestBodyTick(true);
 
@@ -377,7 +368,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 100,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects =
@@ -393,7 +383,7 @@ public class BmsLongNoteJudgementTest
         };
         processor.ApplyBeatmap(bindNotes(beatmap));
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.2, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.2, false)]);
         var before = processor.Health.Value;
         processor.ApplyTestBodyTick(true);
         var after = processor.Health.Value;
@@ -412,7 +402,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 100,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects =
@@ -428,7 +417,7 @@ public class BmsLongNoteJudgementTest
         };
         processor.ApplyBeatmap(bindNotes(beatmap));
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.5, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.5, false)]);
         var before = processor.Health.Value;
         processor.ApplyTestBodyTick(false);
         var after = processor.Health.Value;
@@ -446,7 +435,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Total = 100,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects =
@@ -462,7 +450,7 @@ public class BmsLongNoteJudgementTest
         };
         processor.ApplyBeatmap(bindNotes(beatmap));
 
-        processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.5, false)]);
+        processor.Gauge().SeedGauges([new BmsGaugeStateSnapshot(processor.Gauge().GaugeType, 0.5, false)]);
         var before = processor.Health.Value;
         processor.ApplyTestBodyTick(false);
 
@@ -522,7 +510,7 @@ public class BmsLongNoteJudgementTest
     [Test]
     public void TestScratchTailReleaseUsesScratchTailBadWindow()
     {
-        var tail = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 0, rank: 3, tail: true);
+        var tail = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 0, rank: 3, tail: true);
 
         Assert.That(tail.HitAt(230), Is.EqualTo(HitResult.Ok));
         Assert.That(tail.HitAt(231), Is.EqualTo(HitResult.Ok));
@@ -534,7 +522,7 @@ public class BmsLongNoteJudgementTest
     [Test]
     public void TestTailReleaseUsesTailBadWindow()
     {
-        var tail = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 3, tail: true);
+        var tail = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 3, tail: true);
 
         Assert.That(tail.HitAt(220), Is.EqualTo(HitResult.Ok));
         Assert.That(tail.HitAt(221), Is.EqualTo(HitResult.Ok));
@@ -556,7 +544,6 @@ public class BmsLongNoteJudgementTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             LockedLongNoteMode = mode,
             HitObjects = { source },
         };

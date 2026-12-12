@@ -7,6 +7,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Replays.Legacy;
 using osu.Game.IO.Serialization;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.Replays;
@@ -24,7 +25,7 @@ public partial class BmsReplayFrameTest
     {
         var native = new Score { Replay = { Frames = [new LaneMaskFrame(10, 127), new LaneMaskFrame(20.5, 64), new LaneMaskFrame(20.5, 65), new LaneMaskFrame(30, 0)] } };
         var info = new ScoreInfo(ruleset: new BmsRuleset().RulesetInfo) { TotalScore = 950000 };
-        var converted = BmsManiaReplay.Convert(native, info, new Beatmap())!;
+        var converted = ManiaScoreConversion.ConvertReplay(native, info, new Beatmap())!;
         var frames = converted.Replay.Frames.Cast<BmsReplayFrame>().ToArray();
         Assert.That(frames.Select(frame => frame.Time), Is.EqualTo(new[] { 10, 20.5, 20.5, 30 }));
         Assert.That(frames[0].Actions, Is.EqualTo(new[] { BmsAction.Key1, BmsAction.Key2, BmsAction.Key3, BmsAction.Key4, BmsAction.Key5, BmsAction.Key6, BmsAction.Key7 }));

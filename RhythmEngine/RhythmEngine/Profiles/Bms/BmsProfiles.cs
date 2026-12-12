@@ -15,10 +15,31 @@ public static partial class BmsProfiles
     /// <summary>The arbitration priority for empty POOR candidates, below active holds and playable notes.</summary>
     private const int empty_poor_priority = 2;
 
-    /// <summary>Base score, accuracy and combo changes by scoring judgement.</summary>
-    private static readonly ImmutableDictionary<ResultId, ResultValue> values = ProfileSupport.Values(
-        (BmsResults.PGREAT, 2, 2, ComboChange.Increment), (BmsResults.GREAT, 1, 1, ComboChange.Increment),
-        (BmsResults.GOOD, 0, 0, ComboChange.Increment), (BmsResults.BAD, 0, 0, ComboChange.Reset), (BmsResults.POOR, 0, 0, ComboChange.Reset));
+    /// <summary>EX scoring, rank and clear distinctions for BMS and LR2 gameplay.</summary>
+    public static ResultRules Results { get; } = new(
+        ProfileSupport.Values(
+            (BmsResults.PGREAT, 2, 2, ComboChange.Increment), (BmsResults.GREAT, 1, 1, ComboChange.Increment),
+            (BmsResults.GOOD, 0, 0, ComboChange.Increment), (BmsResults.BAD, 0, 0, ComboChange.Reset), (BmsResults.POOR, 0, 0, ComboChange.Reset)),
+        new AccuracyGrades(8.0 / 9, 7.0 / 9, 6.0 / 9, 5.0 / 9)
+        {
+            IsPerfect = static (_, accuracy, counts) => accuracy >= 1.0 - 1e-9
+                                            && counts.GetValueOrDefault(BmsResults.GREAT) == 0
+                                            && counts.GetValueOrDefault(BmsResults.GOOD) == 0
+                                            && counts.GetValueOrDefault(BmsResults.BAD) == 0
+                                            && counts.GetValueOrDefault(BmsResults.POOR) == 0
+                                            && counts.GetValueOrDefault(BmsResults.MINE_HIT) == 0,
+        }, achievementFor);
+
+    private static ClearAchievement achievementFor(ClearStatistics play)
+    {
+        // Empty POOR does not consume a note. Mines count as POOR in stored results.
+        if (play.Has(BmsResults.BAD) || play.Has(BmsResults.POOR) || play.Has(BmsResults.MINE_HIT))
+            return ClearAchievement.Clear;
+        if (play.Has(BmsResults.GOOD)) return ClearAchievement.FullCombo;
+        if (play.Has(BmsResults.GREAT)) return ClearAchievement.Perfect;
+
+        return play.Has(BmsResults.PGREAT) ? ClearAchievement.Max : ClearAchievement.Clear;
+    }
 
     /// <summary>Timing results that leave the note pending under the standard policy.</summary>
     private static readonly ImmutableHashSet<ResultId> empty_poor_results = [BmsResults.EMPTY_POOR];
@@ -37,15 +58,46 @@ public static partial class BmsProfiles
             throw new ArgumentOutOfRangeException(nameof(options));
 
         var compiled = compileBeatoraja(source, options.Rank);
-        var score = new ScoreConfiguration(new ScoreState(), (state, context) => ProfileSupport.Accumulate(state, context, values),
-            plan => plan.MaximumAccuracy);
-
-        return new CompiledProfile(compiled, new SessionConfiguration(descriptor.Id, score, createHealth(source, compiled.ScorePlan, options),
+        return new CompiledProfile(compiled, new SessionConfiguration(descriptor.Id, CreateScore(Results), createHealth(source, compiled.ScorePlan, options),
             context => SelectCandidates(context, compiled, options.Selection))
         {
             KeySounds = KeySoundPolicies.Beatoraja(compiled),
             Autoplay = static (chart, times) => Autoplay.PlanInSourceOrder(chart, times, static rule => rule),
-        }, descriptor) { HoldPresentation = BeatorajaHoldPresentation };
+        }, descriptor)
+        {
+            Results = Results,
+            HoldPresentation = BeatorajaHoldPresentation,
+            SettleHold = HoldSettlements(compiled.ScorePlan),
+            EventKind = EventKind,
+        };
+    }
+
+    public static GameplayEventKind EventKind(JudgementEvent result) => result switch
+    {
+        { Part: var part } when part == NoteParts.EMPTY => result.Result == BmsResults.BAD ? GameplayEventKind.NonConsumingHit : GameplayEventKind.EmptyInput,
+        { Result: var id } when id == BmsResults.MINE_HIT => GameplayEventKind.MineHit,
+        { Result: var id } when id == BmsResults.MINE_AVOIDED => GameplayEventKind.MineAvoided,
+        _ => CompiledProfile.DefaultEventKind(result),
+    };
+
+    internal static Func<NoteSnapshot, JudgementEvent, HoldSettlement> HoldSettlements(ScorePlan plan)
+        => (after, judgement) => plan.OpportunitiesByPart.ContainsKey((judgement.NoteId, NoteParts.HEAD))
+            ? HoldSettlement.Independent(after, judgement)
+            : SettleLongNote(after, judgement);
+
+    internal static HoldSettlement SettleLongNote(NoteSnapshot after, JudgementEvent judgement)
+    {
+        var head = after.Parts.Single(p => p.Part == NoteParts.HEAD);
+        if (judgement.Part == NoteParts.HEAD)
+            return new HoldSettlement(HoldSettlementKind.Deferred, head);
+
+        var tail = after.Parts.Single(p => p.Part == NoteParts.TAIL);
+        // LR2 beta3 can record a silent press, or expire an untouched hold without a head observation.
+        if (head.Time == null && head.Offset == null)
+            return new HoldSettlement(HoldSettlementKind.Main, tail);
+
+        return new HoldSettlement(HoldSettlementKind.Main, head,
+            tail.Reason == HoldReasons.MISSED_HEAD || tail.Reason == HoldReasons.HEAD ? null : tail);
     }
 
     private static Chart compileBeatoraja(KeyChart source, BmsRank rank)
@@ -73,9 +125,6 @@ public static partial class BmsProfiles
 
         foreach (var candidate in candidates.Where(c => !c.Shared).OrderBy(c => c.StartTime).ThenBy(c => c.NoteIndex))
         {
-            if (candidate.Priority == 0)
-                return candidate;
-
             if (selected is not { } current)
             {
                 selected = candidate;
@@ -118,11 +167,7 @@ public static partial class BmsProfiles
 
         return selected;
 
-        TimingWindows headWindows(InputCandidate candidate)
-        {
-            var rule = chart.Notes[candidate.NoteIndex].Rule;
-            return rule is TapRule tap ? tap.Configuration.Windows : ((HoldRule)rule).Configuration.HeadWindows;
-        }
+        TimingWindows headWindows(InputCandidate candidate) => ((INoteTiming)chart.Notes[candidate.NoteIndex].Rule).Timing.HeadWindows;
     }
 
     public static INoteRule CreateRule(KeyNote note, TimingWindows? windows, TimingWindows? tailWindows, BmsRuleOptions options)
@@ -134,14 +179,11 @@ public static partial class BmsProfiles
         var empty = windows.Entries.FirstOrDefault(w => w.Result == BmsResults.EMPTY_POOR);
         var headDeadline = options.HeadDeadline ?? windows.Entries.Single(w => w.Result == BmsResults.BAD).Late;
         var ghosts = !options.NonConsumingBad && empty.Result != null ? new TimingWindows([empty]) : null;
-        var nonResolving = options.NonConsumingBad ? non_consuming_results : empty_poor_results;
+        var emptyInput = new EmptyInputPolicy(options.NonConsumingBad ? non_consuming_results : empty_poor_results,
+            ghosts, options.NonConsumingBad ? recovery_results : null, candidatePriority);
 
         if (note.Kind == KeyNoteKind.Tap)
-        {
-            return new TapRule(new TapConfiguration(windows, headDeadline, BmsResults.POOR,
-                NonResolvingResults: nonResolving, ResolvedWindows: ghosts, CandidatePriority: candidatePriority,
-                SuppressRepeatedMistakes: options.NonConsumingBad, RecoveringResults: recovery_results, PassiveOrder: options.PassiveOrder));
-        }
+            return new TapRule(new TapConfiguration(windows, headDeadline, BmsResults.POOR, EmptyInput: emptyInput, PassiveOrder: options.PassiveOrder));
 
         if (note.Kind is not (KeyNoteKind.Hold or KeyNoteKind.ReleaseHold or KeyNoteKind.SustainHold))
             throw ProfileSupport.Unsupported("BMS", note.Kind);
@@ -170,17 +212,13 @@ public static partial class BmsProfiles
                 return new NoteEmission(NoteParts.TAIL, result, aggregate ? evaluation.Note.StartTime : evaluation.Note.EndTime, offset);
             })
         {
-            NonResolvingHeadResults = nonResolving,
+            EmptyInput = emptyInput,
             TerminalHeadResults = options.ImmediateBadHead ? bad_results : ImmutableHashSet<ResultId>.Empty,
             TailOnOppositeControl = note.Directional && !aggregate,
             ReleaseByOwner = note.Directional,
-            CandidatePriority = candidatePriority,
-            ResolvedHeadWindows = ghosts,
             ReleaseGrace = options.ReleaseGrace,
             DeferredReleaseResults = bad_results,
-            SuppressRepeatedMistakes = options.NonConsumingBad,
             SuppressMissedHeadPenalty = aggregate,
-            RecoveringHeadResults = recovery_results,
             AutomaticEndOffset = 1,
             AutomaticTailUsesHeadOffset = aggregate,
             PassiveOrder = options.PassiveOrder,
@@ -191,15 +229,30 @@ public static partial class BmsProfiles
         return new HoldRule(config);
     }
 
-    public static ImmutableArray<ScoringOpportunity> CreateScoringOpportunities(int noteId, KeyNoteKind kind) => kind switch
+    /// <summary>A tap contributes one scored press.</summary>
+    private static readonly ImmutableArray<PartId> tap_parts = [NoteParts.TAP];
+
+    /// <summary>An ordinary LN scores once when its tail settles.</summary>
+    private static readonly ImmutableArray<PartId> hold_parts = [NoteParts.TAIL];
+
+    /// <summary>Charge and hell-charge notes score both endpoints, in judgement order.</summary>
+    private static readonly ImmutableArray<PartId> charge_parts = [NoteParts.HEAD, NoteParts.TAIL];
+
+    public static ImmutableArray<PartId> ScoringParts(KeyNoteKind kind) => kind switch
     {
         KeyNoteKind.Mine => [],
-        KeyNoteKind.Tap => [new ScoringOpportunity(noteId, NoteParts.TAP, 2)],
-        KeyNoteKind.Hold => [new ScoringOpportunity(noteId, NoteParts.TAIL, 2)],
-        KeyNoteKind.ReleaseHold or KeyNoteKind.SustainHold =>
-            [new ScoringOpportunity(noteId, NoteParts.HEAD, 2), new ScoringOpportunity(noteId, NoteParts.TAIL, 2)],
+        KeyNoteKind.Tap => tap_parts,
+        KeyNoteKind.Hold => hold_parts,
+        KeyNoteKind.ReleaseHold or KeyNoteKind.SustainHold => charge_parts,
         _ => throw ProfileSupport.Unsupported("BMS scoring", kind),
     };
+
+    public static ImmutableArray<ScoringOpportunity> CreateScoringOpportunities(int noteId, KeyNoteKind kind)
+        => CreateScoringOpportunities(noteId, kind, Results.Values[BmsResults.PGREAT].Accuracy, 1);
+
+    internal static ImmutableArray<ScoringOpportunity> CreateScoringOpportunities(int noteId, KeyNoteKind kind, double maximumAccuracy, int comboIncrements)
+        => ImmutableArray.CreateRange(ScoringParts(kind), static (part, args) => new ScoringOpportunity(args.noteId, part,
+            args.maximumAccuracy, ComboIncrements: args.comboIncrements), (noteId, maximumAccuracy, comboIncrements));
 
     private static int candidatePriority(ResultId result) => result == BmsResults.EMPTY_POOR ? empty_poor_priority : 1;
 

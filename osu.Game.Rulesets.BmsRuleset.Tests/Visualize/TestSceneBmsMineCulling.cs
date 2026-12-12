@@ -8,7 +8,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Tests.Visual;
 
@@ -28,7 +27,6 @@ public partial class TestSceneBmsMineCulling : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsLandmine { StartTime = 5000, Column = 1, LandmineDamagePercent = 5 },
@@ -68,7 +66,7 @@ public partial class TestSceneBmsMineCulling : BmsPlayerTestScene
         loadMine();
         AddStep("move mine below viewport", () => mine.ScrollPositionAtStartTime = -1_000_000);
         AddUntilStep("mine culled", () => !Playfield.AllColumnAliveObjects().Any(d => d.HitObject == mine));
-        AddAssert("mine remains unhandled", () => !((BmsColumn)Playfield.Stage.Columns[1]).Judgements.GetLandmineState(mine).HandledTime.HasValue);
+        AddAssert("mine remains unhandled", () => !Playfield.Stage.Columns[1].Judgements.GetLandmineState(mine).HandledTime.HasValue);
         AddStep("bring mine back", () => mine.ScrollPositionAtStartTime = Playfield.ScrollController.CurrentScrollPosition + 100);
         AddUntilStep("mine visible again", () =>
         {
@@ -92,7 +90,7 @@ public partial class TestSceneBmsMineCulling : BmsPlayerTestScene
         AddUntilStep("mine culled", () => !Playfield.AllColumnAliveObjects().Any(d => d.HitObject == mine));
         AddStep("hold mine column", () => PressColumn(Playfield.Stage.Columns[1], 4800));
         AddStep("advance to mine", () => SeekReplayInFrames(5000));
-        AddUntilStep("mine judged despite culling", () => ((BmsColumn)Playfield.Stage.Columns[1]).Judgements.GetLandmineState(mine).Detonated);
+        AddUntilStep("mine judged despite culling", () => Playfield.Stage.Columns[1].Judgements.GetLandmineState(mine).Detonated);
         AddAssert("detonation reached score processor", () => CurrentResults.Any(r => r.HitObject == mine));
     }
 

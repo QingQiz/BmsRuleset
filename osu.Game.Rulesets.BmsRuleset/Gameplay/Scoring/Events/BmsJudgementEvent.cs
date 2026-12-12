@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Collections.Immutable;
+using RhythmEngine.Core;
+using RhythmEngine.Profiles.Common;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
 
@@ -14,6 +17,11 @@ public enum BmsTimingObservationKind
     LongNoteTail,
 }
 
+/// <param name="Kind">Note or hold endpoint represented in timing statistics.</param>
+/// <param name="ExpectedTime">Original chart time in milliseconds.</param>
+/// <param name="ActualTime">Song time in milliseconds for ordering observations and matching replay input.</param>
+/// <param name="GameplayRate">Playback multiplier, or null when unavailable.</param>
+/// <param name="Result">Grade associated with this timing sample.</param>
 public readonly record struct BmsTimingObservation(
     BmsTimingObservationKind Kind,
     double ExpectedTime,
@@ -21,7 +29,11 @@ public readonly record struct BmsTimingObservation(
     double? GameplayRate,
     HitResult Result)
 {
-    public double TimeOffset => ActualTime - ExpectedTime;
+    /// <summary>Signed error in engine microseconds. Null denotes an observation without a rule-supplied offset.</summary>
+    internal long? EngineOffset { get; init; }
+
+    /// <summary>Timing error in milliseconds, negative for early hits. Passive results keep their clock delta.</summary>
+    public double TimeOffset => EngineOffset / 1000.0 ?? ActualTime - ExpectedTime;
 }
 
 public enum BmsJudgementSourceKind
@@ -65,52 +77,60 @@ public readonly record struct BmsJudgementSource(
 
 public sealed record BmsJudgementEvent
 {
+    /// <summary>Chart object or input responsible for this decision.</summary>
     public BmsJudgementSource Source { get; }
 
+    /// <summary>Single scoring result, including when both hold endpoints are timed.</summary>
     public HitResult Result { get; }
 
+    /// <summary>Whether to omit this decision from the penalty and timing projections.</summary>
     public bool SuppressPenalty { get; }
 
-    public IReadOnlyList<BmsTimingObservation> TimingObservations { get; }
+    /// <summary>Nonempty sequence in endpoint order. The last observation anchors the score.</summary>
+    public ImmutableArray<BmsTimingObservation> TimingObservations { get; }
+
+    internal static BmsJudgementEvent FromInput(GameplayEventKind kind, HitResult result, double time, double expected, JudgementEvent judgement)
+    {
+        var source = kind == GameplayEventKind.NonConsumingHit ? BmsJudgementSourceKind.NonConsumingHit : BmsJudgementSourceKind.EmptyInput;
+        return new BmsJudgementEvent(new BmsJudgementSource(time, judgement.Lane, source), result,
+            [new BmsTimingObservation(BmsTimingObservationKind.Note, expected, time, 1, result) { EngineOffset = judgement.Offset }]);
+    }
+
+    internal static BmsJudgementEvent FromNote(HitObject note, HitResult result, double time, double? rate, JudgementEvent judgement)
+        => new(BmsJudgementSource.From(note), result,
+            [new BmsTimingObservation(BmsTimingObservationKind.Note, note.GetEndTime(), time, rate, result) { EngineOffset = judgement.Offset }],
+            judgement.SuppressPenalty);
+
+    internal static BmsJudgementEvent FromHold(BmsJudgementSource source, HitResult result,
+                                               IReadOnlyList<BmsLongNoteEndpointResult> endpoints, bool suppressPenalty)
+    {
+        var observations = ImmutableArray.CreateBuilder<BmsTimingObservation>(endpoints.Count);
+        for (var i = 0; i < endpoints.Count; i++)
+        {
+            var endpoint = endpoints[i];
+            var kind = endpoint.Kind == BmsLongNoteEndpointKind.Head ? BmsTimingObservationKind.LongNoteHead : BmsTimingObservationKind.LongNoteTail;
+            observations.Add(new BmsTimingObservation(kind, endpoint.ExpectedTime, endpoint.EventTime, endpoint.GameplayRate, endpoint.Result)
+            {
+                EngineOffset = endpoint.EngineOffset,
+            });
+        }
+
+        return new BmsJudgementEvent(source, result, observations.MoveToImmutable(), suppressPenalty);
+    }
 
     public BmsJudgementEvent(
         BmsJudgementSource source,
         HitResult result,
-        IEnumerable<BmsTimingObservation> timingObservations,
+        ImmutableArray<BmsTimingObservation> timingObservations,
         bool suppressPenalty = false)
     {
-        ArgumentNullException.ThrowIfNull(timingObservations);
-
-        var observations = timingObservations.ToArray();
-        validateObservations(observations);
-
-        Source = source;
-        Result = result;
-        SuppressPenalty = suppressPenalty;
-        TimingObservations = Array.AsReadOnly(observations);
-    }
-
-    internal BmsJudgementEvent(
-        BmsJudgementSource source,
-        HitResult result,
-        BmsTimingObservation[] timingObservations,
-        bool suppressPenalty = false)
-    {
-        ArgumentNullException.ThrowIfNull(timingObservations);
-        validateObservations(timingObservations);
+        if (timingObservations.IsDefaultOrEmpty)
+            throw new ArgumentException(@"At least one timing observation is required.", nameof(timingObservations));
 
         Source = source;
         Result = result;
         SuppressPenalty = suppressPenalty;
 
-        // The array is created by the ruleset and never retained elsewhere, so
-        // keep it directly as the read-only interface and avoid a wrapper object.
         TimingObservations = timingObservations;
-    }
-
-    private static void validateObservations(BmsTimingObservation[] observations)
-    {
-        if (observations.Length == 0)
-            throw new ArgumentException(@"At least one timing observation is required.", nameof(observations));
     }
 }

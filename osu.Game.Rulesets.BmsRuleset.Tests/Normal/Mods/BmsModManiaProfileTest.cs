@@ -309,6 +309,22 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
         }
 
         [Test]
+        public void StableRegrabUsesFinalHeldClockInsteadOfAnEarlierRelease()
+        {
+            var mod = new BmsModManiaProfile { UseLazer = { Value = false }, OverallDifficulty = { Value = 8 } };
+            var hold = new BmsLongNote { StartTime = 1000, Duration = 1000.625, Column = 1 };
+            using var play = new Play([mod], hold);
+            play.Press(1000);
+            play.Release(1500);
+            play.Press(1600);
+            play.Advance(2300);
+
+            // The final deadline is 2127.625 ms, which stable judges on its 2127 ms clock.
+            Assert.That(play.Engine.GetNote(hold).Parts.Single(part => part.Part == NoteParts.TAIL).Offset, Is.EqualTo(126_375));
+            Assert.That(play.Score.HitEvents.Single().TimeOffset, Is.EqualTo(126.375));
+        }
+
+        [Test]
         public void StableHoldBreakAndLateReleaseSurviveReplay()
         {
             var mod = new BmsModManiaProfile { UseLazer = { Value = false } };
@@ -361,7 +377,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             mod.UseLazer.Value = false;
             mod.OverallDifficulty.Value = 6;
             var selected = GameplayProfile.FromMods([mod]);
-            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8 };
+            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
             beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, StartTime = 1000, Column = 1 });
             Assert.That(new BmsEngineChart(beatmap, initial).Configuration.ProfileId, Is.EqualTo("osu-lazer-mania-standardised"));
             Assert.That(new BmsEngineChart(beatmap, selected).Configuration.ProfileId, Is.EqualTo("osu-stable-mania-score-v1"));
@@ -379,8 +395,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
 
             Assert.Multiple(() =>
             {
-                Assert.That(BmsLampScoreSelector.SelectBest([native, mania], [mod]), Is.SameAs(native));
-                Assert.That(BmsLampScoreSelector.SelectBest([mania], []), Is.Null);
+                Assert.That(BmsLampScoreSelector.SelectPanelResult([native, mania], [mod]).Score, Is.SameAs(native));
+                Assert.That(BmsLampScoreSelector.SelectPanelResult([mania], []).Score, Is.Null);
                 Assert.That(BmsLampScoreSelector.SelectBest([native, mania], [mod], 1000000), Is.SameAs(mania));
                 Assert.That(BmsLampScoreSelector.SelectBest([native], [mod], 1000000), Is.SameAs(native));
                 Assert.That(BmsLampScoreSelector.SelectBest([native, mania], [], 2000), Is.SameAs(native));
@@ -406,7 +422,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
 
             Assert.Multiple(() =>
             {
-                Assert.That(BmsLampScoreSelector.SelectBest([score], selectedMods), Is.SameAs(expectedMatch ? score : null));
+                Assert.That(BmsLampScoreSelector.SelectPanelResult([score], selectedMods).Score, Is.SameAs(expectedMatch ? score : null));
                 Assert.That(BmsLampScoreSelector.SelectBest([score], selectedMods, 1000000), Is.SameAs(expectedMatch ? score : null));
             });
         }
@@ -601,7 +617,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             play.Score.NewJudgement += result => results.Add((BmsJudgementResult)result);
             play.Press(1000);
             play.Advance(2100);
-            var presentation = play.Score.EngineChart.PresentHold(note, play.Engine.GetColumn(1).GetNote(note), 2100, true);
+            var presentation = play.Score.EngineChart.PresentHold(note, play.Engine.GetNote(note), 2100, true);
             Assert.That(presentation.KeepVisibleAfterHit, Is.True);
             if (mania)
                 Assert.That(presentation.KeepAlive, Is.True);
@@ -635,12 +651,11 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
                     UseLazer = { Value = useLazer },
                 }
             ], note);
-            var profile = play.Score.EngineChart.Profile;
 
             play.Press(1000);
             play.Release(1200);
 
-            var broken = play.Engine.GetColumn(1).GetNote(note);
+            var broken = play.Engine.GetNote(note);
             var brokenBody = broken.Parts.Single(part => part.Part == NoteParts.BODY);
             Assert.That(brokenBody.Active, Is.False);
             var releasedPresentation = play.Score.EngineChart.PresentHold(note, broken, 1200, broken.Held);
@@ -649,7 +664,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
 
             play.Press(1600);
 
-            var recovered = play.Engine.GetColumn(1).GetNote(note);
+            var recovered = play.Engine.GetNote(note);
             var recoveredBody = recovered.Parts.Single(part => part.Part == NoteParts.BODY);
             Assert.That(recoveredBody.Active, Is.True);
             var recoveredPresentation = play.Score.EngineChart.PresentHold(note, recovered, 1600, recovered.Held);
@@ -660,13 +675,13 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
 
             play.Release(1700);
             play.Press(1800);
-            var repeated = play.Engine.GetColumn(1).GetNote(note);
+            var repeated = play.Engine.GetNote(note);
             var repeatedPresentation = play.Score.EngineChart.PresentHold(note, repeated, 1800, repeated.Held);
             Assert.That(repeatedPresentation.PinHead, Is.False);
             Assert.That(repeatedPresentation.ReleasedStyle, Is.True);
 
             play.Release(1970);
-            var settled = play.Engine.GetColumn(1).GetNote(note);
+            var settled = play.Engine.GetNote(note);
             Assert.That(settled.Completed, Is.True);
             var settledPresentation = play.Score.EngineChart.PresentHold(note, settled, 1970, settled.Held);
             Assert.That(settledPresentation.Retired, Is.EqualTo(useLazer));
@@ -681,7 +696,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             play.Score.ResetReplayState();
             play.Health.ResetReplayState();
             play.Press(1000);
-            var restarted = play.Engine.GetColumn(1).GetNote(note);
+            var restarted = play.Engine.GetNote(note);
             var restartedPresentation = play.Score.EngineChart.PresentHold(note, restarted, 1000, restarted.Held);
             Assert.That(restartedPresentation.PinHead, Is.True);
             Assert.That(restartedPresentation.ReleasedStyle, Is.False);
@@ -709,15 +724,14 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             using var play = new Play([new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, UseLazer = { Value = useLazer } }], note, next);
             play.Press(1000);
             play.Release(1200);
-            Assert.That(play.Engine.GetColumn(1).GetNote(note).Completed, Is.False);
+            Assert.That(play.Engine.GetNote(note).Completed, Is.False);
 
             play.Press(pressTime);
 
-            var column = play.Engine.GetColumn(1);
-            var old = column.GetNote(note);
+            var old = play.Engine.GetNote(note);
             var tail = old.Parts.Single(part => part.Part == NoteParts.TAIL);
             var profile = play.Score.EngineChart.Profile;
-            Assert.That(column.GetNote(next).Parts.Single(part => part.Part == NoteParts.TAP).Resolved, Is.EqualTo(nextJudged));
+            Assert.That(play.Engine.GetNote(next).Parts.Single(part => part.Part == NoteParts.TAP).Resolved, Is.EqualTo(nextJudged));
             Assert.That(old.Parts.Single(part => part.Part == NoteParts.BODY).Active, Is.EqualTo(oldHolding));
             Assert.That(profile.HitResultFor(tail.Result), Is.EqualTo(expectedTail));
 
@@ -748,7 +762,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             play.Press(1000);
             play.Release(releaseTime);
 
-            var snapshot = play.Engine.GetColumn(1).GetNote(note);
+            var snapshot = play.Engine.GetNote(note);
             var tail = snapshot.Parts.Single(part => part.Part == NoteParts.TAIL);
             var profile = play.Score.EngineChart.Profile;
             var presentation = play.Score.EngineChart.PresentHold(note, snapshot, releaseTime, false);
@@ -771,11 +785,11 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             using var play = new Play([new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, UseLazer = { Value = useLazer } }], note, next);
             play.Press(1000);
             play.Release(releaseTime);
-            Assert.That(play.Engine.GetColumn(1).GetNote(note).Completed, Is.True);
+            Assert.That(play.Engine.GetNote(note).Completed, Is.True);
 
             play.Press(2000);
 
-            Assert.That(play.Engine.GetColumn(1).GetNote(next).Parts.Single(part => part.Part == NoteParts.TAP).Resolved, Is.True);
+            Assert.That(play.Engine.GetNote(next).Parts.Single(part => part.Part == NoteParts.TAP).Resolved, Is.True);
         }
 
         [TestCase(true)]
@@ -791,13 +805,12 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
                     UseLazer = { Value = useLazer },
                 }
             ], note);
-            var profile = play.Score.EngineChart.Profile;
 
             play.Advance(1200);
 
             play.Press(1500);
 
-            var recovered = play.Engine.GetColumn(1).GetNote(note);
+            var recovered = play.Engine.GetNote(note);
             var recoveredBody = recovered.Parts.Single(part => part.Part == NoteParts.BODY);
             Assert.That(recoveredBody.Active, Is.True);
             var recoveredPresentation = play.Score.EngineChart.PresentHold(note, recovered, 1500, recovered.Held);
@@ -992,7 +1005,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
 
             internal Play(Mod[] mods, params BmsHitObject[] notes)
             {
-                var beatmap = Beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8 };
+                var beatmap = Beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
                 beatmap.HitObjects.AddRange(notes);
                 foreach (var note in notes)
                     note.Beatmap = beatmap;
@@ -1006,9 +1019,9 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
                 Health.ApplyBeatmap(beatmap);
                 foreach (var mod in mods.OfType<IApplicableToHealthProcessor>())
                     mod.ApplyToHealthProcessor(Health);
-                var output = new BmsReplaySimulation.SimulationOutput(Score, Health, _ => { });
+                var output = new BmsProcessorJudgementOutput(Score, Health, _ => { });
                 Engine = new BmsJudgementEngine(Score.EngineChart,
-                    Enumerable.Range(0, 8).Select(column => new BmsJudgementColumnDefinition(column, output)).ToArray(), Health.CreateEngineHealth,
+                    _ => output, Health.CreateEngineHealth,
                     session =>
                     {
                         Score.ApplyEngineState(session);
@@ -1053,14 +1066,14 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Audio
         [Category("ManiaProfile")]
         public void StableHeadSampleRangeCoversRecoveryUntilItsDeadline(double fractionalEnd)
         {
-            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8 };
+            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
             var hold = new BmsLongNote { Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 9000 + fractionalEnd, SampleKey = 1 };
             beatmap.HitObjects.Add(hold);
             var mod = new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, DrainRate = { Value = 5 }, UseLazer = { Value = false } };
             var compiled = new BmsEngineChart(beatmap, GameplayProfile.FromMods([mod]));
             var feedback = new List<string>();
             var output = new BmsRecordingJudgementOutput { Feedback = feedback.Add };
-            var engine = new BmsJudgementEngine(compiled, [new(1, output)]);
+            var engine = new BmsJudgementEngine(compiled, _ => output);
             var deadline = hold.EndTime + 112;
             var lastPress = deadline - .001;
             engine.QueueInput(lastPress, 1, true, false);
@@ -1235,7 +1248,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Difficulty
             {
                 Assert.That(attributes.Select(result => result.MaxCombo), Is.EqualTo(timed ? new[] { firstCombo, maximumCombo } : [maximumCombo]));
                 Assert.That(attributes[^1].MaxCombo, Is.EqualTo(score.MaximumCombo));
-                Assert.That(calculator.StarRatingProcessor.HitLeniencyX, Is.EqualTo(computeExpectedHitLeniency(49.5)).Within(1e-12));
+                Assert.That(attributes[^1].StarRating, Is.EqualTo(expectedRating(beatmap, 49.5)).Within(1e-12));
             });
         }
 
@@ -1262,11 +1275,18 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Difficulty
                     : [calculator.Calculate(mods)];
                 int[] expectedCombos = timed ? mania ? [1, 3, 5, 6] : [1, 3, 4, 4, 5] : [mania ? 6 : 5];
                 Assert.That(attributes.Select(result => result.MaxCombo), Is.EqualTo(expectedCombos));
-                Assert.That(calculator.StarRatingProcessor.HitLeniencyX, Is.EqualTo(computeExpectedHitLeniency(mania ? 49.5 : 45)).Within(1e-12));
+                Assert.That(attributes[^1].StarRating, Is.EqualTo(expectedRating(beatmap, mania ? 49.5 : 45)).Within(1e-12));
             }
 
             Assert.That(((BmsLongNote)beatmap.HitObjects[1]).Kind, Is.EqualTo(KeyNoteKind.ReleaseHold));
             Assert.That(beatmap.HitObjects.OfType<BmsLandmine>().Count(), Is.EqualTo(1));
+        }
+
+        private static double expectedRating(BmsBeatmap beatmap, double greatWindow)
+        {
+            var notes = beatmap.HitObjects.Where(n => n is not BmsLandmine)
+                .Select(n => new BmsNoteTiming(n.Column, n.StartTime, n is BmsLongNote hold ? hold.EndTime : n.StartTime)).ToArray();
+            return BmsStarRatingProcessor.Compute(notes, beatmap.LayoutVariant, computeExpectedHitLeniency(greatWindow)).StarRating;
         }
     }
 }
@@ -1282,7 +1302,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay
         {
             var tap = new BmsNote { StartTime = 1000, Column = 1 };
             var hold = new BmsLongNote { StartTime = 2000, Duration = 1000, Column = 1, Kind = KeyNoteKind.ReleaseHold };
-            var beatmap = attachBeatmap(new BmsBeatmap { Rank = 2, TotalColumns = BmsLayout.BME7_KEY_COLUMNS, LayoutVariant = BmsLayoutVariant.Bme7K, HitObjects = [tap, hold] });
+            var beatmap = attachBeatmap(new BmsBeatmap { Rank = 2, LayoutVariant = BmsLayoutVariant.Bme7K, HitObjects = [tap, hold] });
             using var score = new BmsScoreProcessor();
 
             if (mania)
@@ -1318,19 +1338,16 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement
     {
         [Test]
         [Category("ManiaProfile")]
-        public void EquivalentModSelectionsPreserveTheActiveHealthModel()
+        public void ReplacingManiaReplayRestoresTheChartGaugeFamily()
         {
-            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Popn9K, TotalColumns = 9 };
+            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Popn9K };
             beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 });
             using var health = new BmsHealthProcessor();
             health.ApplyBeatmap(beatmap);
-            health.Mods = [new BmsModLr2(), new BmsModNoBad()];
-            var model = health.Model;
-            health.Mods = [new BmsModNoBad(), new BmsModLr2()];
-            Assert.That(health.Model, Is.SameAs(model));
-            health.Mods = [new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, DrainRate = { Value = 5 } }];
-            Assert.That(health.Model, Is.Not.SameAs(model));
-            health.Mods = [];
+            health.ApplyReplayMods([new BmsModManiaProfile { OverallDifficulty = { Value = 5 }, DrainRate = { Value = 5 } }]);
+            health.CreateEngineHealth(new BmsEngineChart(beatmap, GameplayProfile.FromMods(health.Mods)));
+            Assert.That(health.CurrentHealth.Layers, Is.Empty);
+            health.ApplyReplayMods([]);
             health.CreateEngineHealth(new BmsEngineChart(beatmap));
             Assert.That(health.Health.Value, Is.EqualTo(.3), "Returning to BMS retains the chart's PMS gauge family.");
         }

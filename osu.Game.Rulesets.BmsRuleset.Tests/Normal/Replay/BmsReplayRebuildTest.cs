@@ -2,6 +2,7 @@ using System.Linq;
 using NUnit.Framework;
 using RhythmEngine.Profiles.Bms;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
@@ -19,7 +20,7 @@ public class BmsReplayRebuildTest
     public void ScoreResetClearsFailureAndTheUnmodifiedScore()
     {
         var note = new BmsNote { StartTime = 1000, Column = 1 };
-        var beatmap = new BmsBeatmap { HitObjects = { note } };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K, HitObjects = { note } };
         note.Beatmap = beatmap;
         using var processor = new BmsScoreProcessor();
         processor.ApplyBeatmap(beatmap);
@@ -46,11 +47,8 @@ public class BmsReplayRebuildTest
     public void GaugeResetPreservesTheOriginalSeed([Values] bool course, [Values] bool explicitSeed)
     {
         using var processor = new BmsHealthProcessor();
-        processor.Gauge().ConfigureGaugeContext(course, BmsGaugeProfileFamily.Lr2);
-        processor.Gauge().SetGaugeTypes([BmsGaugeType.Hard], profileFamilyOverride: BmsGaugeProfileFamily.Lr2,
-            initialStates: explicitSeed ? [new BmsGaugeStateSnapshot(BmsGaugeType.Hard, 0.43, false)] : null);
-        if (!explicitSeed)
-            processor.Gauge().RestoreGaugeStates([new BmsGaugeStateSnapshot(BmsGaugeType.Hard, 0.43, false)]);
+        processor.Gauge().SetGaugeType(course ? BmsGaugeType.ExClass : BmsGaugeType.Hard, BmsGaugeProfileFamily.Lr2, explicitSeed ? 0.43 : null);
+        var expected = explicitSeed ? 0.43 : processor.Gauge().GaugeProfile.InitialHealth;
 
         for (var attempt = 0; attempt < 3; attempt++)
         {
@@ -59,8 +57,8 @@ public class BmsReplayRebuildTest
 
             using (Assert.EnterMultipleScope())
             {
-                Assert.That(processor.Health.Value, Is.EqualTo(0.43));
-                Assert.That(processor.Gauge().CurrentGaugeStates.Single().Health, Is.EqualTo(0.43));
+                Assert.That(processor.Health.Value, Is.EqualTo(expected));
+                Assert.That(processor.Gauge().CurrentGaugeStates.Single().Health, Is.EqualTo(expected));
                 Assert.That(processor.HasFailed, Is.False);
                 Assert.That(processor.CurrentHealth.HasFailed, Is.False);
             }
@@ -71,7 +69,7 @@ public class BmsReplayRebuildTest
     public void SilentRebuildPreservesFailurePolicyAndRestoresNotifications([Values] bool allowFailure)
     {
         using var score = new BmsScoreProcessor();
-        score.ApplyBeatmap(new BmsBeatmap { TotalColumns = 8 });
+        score.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
         using var health = new BmsHealthProcessor();
         health.Gauge().SetGaugeType(BmsGaugeType.Hazard);
         var failures = 0;

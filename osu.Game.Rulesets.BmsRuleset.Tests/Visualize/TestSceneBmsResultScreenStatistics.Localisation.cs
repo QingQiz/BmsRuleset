@@ -42,7 +42,7 @@ public partial class TestSceneBmsResultScreenStatistics
             var originalLocale = config.Get<string>(FrameworkSetting.Locale);
             restoreStatisticLocale = () => config.SetValue(FrameworkSetting.Locale, originalLocale);
             config.SetValue(FrameworkSetting.Locale, "en");
-            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K, TotalColumns = 6 };
+            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K };
             var hits = createGaugeHitEvents();
             var (scatterData, offsetData) = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, hits);
             offset = new BmsHitOffsetStatistic(offsetData, BmsGameplayProfile.INSTANCE);

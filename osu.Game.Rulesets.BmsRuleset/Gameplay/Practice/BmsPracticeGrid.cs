@@ -40,10 +40,10 @@ public sealed class BmsPracticeGrid
     internal bool HasLines => timing != null;
 
     /// <summary>Expresses the distance to the next note head or this measure's end, whichever comes first.</summary>
-    internal (int Numerator, int Denominator)? GetNoteInterval(double start, double end, bool millisecondPrecision)
+    internal (int Numerator, int Denominator)? GetNoteInterval(double start, double end)
     {
-        var hasIntegerTimestamp = millisecondPrecision && (start == Math.Truncate(start) || double.IsFinite(end) && end == Math.Truncate(end));
-        if (millisecondPrecision)
+        var hasIntegerTimestamp = timing!.UsesMillisecondCells && (start == Math.Truncate(start) || double.IsFinite(end) && end == Math.Truncate(end));
+        if (hasIntegerTimestamp)
         {
             start = restoreGridTime(start);
             end = restoreGridTime(end);
@@ -58,7 +58,7 @@ public sealed class BmsPracticeGrid
             measure++;
         end = Math.Min(end, barTimes[measure + 1]);
 
-        var length = timing!.BeatsBetweenTimes(start, end) / 4;
+        var length = timing.BeatsBetweenTimes(start, end) / 4;
         const double fraction_epsilon = 1e-8;
         // Converted mania measures are linear between timing points. Even fitted grid cells can
         // inherit the millisecond rounding of the next timing point at the closing bar line.
@@ -87,7 +87,7 @@ public sealed class BmsPracticeGrid
 
         // Converted mania timestamps can truncate the projected grid time to a millisecond.
         var snapped = Snap(time);
-        return Math.Floor(snapped + BmsPracticeSettings.BOUNDARY_EPSILON) == time ? snapped : time;
+        return Math.Floor(snapped + BmsTimingMap.GRID_EPSILON) == time ? snapped : time;
     }
 
     public double Snap(double time)

@@ -33,7 +33,6 @@ public partial class TestSceneBmsHitLightAnimationLifecycle : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = [new BmsNote { StartTime = 60000, Column = 1 }],
         };
         BmsTestBeatmaps.SetupBeatmapInfo(beatmap, ruleset);
@@ -56,7 +55,7 @@ public partial class TestSceneBmsHitLightAnimationLifecycle : BmsPlayerTestScene
         seek(1000);
         AddStep("trigger animated pulse", () =>
         {
-            column = (BmsColumn)Playfield.Stage.Columns[1];
+            column = Playfield.Stage.Columns[1];
             column.TriggerHitExplosion(BmsHitLightStyle.Note);
         });
         AddUntilStep("animated pulse loaded", () =>

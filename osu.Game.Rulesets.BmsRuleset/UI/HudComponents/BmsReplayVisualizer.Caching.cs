@@ -82,7 +82,7 @@ public sealed partial class BmsReplayVisualizer
             if (judgement.Source.Kind == BmsJudgementSourceKind.Landmine)
                 continue;
 
-            for (var i = 0; i < judgement.TimingObservations.Count; i++)
+            for (var i = 0; i < judgement.TimingObservations.Length; i++)
             {
                 var timing = judgement.TimingObservations[i];
                 pendingChanges.Enqueue(new CacheChange(judgement.Source, timing.ActualTime), timing.ActualTime);

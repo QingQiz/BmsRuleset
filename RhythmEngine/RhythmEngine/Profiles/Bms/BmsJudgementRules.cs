@@ -8,14 +8,17 @@ namespace RhythmEngine.Profiles.Bms;
 /// <summary>Immutable BMS policy, independent of any host mod instances or active game.</summary>
 public sealed class BmsJudgementRules
 {
+    /// <summary>LR2oraja's passive deadline in microseconds, before any duration cap on a hold head.</summary>
+    public const long LR2_ORAJA_PASSIVE_DEADLINE = 200_000;
+
     /// <summary>Shared rule configurations keyed by effective judgement mode and active modifiers.</summary>
     private static readonly ConcurrentDictionary<(BmsJudgementMode, BmsJudgementModifiers), BmsJudgementRules> configurations = new();
     /// <summary>Timing-window multipliers by ascending BMS rank for five-key, seven-key and keyboard modes.</summary>
     private static readonly double[] rank_rates = [0.25, 0.50, 0.75, 1.00, 1.25];
     /// <summary>Timing-window multipliers by ascending BMS rank for PMS.</summary>
     private static readonly double[] pms_rank_rates = [0.33, 0.50, 0.70, 1.00, 1.33];
-    /// <summary>Timing profiles for this configuration keyed by resolved timing-window multiplier.</summary>
-    private readonly ConcurrentDictionary<double, BmsTimingProfile> profiles = new();
+    /// <summary>Shared timing profiles for the finite set of built-in rank multipliers.</summary>
+    private readonly ConcurrentDictionary<double, BmsTimingProfile> rankProfiles = new();
     /// <summary>The effective judgement mode that selects the timing tables.</summary>
     private readonly BmsJudgementMode mode;
     /// <summary>The active client and result-window flags for this configuration.</summary>
@@ -71,17 +74,18 @@ public sealed class BmsJudgementRules
     {
         if (!double.IsFinite(rate) || rate < 0) throw new ArgumentOutOfRangeException(nameof(rate));
 
-        return profiles.TryGetValue(rate, out var profile) ? profile : profiles.GetOrAdd(rate, createProfile);
+        // Arbitrary EXRANK values belong to the importing chart, not the lifetime of the process.
+        if (rankProfiles.TryGetValue(rate, out var profile))
+            return profile;
+
+        var ranks = mode == BmsJudgementMode.Pms ? pms_rank_rates : rank_rates;
+        return ranks.Contains(rate) ? rankProfiles.GetOrAdd(rate, createProfile) : createProfile(rate);
     }
 
     private BmsTimingProfile createProfile(double rate)
     {
         if (UsesLr2Oraja)
-        {
-            var head = lr2Windows(rate, false);
-            var tail = lr2Windows(rate, true);
-            return new BmsTimingProfile(this, head, head, tail, tail);
-        }
+            return uniform(lr2Windows(rate, false), lr2Windows(rate, true));
 
         return mode switch
         {
@@ -95,23 +99,21 @@ public sealed class BmsJudgementRules
                 table(false, (-30, 30), (-70, 70), (-160, 160), (-290, 230), (-160, 500)),
                 table(true, (-120, 120), (-160, 160), (-200, 200), (-280, 220)),
                 table(true, (-130, 130), (-170, 170), (-210, 210), (-290, 230))),
-            BmsJudgementMode.Pms => new BmsTimingProfile(this,
+            BmsJudgementMode.Pms => uniform(
                 table(false, (-20, 20), (-50, 50), (-117, 117), (-183, 183), (-175, 500)),
-                table(false, (-20, 20), (-50, 50), (-117, 117), (-183, 183), (-175, 500)),
-                table(true, (-120, 120), (-150, 150), (-217, 217), (-283, 283)),
                 table(true, (-120, 120), (-150, 150), (-217, 217), (-283, 283))),
-            BmsJudgementMode.Keyboard => new BmsTimingProfile(this,
+            BmsJudgementMode.Keyboard => uniform(
                 table(false, (-30, 30), (-90, 90), (-200, 200), (-320, 240), (-200, 650)),
-                table(false, (-30, 30), (-90, 90), (-200, 200), (-320, 240), (-200, 650)),
-                table(true, (-160, 25), (-200, 75), (-260, 140), (-320, 240)),
                 table(true, (-160, 25), (-200, 75), (-260, 140), (-320, 240))),
             _ => throw new ArgumentOutOfRangeException(nameof(mode)),
         };
 
-        BmsTimingDefinition table(bool tail, params (double Slow, double Fast)[] rows)
+        BmsTimingProfile uniform(BmsTimingDefinition head, BmsTimingDefinition tail) => new(this, head, head, tail, tail);
+
+        BmsTimingDefinition table(bool tail, params ReadOnlySpan<(double Slow, double Fast)> rows)
         {
-            ResultId[] results = [BmsResults.PGREAT, BmsResults.GREAT, BmsResults.GOOD, BmsResults.BAD, BmsResults.EMPTY_POOR];
-            var entries = new TimingWindow[rows.Length];
+            ReadOnlySpan<ResultId> results = [BmsResults.PGREAT, BmsResults.GREAT, BmsResults.GOOD, BmsResults.BAD, BmsResults.EMPTY_POOR];
+            var entries = ImmutableArray.CreateBuilder<TimingWindow>(rows.Length);
 
             for (var i = 0; i < rows.Length; i++)
             {
@@ -126,7 +128,7 @@ public sealed class BmsJudgementRules
                     late = Math.Clamp(late, (long)(-rows[0].Slow * 1000), (long)(-rows[3].Slow * 1000));
                 }
 
-                entries[i] = new TimingWindow(results[i], early, late);
+                entries.Add(new TimingWindow(results[i], early, late));
             }
 
             // Preserve nested windows, including the unusual five-key long-scratch GOOD row.
@@ -155,24 +157,34 @@ public sealed class BmsJudgementRules
         var great = interpolate(rate, [0, 24, 30, 40, 60]);
         var good = interpolate(rate, [0, 40, 60, 100, 120]);
         if (tail) perfect = great = good;
-        var rows = new List<TimingWindow>
-        {
-            new(BmsResults.PGREAT, -perfect, perfect), new(BmsResults.GREAT, -great, great),
-            new(BmsResults.GOOD, -good, good), new(BmsResults.BAD, -200_000, 200_000),
-        };
+        var rows = ImmutableArray.CreateBuilder<TimingWindow>(tail ? 4 : 5);
+        rows.Add(new TimingWindow(BmsResults.PGREAT, -perfect, perfect));
+        rows.Add(new TimingWindow(BmsResults.GREAT, -great, great));
+        rows.Add(new TimingWindow(BmsResults.GOOD, -good, good));
+        rows.Add(new TimingWindow(BmsResults.BAD, -LR2_ORAJA_PASSIVE_DEADLINE, LR2_ORAJA_PASSIVE_DEADLINE));
         if (!tail) rows.Add(new TimingWindow(BmsResults.EMPTY_POOR, -SearchWindow, 0, IncludeEarly: false));
-        return constrain(rows, 200_000, tail ? null : good);
+        return constrain(rows, LR2_ORAJA_PASSIVE_DEADLINE, tail ? null : good);
     }
 
-    private BmsTimingDefinition constrain(IEnumerable<TimingWindow> windows, long deadline, long? longNoteDeadline = null)
-        => new(new TimingWindows(windows.Where(window =>
-            !(modifiers.HasFlag(BmsJudgementModifiers.NoBad) && window.Result == BmsResults.BAD)
-            && !((modifiers & (BmsJudgementModifiers.NoGood | BmsJudgementModifiers.NoGreat)) != 0 && window.Result == BmsResults.GOOD)
-            && !(modifiers.HasFlag(BmsJudgementModifiers.NoGreat) && window.Result == BmsResults.GREAT))), deadline, longNoteDeadline);
+    private BmsTimingDefinition constrain(ImmutableArray<TimingWindow>.Builder windows, long deadline, long? longNoteDeadline = null)
+    {
+        for (var i = windows.Count - 1; i >= 0; i--)
+        {
+            if (!AllowsGrade(windows[i].Result))
+                windows.RemoveAt(i);
+        }
+
+        return new BmsTimingDefinition(new TimingWindows(windows.DrainToImmutable()), deadline, longNoteDeadline);
+    }
+
+    internal bool AllowsGrade(ResultId grade)
+        => !(modifiers.HasFlag(BmsJudgementModifiers.NoBad) && grade == BmsResults.BAD)
+           && !((modifiers & (BmsJudgementModifiers.NoGood | BmsJudgementModifiers.NoGreat)) != 0 && grade == BmsResults.GOOD)
+           && !(modifiers.HasFlag(BmsJudgementModifiers.NoGreat) && grade == BmsResults.GREAT);
 
     private static long interpolate(double rate, ReadOnlySpan<double> values)
     {
-        if (rate >= 1) return (long)Math.Min(200_000, Math.Truncate(values[4] * rate * 1000));
+        if (rate >= 1) return (long)Math.Min(LR2_ORAJA_PASSIVE_DEADLINE, Math.Truncate(values[4] * rate * 1000));
 
         var index = (int)(rate * 4);
         return (long)Math.Truncate((values[index] + (values[index + 1] - values[index]) * (rate * 4 - index)) * 1000);
@@ -207,7 +219,8 @@ public sealed class BmsTimingProfile(
         if (note.Kind == KeyNoteKind.Hold && head.LongNoteHeadDeadline != null && note.EndTime - note.StartTime < deadline)
             return createRule(note.EndTime - note.StartTime);
 
-        return noteRules.GetOrAdd((note.Kind, note.Directional), _ => createRule(deadline));
+        var key = (note.Kind, note.Directional);
+        return noteRules.TryGetValue(key, out var rule) ? rule : noteRules.GetOrAdd(key, createRule(deadline));
 
         INoteRule createRule(long headDeadline) => BmsProfiles.CreateRule(note, head.Windows,
             GetTiming(note.Directional, true).Windows, new BmsRuleOptions(ImmediateBadHead: rules.ImmediateBadHead,

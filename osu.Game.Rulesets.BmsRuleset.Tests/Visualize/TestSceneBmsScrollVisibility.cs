@@ -7,9 +7,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
-using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
-using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
@@ -82,14 +80,14 @@ public partial class TestSceneBmsScrollVisibility : BmsPlayerTestScene
                 return notes.Length == 2 && notes.All(d => d.IsPresent == visible);
             });
             AddUntilStep("hidden-note marker follows the timeline barrier", () =>
-                ((BmsColumn)Playfield.Stage.Columns[4]).InvisibleNoteLayer?.Markers.Count == (visible ? 1 : 0));
+                Playfield.Stage.Columns[4].InvisibleNoteLayer?.Markers.Count == (visible ? 1 : 0));
             AddUntilStep("measure line follows the timeline barrier", () =>
                 Playfield.Stage.MeasureLineArea.Children.OfType<BmsMeasureLine>().Any(line =>
                     (double)typeof(BmsMeasureLine).GetField("lineTime", flags)!.GetValue(line)! == 10000
                     && line.Alpha == (visible ? 1 : 0)));
             AddUntilStep("mine rendering follows the timeline barrier", () =>
             {
-                var column = (BmsColumnHitObjectContainer)((BmsColumn)Playfield.Stage.Columns[3]).HitObjectContainer;
+                var column = (BmsColumnHitObjectContainer)Playfield.Stage.Columns[3].HitObjectContainer;
                 if (!batchMines)
                 {
                     var mines = column.AliveObjects.Where(d => d.HitObject is BmsLandmine).ToArray();

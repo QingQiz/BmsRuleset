@@ -28,7 +28,6 @@ public partial class TestSceneBmsBeatorajaJudgements : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = layout,
-            TotalColumns = layout == BmsLayoutVariant.Popn9K ? 9 : 8,
             Rank = 2,
             Total = 30,
             HitObjects =

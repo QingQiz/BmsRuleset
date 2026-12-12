@@ -96,7 +96,7 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
     private BmsPracticeSettingsStore? store;
 
     public Action<BmsPracticeSession>? StartRequested { get; set; }
-    internal bool IsReady => !loading && fullBeatmap != null && inputValid && settings.IsValidFor(fullBeatmap);
+    internal bool IsReady => startButton.Enabled.Value;
     internal BmsPracticeSettings Settings => settings;
     internal IReadOnlyList<Mod> SelectedMods => localMods;
     internal ModSelectOverlay ModSelection => modSelect;
@@ -506,10 +506,9 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
     {
         if (!(startChanged ? startInputEdited : endInputEdited)) return;
         if (!inputValid || fullBeatmap == null) return;
-        var bounds = BmsPracticeBeatmap.GetTimeBounds(fullBeatmap);
         var time = startChanged ? settings.StartTime : settings.EndTime;
         if (GetContainingInputManager()?.CurrentState.Keyboard.AltPressed != true) time = chart.SnapTime(time);
-        time = Math.Clamp(time, bounds.StartTime, bounds.EndTime);
+        time = Math.Clamp(time, chart.Viewport.Minimum, chart.Viewport.Maximum);
         settings = startChanged ? settings with { StartTime = time } : settings with { EndTime = time };
         inputsUpdating = true;
         if (startChanged)
@@ -532,16 +531,17 @@ public partial class BmsPracticeSetupOverlay : FocusedOverlayContainer, IKeyBind
         updateBoundaryButtons();
         for (var value = 0; value < countInButtons.Length; value++)
             countInButtons[value].BackgroundColour = value == settings.CountIn ? colourProvider.Highlight1 : colourProvider.Background2;
-        startButton.Enabled.Value = IsReady;
-        var rate = localMods.OfType<ModRateAdjust>().FirstOrDefault()?.SpeedChange.Value ?? 1;
-        var bounds = fullBeatmap == null ? default : BmsPracticeBeatmap.GetTimeBounds(fullBeatmap);
+        var validTime = inputValid && settings.IsWithin(chart.Viewport.Minimum, chart.Viewport.Maximum);
+        var selected = fullBeatmap == null ? 0 : BmsPracticeBeatmap.SelectedCount(fullBeatmap, settings);
+        startButton.Enabled.Value = !loading && validTime && selected > 0;
         if (loading) status.Text = BmsStrings.PracticeLoading;
-        else if (!inputValid || !settings.IsValid || fullBeatmap != null && (settings.StartTime < bounds.StartTime || settings.EndTime > bounds.EndTime)) status.Text = BmsStrings.PracticeInvalidTime;
-        else if (!startButton.Enabled.Value) status.Text = BmsStrings.PracticeInvalidRange;
+        else if (!validTime) status.Text = BmsStrings.PracticeInvalidTime;
+        else if (selected == 0) status.Text = BmsStrings.PracticeInvalidRange;
         else status.Text = BmsStrings.PracticeViewHint;
         if (fullBeatmap != null)
         {
-            summary.Text = BmsStrings.PracticeRangeSummary(BmsPracticeBeatmap.SelectedCount(fullBeatmap, settings), Math.Max(0, settings.EndTime - settings.StartTime) / rate, rate);
+            var rate = localMods.OfType<ModRateAdjust>().FirstOrDefault()?.SpeedChange.Value ?? 1;
+            summary.Text = BmsStrings.PracticeRangeSummary(selected, Math.Max(0, settings.EndTime - settings.StartTime) / rate, rate);
         }
     }
 

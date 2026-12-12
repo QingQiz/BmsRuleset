@@ -90,9 +90,15 @@ public static class MalodyProfile
         (MalodyResults.BEST, 1000, 1000, ComboChange.Increment), (MalodyResults.COOL, 750, 750, ComboChange.Increment),
         (MalodyResults.GOOD, 400, 400, ComboChange.Increment), (MalodyResults.MISS, 0, 0, ComboChange.Reset));
 
-    public static ResultValue GetResultValue(ResultId result) => result_values[result];
+    /// <summary>Malody gameplay variant with standardised grade bands; not a native client rank scale.</summary>
+    public static ResultRules GameplayResults { get; } = new(result_values, new AccuracyGrades(.95, .9, .8, .7), static play =>
+    {
+        if (play.PeakCombo == 0 || play.Has(MalodyResults.MISS) || play.Has(MalodyResults.HOLD_DROP))
+            return ClearAchievement.Clear;
+        if (play.Has(MalodyResults.GOOD)) return ClearAchievement.FullCombo;
 
-    public static int GetHoldTicks(ChartNote hold) => (int)((hold.EndTime - hold.StartTime) / HOLD_TICK_INTERVAL);
+        return play.Has(MalodyResults.COOL) ? ClearAchievement.Perfect : ClearAchievement.Max;
+    });
 
     public static TimingWindows PcWindows(MalodyJudge judge)
         => classicWindows(judge, false);
@@ -157,11 +163,54 @@ public static class MalodyProfile
             ]);
     }
 
+    public static CompiledProfile CompileGameplay(KeyChart source, MalodyOptions options, IEnumerable<KeySoundMarker> markers)
+    {
+        var preset = Create(source, options);
+        return preset with
+        {
+            Results = GameplayResults,
+            Descriptor = preset.Descriptor with
+            {
+                Evidence = EvidenceLevel.GameplayVariant,
+                Limitations = ["Malody key rules with chart-end gating and BMS keysound sources."],
+            },
+            Configuration = preset.Configuration with
+            {
+                IsComplete = ProfileSupport.CompleteAfter(source.EndTime),
+                KeySounds = KeySoundPolicy.FirstOf(KeySoundPolicies.JudgedPress(), KeySoundPolicies.HoldPress(),
+                    KeySoundPolicies.PassedOrFirst(preset.Chart, markers)),
+            },
+        };
+    }
+
     public static CompiledProfile Create(KeyChart source, MalodyOptions? options = null) => Create(source, new MalodyCalibration(), options);
 
     public static CompiledProfile Create(KeyChart source, MalodyCalibration calibration, MalodyOptions? options = null)
     {
         options ??= new MalodyOptions();
+        var (windows, timing, classic) = resolveTiming(options, calibration);
+        var chart = compileChart(source, windows, options, timing);
+        var descriptor = descriptors[(options.Client, options.Judge, classic ? MalodyVVersion.V6722 : options.VVersion)];
+        var health = calibration.Health ?? createHealth(options);
+        var configuration = new SessionConfiguration(descriptor.Id, createScore(options.Judge, !classic), health, ProfileSupport.Oldest)
+        {
+            Autoplay = static (compiled, _) => Autoplay.PlanByLane(compiled, Autoplay.JudgementTimes,
+                static note => note.EndTime > note.StartTime,
+                // Give the final body tick one engine tick before lifting, unless the next head needs the key.
+                static (note, _, next) => Math.Min(Time.ToMilliseconds(note.EndTime + 1), next ?? double.PositiveInfinity)),
+        };
+        return new CompiledProfile(chart, configuration, descriptor)
+        {
+            EventKind = static result => result.Result == MalodyResults.CRITICAL ? GameplayEventKind.Auxiliary : CompiledProfile.DefaultEventKind(result),
+            HoldPresentation = timing == null ? presentClassicHold : presentCurrentVHold,
+        };
+    }
+
+    /// <summary>Uses the same default client and version windows as compilation without building a chart.</summary>
+    public static TimingWindows HeadWindows(MalodyOptions options) => resolveTiming(options, null).Windows;
+
+    private static (TimingWindows Windows, MalodyVTiming? Timing, bool Classic) resolveTiming(MalodyOptions options, MalodyCalibration? calibration)
+    {
         if (!Enum.IsDefined(options.Client) || !Enum.IsDefined(options.Judge) || !Enum.IsDefined(options.VVersion))
             throw new ArgumentOutOfRangeException(nameof(options));
 
@@ -177,27 +226,14 @@ public static class MalodyProfile
 
         var windows = options.Client switch
         {
-            MalodyClient.ClassicMobile => calibration.MobileWindows?.GetValueOrDefault(options.Judge) ?? ClassicMobileWindows(options.Judge),
-            MalodyClient.VStandard => calibration.MobileWindows?.GetValueOrDefault(options.Judge) ?? timing?.Windows ?? VWindows(options.Judge, false, options.AllowEarlyMiss, options.VVersion),
+            MalodyClient.ClassicMobile => calibration?.MobileWindows?.GetValueOrDefault(options.Judge) ?? ClassicMobileWindows(options.Judge),
+            MalodyClient.VStandard => calibration?.MobileWindows?.GetValueOrDefault(options.Judge) ?? timing?.Windows ?? VWindows(options.Judge, false, options.AllowEarlyMiss, options.VVersion),
             MalodyClient.VPro => timing?.Windows ?? VWindows(options.Judge, true, options.AllowEarlyMiss, options.VVersion),
             _ => PcWindows(options.Judge),
         };
         if (timing != null)
             timing = timing with { Windows = windows };
-        var chart = compileChart(source, windows, options, timing);
-        var descriptor = descriptors[(options.Client, options.Judge, classic ? MalodyVVersion.V6722 : options.VVersion)];
-        var health = calibration.Health ?? createHealth(options);
-        var configuration = new SessionConfiguration(descriptor.Id, createScore(options.Judge, !classic), health, ProfileSupport.Oldest)
-        {
-            Autoplay = static (compiled, _) => Autoplay.PlanByLane(compiled, Autoplay.JudgementTimes,
-                static note => note.EndTime > note.StartTime,
-                // Give the final body tick one engine tick before lifting, unless the next head needs the key.
-                static (note, _, next) => Math.Min(Time.ToMilliseconds(note.EndTime + 1), next ?? double.PositiveInfinity)),
-        };
-        return new CompiledProfile(chart, configuration, descriptor)
-        {
-            HoldPresentation = timing == null ? presentClassicHold : presentCurrentVHold,
-        };
+        return (windows, timing, classic);
     }
 
     private static HoldPresentation presentClassicHold(KeyNoteKind kind, NoteSnapshot snapshot, in HoldPresentationContext context)
@@ -228,6 +264,8 @@ public static class MalodyProfile
     private static Chart compileChart(KeyChart source, TimingWindows windows, MalodyOptions options, MalodyVTiming? timing)
     {
         var rules = new Dictionary<KeyNoteKind, INoteRule>();
+        var ticks = source.Notes.Where(n => n.Kind == KeyNoteKind.Hold && n.EndTime - n.StartTime >= HOLD_TICK_INTERVAL)
+            .Select(n => new ComboTicks(n.Id, MalodyResults.HOLD_TICK, (int)((n.EndTime - n.StartTime) / HOLD_TICK_INTERVAL)));
         return source.Compile(note =>
         {
             if (note.Kind == KeyNoteKind.Hold && note.EndTime <= note.StartTime)
@@ -236,7 +274,7 @@ public static class MalodyProfile
             if (!rules.TryGetValue(note.Kind, out var rule))
                 rules.Add(note.Kind, rule = createRule(note.Kind, windows, options, timing));
             return rule;
-        }, note => scoringOpportunities(note, options, timing));
+        }, note => scoringOpportunities(note, options, timing), ticks);
     }
 
     private static INoteRule createRule(KeyNoteKind kind, TimingWindows windows, MalodyOptions options, MalodyVTiming? timing)

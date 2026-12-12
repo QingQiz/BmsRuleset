@@ -89,7 +89,7 @@ public static class KeySoundPolicies
 
     private static KeySoundRule keepBmsHoldVoice(Chart chart)
     {
-        var lanes = chart.LaneNotesByTime.Select(indices => sustainRanges(chart, indices)).ToArray();
+        var lanes = chart.Lanes.Select(lane => sustainRanges(chart, lane.ByTime)).ToArray();
         return (context, remembered) =>
         {
             // A press during release grace or a passing HCN keeps the existing voice.
@@ -153,12 +153,12 @@ public static class KeySoundPolicies
 
         internal PassedSoundLane(Chart chart, int lane, IEnumerable<KeySoundMarker> markers)
         {
-            var ordered = chart.LaneNotesByTime[lane];
+            var ordered = chart.Lanes[lane].ByTime;
             first = ordered.IsEmpty ? null : chart.Notes[ordered[0]];
 
             // The last source at a timestamp wins. Invisible markers precede visible endpoints at a tie.
             var sounds = markers.Select(marker => new SoundEndpoint(marker.Time, marker.SourceId)).ToList();
-            foreach (var index in chart.LaneNotes[lane])
+            foreach (var index in chart.Lanes[lane].Source)
             {
                 var note = chart.Notes[index];
                 var hold = note.StartTime < note.EndTime;
@@ -252,7 +252,7 @@ public static class KeySoundPolicies
         }
         else
         {
-            var lane = chart.LaneNotesByTime[context.Input.Lane];
+            var lane = chart.Lanes[context.Input.Lane].ByTime;
             var position = chart.FirstLaneNoteAfter(context.Input.Lane, context.Input.Time);
             next = position < lane.Length ? chart.Notes[lane[position]] : null;
         }
@@ -269,7 +269,7 @@ public static class KeySoundPolicies
         => (context, remembered) =>
         {
             var chart = context.Chart;
-            var lane = chart.LaneNotesByTime[context.Input.Lane];
+            var lane = chart.Lanes[context.Input.Lane].ByTime;
             if (lane.IsEmpty)
                 return null;
 

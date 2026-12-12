@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using osu.Framework.Timing;
 using osu.Game.Replays;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.Mods;
 using EngineTime = RhythmEngine.Core.Time;
 
@@ -26,14 +24,14 @@ public sealed partial class BmsPlayfield
     {
         scoreProcessor?.ResetReplayState();
         healthProcessor?.ResetReplayState();
-        foreach (var column in Stage.Columns.Cast<BmsColumn>())
+        foreach (var column in Stage.Columns)
             column.JudgementBridge.ResetReplayResults();
-        judgementEngine.Reset();
+        Judgements.Reset();
     }
 
     internal void RewindLiveInputs(Replay replay, IReadOnlyList<Mod> mods, double time)
     {
-        if (!judgementEngine.IsBeforeCurrentTime(time)) return;
+        if (!Judgements.IsBeforeCurrentTime(time)) return;
 
         SeekReplay(replay, mods, time);
         // Live controls resume immediately; only a replay handler has a seek-completion callback.
@@ -51,8 +49,8 @@ public sealed partial class BmsPlayfield
         var manualClock = new ManualClock();
         var clock = new FramedClock(manualClock);
         // The view can be ahead of the last judgement step between two replay frames.
-        var resume = position is { } current && time > current.Time && !judgementEngine.HasPendingInputs
-                     && judgementEngine.CurrentTime <= EngineTime.ToMilliseconds(EngineTime.FromMilliseconds(current.Time))
+        var resume = position is { } current && time > current.Time && !Judgements.HasPendingInputs
+                     && Judgements.CurrentTime <= EngineTime.ToMilliseconds(EngineTime.FromMilliseconds(current.Time))
             ? position
             : null;
 
@@ -68,11 +66,11 @@ public sealed partial class BmsPlayfield
                     ResetReplayState();
                 else
                 {
-                    foreach (var column in Stage.Columns.Cast<BmsColumn>())
+                    foreach (var column in Stage.Columns)
                         column.JudgementBridge.PrepareReplayResults();
                 }
 
-                BmsReplaySimulation.AdvanceTo(Beatmap, replay, mods, judgementEngine, TotalColumns, time, currentTime =>
+                BmsReplaySimulation.AdvanceTo(Beatmap, replay, mods, Judgements, time, currentTime =>
                 {
                     manualClock.CurrentTime = currentTime;
                     clock.ProcessFrame();

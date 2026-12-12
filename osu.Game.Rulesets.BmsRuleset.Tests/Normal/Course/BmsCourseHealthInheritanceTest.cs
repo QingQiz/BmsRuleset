@@ -55,7 +55,7 @@ public class BmsCourseHealthInheritanceTest
             Assert.That(health.EvaluateTestClear(), Is.True);
             Assert.That(health.Health.Value, Is.LessThan(expected[0].Health));
             expected = health.Gauge().CurrentGaugeStates.ToArray();
-            session.CompleteCurrentStage(score.ScoreInfo, BmsTestHealth.ToState(expected));
+            session.CompleteCurrentStage(score.ScoreInfo, BmsTestHealth.CourseSnapshot(expected));
 
             if (stage + 1 < layouts.Length)
             {
@@ -109,7 +109,7 @@ public class BmsCourseHealthInheritanceTest
             mods.OfType<BmsModAutoGauge>().Single().ApplyToScore(score.ScoreInfo);
             expected = health.Gauge().CurrentGaugeStates.Where(state => !state.Failed).ToArray();
             Assert.That(expected, Has.Length.EqualTo(2 - Math.Min(stage, 1)));
-            session.CompleteCurrentStage(score.ScoreInfo, health.CurrentHealth);
+            session.CompleteCurrentStage(score.ScoreInfo, health.Gauge().Snapshot);
 
             if (stage + 1 < layouts.Length)
             {
@@ -137,7 +137,7 @@ public class BmsCourseHealthInheritanceTest
     {
         var session = createSession(type, BmsGaugeProfileFamily.Lr2, false);
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(new ScoreInfo { Passed = true }, BmsTestHealth.ToState([new(type, remaining, false)]));
+        session.CompleteCurrentStage(new ScoreInfo { Passed = true }, BmsTestHealth.CourseSnapshot([new(type, remaining, false)]));
         session.RequestAdvance();
         session.Advance();
         session.BeginCurrentStage();
@@ -153,7 +153,7 @@ public class BmsCourseHealthInheritanceTest
             Assert.That(health.Health.Value, Is.Zero);
             Assert.That(health.CurrentHealth.HasFailed, Is.True);
             Assert.That(health.EvaluateTestClear(), Is.False);
-            session.FailCurrentStage(new ScoreInfo { Passed = false }, health.CurrentHealth);
+            session.FailCurrentStage(new ScoreInfo { Passed = false }, health.Gauge().Snapshot);
             Assert.That(session.CanContinue, Is.False);
             Assert.That(session.Stages[2].Status, Is.EqualTo(BmsCourseStageStatus.NotPlayed));
         }
@@ -166,7 +166,7 @@ public class BmsCourseHealthInheritanceTest
     {
         var session = createSession(type, BmsGaugeProfileFamily.Lr2, false);
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(new ScoreInfo { Passed = true }, BmsTestHealth.ToState([new(type, 0.001, false)]));
+        session.CompleteCurrentStage(new ScoreInfo { Passed = true }, BmsTestHealth.CourseSnapshot([new(type, 0.001, false)]));
         session.RequestAdvance();
         session.Advance();
         using var health = createHealth(1);
@@ -195,7 +195,7 @@ public class BmsCourseHealthInheritanceTest
     {
         var session = createSession(BmsGaugeType.ExHardClass, BmsGaugeProfileFamily.Lr2, true);
         session.BeginCurrentStage();
-        session.CompleteCurrentStage(new ScoreInfo { Passed = true }, BmsTestHealth.ToState([
+        session.CompleteCurrentStage(new ScoreInfo { Passed = true }, BmsTestHealth.CourseSnapshot([
             new(BmsGaugeType.ExHardClass, 0, true),
             new(BmsGaugeType.ExClass, 0, true),
             new(BmsGaugeType.Class, 0.001, false),
@@ -210,7 +210,7 @@ public class BmsCourseHealthInheritanceTest
         health.ApplyTestNonConsumingJudgement(HitResult.Ok);
         Assert.That(health.HasFailed, Is.True);
         Assert.That(health.EvaluateTestClear(), Is.False);
-        session.FailCurrentStage(new ScoreInfo { Passed = false }, health.CurrentHealth);
+        session.FailCurrentStage(new ScoreInfo { Passed = false }, health.Gauge().Snapshot);
         Assert.That(session.Status, Is.EqualTo(BmsCourseStatus.Failed));
         Assert.Throws<InvalidOperationException>(session.RequestAdvance);
         Assert.That(session.Stages[2].Status, Is.EqualTo(BmsCourseStageStatus.NotPlayed));
@@ -267,10 +267,9 @@ public class BmsCourseHealthInheritanceTest
 
     private static void assertStartingState(BmsHealthProcessor health, BmsGaugeStateSnapshot[] expected, BmsGaugeProfileFamily? family, int stage)
     {
-        var effectiveFamily = family ?? BmsGaugeProfileFamilyProvider.FromLayout(layouts[stage]);
+        var effectiveFamily = family ?? BmsLayout.GetModes(layouts[stage]).Gauge;
         Assert.Multiple(() =>
         {
-            Assert.That(health.Gauge().IsCourseGaugeMode, Is.True);
             Assert.That(health.Gauge().ConfiguredProfileFamily, Is.EqualTo(family));
             Assert.That(health.Gauge().CurrentGaugeStates, Is.EqualTo(expected));
             Assert.That(health.Health.Value, Is.EqualTo(expected[0].Health));

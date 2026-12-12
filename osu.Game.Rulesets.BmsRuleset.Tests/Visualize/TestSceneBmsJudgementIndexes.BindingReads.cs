@@ -17,13 +17,14 @@ public partial class TestSceneBmsJudgementIndexes
         AddStep("update presentation at one timestamp", () =>
         {
             var container = (BmsColumnHitObjectContainer)Playfield.Stage.Columns[1].HitObjectContainer;
-            var context = container.Judgements;
+            var context = Playfield.Judgements;
             var drawables = container.AliveEntries.Values.OfType<DrawableBmsHitObject>().ToArray();
             var generations = drawables.Select(d => d.BindingGeneration).ToArray();
-            var states = context.Notes().Select(context.GetNote).ToArray();
+            var notes = Playfield.EngineChart.Objects.Where(n => n.Column == 1).ToArray();
+            var states = notes.Select(context.GetNote).ToArray();
             for (var i = 0; i < 32; i++) container.UpdateSubTree();
             Assert.That(drawables.Select(d => d.BindingGeneration), Is.EqualTo(generations));
-            Assert.That(context.Notes().Select(context.GetNote), Is.EqualTo(states));
+            Assert.That(notes.Select(context.GetNote), Is.EqualTo(states));
         });
     }
 }

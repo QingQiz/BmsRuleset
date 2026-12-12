@@ -24,7 +24,7 @@ public class BmsBeatorajaParityTest
         var processor = new BmsHealthProcessor();
         var note = new BmsNote();
         processor.Gauge().SetGaugeType(gauge);
-        processor.ApplyBeatmap(new BmsBeatmap { Total = 10, HitObjects = { note } });
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K, Total = 10, HitObjects = { note } });
         for (var i = 0; i < 100; i++)
             processor.ApplyTestEmptyPoor();
         Assert.That(processor.Health.Value, Is.EqualTo(0.02));
@@ -39,7 +39,7 @@ public class BmsBeatorajaParityTest
     public void ChargeEndpointsShareTotalRecovery(BmsLongNoteMode mode, double expected)
     {
         var note = new BmsLongNote { Kind = mode.ToNoteKind() };
-        var beatmap = new BmsBeatmap { Total = 10, LockedLongNoteMode = mode, HitObjects = { note } };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K, Total = 10, LockedLongNoteMode = mode, HitObjects = { note } };
         note.Beatmap = beatmap;
         var processor = new BmsHealthProcessor();
         processor.ApplyBeatmap(beatmap);
@@ -89,13 +89,17 @@ public class BmsBeatorajaParityTest
     [Test]
     public void PmsBadDoesNotConsumeScoringJudgement()
     {
-        var processor = new BmsScoreProcessor();
-        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Popn9K });
-        processor.Combo.Value = 3;
+        using var processor = new BmsScoreProcessor();
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Popn9K, Rank = 2 };
+        var hit = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 0 };
+        beatmap.HitObjects.AddRange([hit, new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 }]);
+        processor.ApplyBeatmap(beatmap);
+        processor.ApplyTestResult(new BmsJudgementResult(hit, hit.CreateJudgement()) { Type = HitResult.Perfect });
+        Assert.That(processor.Combo.Value, Is.EqualTo(1));
         processor.ApplyTestNonConsumingJudgement(HitResult.Ok, 850, 1000, 1);
         Assert.That(processor.Combo.Value, Is.Zero);
-        Assert.That(processor.ScoringJudgementEventCount, Is.Zero);
-        Assert.That(processor.JudgementEvents[0].Source.IsScoring, Is.False);
+        Assert.That(processor.ScoringJudgementEventCount, Is.EqualTo(1));
+        Assert.That(processor.JudgementEvents[^1].Source.IsScoring, Is.False);
         processor.ResetReplayState();
         Assert.That(processor.Combo.Value, Is.Zero);
         Assert.That(processor.JudgementEvents, Is.Empty);

@@ -6,7 +6,7 @@ namespace RhythmEngine.Core;
 /// Static timing exposed to hosts for presentation and resource preparation. Runtime state and
 /// input arbitration can narrow these ranges; they remain authoritative for actual judgements.
 /// </summary>
-public interface INoteTiming
+public interface INoteTiming : INoteRule
 {
     /// <summary>Static timing metadata for the note rule.</summary>
     NoteTiming Timing { get; }

@@ -40,7 +40,7 @@ public partial class TestSceneBmsBeatorajaScratchInput : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = layout, TotalColumns = BmsLayout.GetTotalColumns(layout), Rank = 2, Total = 12,
+            LayoutVariant = layout, Rank = 2, Total = 12,
             LockedLongNoteMode = mode,
             HitObjects = [new BmsLongNote { Kind = mode.ToNoteKind(), StartTime = 3000, Duration = 1000, Column = column }],
         };

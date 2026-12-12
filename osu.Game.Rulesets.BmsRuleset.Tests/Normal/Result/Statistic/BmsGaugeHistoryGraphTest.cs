@@ -19,7 +19,6 @@ public class BmsGaugeHistoryGraphTest
     private static BmsBeatmap createBeatmap(double duration = 2000) => new()
     {
         LayoutVariant = BmsLayoutVariant.Bme7K,
-        TotalColumns = 8,
         Total = 200,
         HitObjects =
         {
@@ -271,6 +270,7 @@ public class BmsGaugeHistoryGraphTest
         ];
         var beatmap = new BmsBeatmap
         {
+            LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects =
             {
                 new BmsLongNote { StartTime = 1000, Duration = 500 },

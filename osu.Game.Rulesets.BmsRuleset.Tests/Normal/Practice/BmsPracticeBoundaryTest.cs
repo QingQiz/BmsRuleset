@@ -68,7 +68,7 @@ public class BmsPracticeBoundaryTest
             {
                 Assert.That(BmsPracticeBeatmap.Create(beatmap, fromNote).HitObjects.Select(selected => selected.StartTime), Does.Contain(note.StartTime),
                     $"Start {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
-                Assert.That(untilNote.Contains(note.StartTime, millisecondPrecision: true), Is.False,
+                Assert.That(untilNote.Contains(note.StartTime, beatmap.TimingMap), Is.False,
                     $"End {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
                 Assert.That(BmsPracticeBeatmap.Create(beatmap, untilNote).HitObjects.Select(selected => selected.StartTime), Does.Not.Contain(note.StartTime));
                 Assert.That(BmsPracticeBeatmap.SelectedCount(beatmap, fromNote), Is.EqualTo(BmsPracticeBeatmap.Create(beatmap, fromNote).HitObjects.Count));
@@ -107,18 +107,25 @@ public class BmsPracticeBoundaryTest
     [Test]
     public void ManiaMillisecondCellsPreserveExactBoundariesAndFractionalNoteTimes()
     {
+        var source = new Beatmap
+        {
+            BeatmapInfo = new BeatmapInfo(new RulesetInfo { OnlineID = 3, ShortName = "mania" }, new BeatmapDifficulty { CircleSize = 7 }),
+            HitObjects = [new ManiaNote { StartTime = 1000 }, new ManiaNote { StartTime = 2000.5 }],
+        };
+        var timing = ((BmsBeatmap)new BmsBeatmapConverter(source, new BmsRuleset()).Convert()).TimingMap;
         var integerRange = new BmsPracticeSettings { StartTime = 1000, EndTime = 2000 };
         var fractionalRange = new BmsPracticeSettings { StartTime = 1000.5, EndTime = 2000.5 };
         Assert.Multiple(() =>
         {
-            Assert.That(integerRange.Contains(999, millisecondPrecision: true), Is.False);
-            Assert.That(integerRange.Contains(1000, millisecondPrecision: true), Is.True);
-            Assert.That(integerRange.Contains(1999, millisecondPrecision: true), Is.True);
-            Assert.That(integerRange.Contains(2000, millisecondPrecision: true), Is.False);
-            Assert.That(fractionalRange.Contains(1000.25, millisecondPrecision: true), Is.False);
-            Assert.That(fractionalRange.Contains(1000.5, millisecondPrecision: true), Is.True);
-            Assert.That(fractionalRange.Contains(2000.25, millisecondPrecision: true), Is.True);
-            Assert.That(fractionalRange.Contains(2000.5, millisecondPrecision: true), Is.False);
+            Assert.That(integerRange.Contains(999, timing), Is.False);
+            Assert.That(integerRange.Contains(1000, timing), Is.True);
+            Assert.That(integerRange.Contains(1999, timing), Is.True);
+            Assert.That(integerRange.Contains(2000, timing), Is.False);
+            Assert.That(fractionalRange.Contains(1000, timing), Is.True);
+            Assert.That(fractionalRange.Contains(1000.25, timing), Is.False);
+            Assert.That(fractionalRange.Contains(1000.5, timing), Is.True);
+            Assert.That(fractionalRange.Contains(2000.25, timing), Is.True);
+            Assert.That(fractionalRange.Contains(2000.5, timing), Is.False);
         });
     }
 
@@ -140,6 +147,7 @@ public class BmsPracticeBoundaryTest
     {
         var beatmap = new BmsBeatmap
         {
+            LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects =
             [
                 new BmsNote { StartTime = 999.999, Column = 1, SampleKey = 1 },
@@ -172,9 +180,9 @@ public class BmsPracticeBoundaryTest
         foreach (var note in parsed.HitObjects)
         {
             var boundary = grid.Snap(note.StartTime);
-            Assert.That(new BmsPracticeSettings { StartTime = boundary, EndTime = boundary + 1000 }.Contains(note.StartTime), Is.True,
+            Assert.That(new BmsPracticeSettings { StartTime = boundary, EndTime = boundary + 1000 }.Contains(note.StartTime, parsed.TimingMap), Is.True,
                 $"Start {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
-            Assert.That(new BmsPracticeSettings { StartTime = boundary - 1000, EndTime = boundary }.Contains(note.StartTime), Is.False,
+            Assert.That(new BmsPracticeSettings { StartTime = boundary - 1000, EndTime = boundary }.Contains(note.StartTime, parsed.TimingMap), Is.False,
                 $"End {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
         }
     }
@@ -207,9 +215,9 @@ public class BmsPracticeBoundaryTest
             else
                 Assert.That(boundary, Is.EqualTo(note.StartTime).Within(1e-6));
             checkedNotes++;
-            Assert.That(new BmsPracticeSettings { StartTime = boundary, EndTime = double.MaxValue }.Contains(note.StartTime), Is.EqualTo(atOrAfterBoundary),
+            Assert.That(new BmsPracticeSettings { StartTime = boundary, EndTime = double.MaxValue }.Contains(note.StartTime, map), Is.EqualTo(atOrAfterBoundary),
                 $"Start {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
-            Assert.That(new BmsPracticeSettings { StartTime = double.MinValue, EndTime = boundary }.Contains(note.StartTime), Is.EqualTo(!atOrAfterBoundary),
+            Assert.That(new BmsPracticeSettings { StartTime = double.MinValue, EndTime = boundary }.Contains(note.StartTime, map), Is.EqualTo(!atOrAfterBoundary),
                 $"End {boundary:R}, note {note.StartTime:R}, difference {boundary - note.StartTime:R} ms");
         }
         Assert.That(checkedNotes, Is.GreaterThan(0));

@@ -82,7 +82,7 @@ public class BmsHotPathPerformanceTest
     public void ResetJudgementsForRebuild(int count) => measure(() =>
     {
         var processor = new BmsScoreProcessor();
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
         for (var i = 0; i < count; i++)
             beatmap.HitObjects.Add(new BmsHitObject { StartTime = i * 10, Column = i % 8 });
         processor.ApplyBeatmap(beatmap);

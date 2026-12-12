@@ -746,7 +746,6 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var beatmap = new BmsBeatmap
             {
                 LayoutVariant = BmsLayoutVariant.Bme7K,
-                TotalColumns = 8,
                 HitObjects = score.HitEvents.Select(hit => hit.HitObject).OfType<BmsHitObject>().ToList(),
             };
             return Task.FromResult(BmsResultStatisticsData.Create(score, beatmap,
@@ -941,7 +940,6 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var beatmap = new BmsBeatmap
             {
                 LayoutVariant = BmsLayoutVariant.Bms5K,
-                TotalColumns = BmsLayout.GetTotalColumns(BmsLayoutVariant.Bms5K),
             };
 
             Child = new Container
@@ -987,7 +985,6 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var beatmap = new BmsBeatmap
             {
                 LayoutVariant = BmsLayoutVariant.Bms5K,
-                TotalColumns = BmsLayout.GetTotalColumns(BmsLayoutVariant.Bms5K),
             };
 
             Child = new Container
@@ -1019,7 +1016,6 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var beatmap = new BmsBeatmap
             {
                 LayoutVariant = BmsLayoutVariant.Bms5K,
-                TotalColumns = BmsLayout.GetTotalColumns(BmsLayoutVariant.Bms5K),
             };
 
             Child = new Container
@@ -1095,7 +1091,6 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var beatmap = new BmsBeatmap
             {
                 LayoutVariant = BmsLayoutVariant.Bms5K,
-                TotalColumns = BmsLayout.GetTotalColumns(BmsLayoutVariant.Bms5K),
             };
             var hitEvents = Enumerable.Range(0, pointCount)
                 .Select(i => new HitEvent(i % 301 - 150, 1, HitResult.Great, new BmsNote { Column = 0, StartTime = i }, null, null))
@@ -1155,7 +1150,6 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var beatmap = new BmsBeatmap
             {
                 LayoutVariant = BmsLayoutVariant.Bms5K,
-                TotalColumns = BmsLayout.GetTotalColumns(BmsLayoutVariant.Bms5K),
             };
 
             Child = new Container

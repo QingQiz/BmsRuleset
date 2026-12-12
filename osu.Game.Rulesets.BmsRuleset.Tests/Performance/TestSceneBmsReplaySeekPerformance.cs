@@ -19,7 +19,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Scoring;
 using osu.Game.Skinning;
@@ -43,7 +42,7 @@ public partial class TestSceneBmsReplaySeekPerformance : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 240,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 240,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
         };
         var nextTimes = Enumerable.Range(0, 8).Select(column => 3000d + column * 2).ToArray();
@@ -210,9 +209,9 @@ public partial class TestSceneBmsReplaySeekPerformance : BmsPlayerTestScene
             UnmodifiedScore = score.TotalScoreWithoutMods.Value, Accuracy = score.Accuracy.Value, Rank = score.Rank.Value,
             score.ScoringJudgementEventCount, score.JudgementEvents,
             health.Gauge().CurrentGaugeStates, health.HasFailed, EngineFailed = health.CurrentHealth.HasFailed,
-            Columns = Playfield.Stage.Columns.Cast<BmsColumn>().Select(column => new
+            Columns = Playfield.Stage.Columns.Select(column => new
             {
-                column.Judgements.PressedDirections,
+                PressedDirections = column.Judgements.GetPressedDirections(column.Index),
                 Holds = Playfield.Beatmap.HitObjects.OfType<BmsLongNote>().Where(note => note.Column == column.Index)
                     .Select(column.Judgements.GetLongNoteState).ToArray(),
             }).ToArray(),

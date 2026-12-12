@@ -18,11 +18,9 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.LongNoteMode;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Icons;
-using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
-using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 
@@ -111,34 +109,21 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
 
     public void ApplyToDifficulty(BeatmapDifficulty difficulty) => difficulty.DrainRate = (float)BmsLongNoteMode.LongNote;
 
-    private sealed class MalodyGameplayProfile(MalodyOptions options) : GameplayProfile
+    private sealed class MalodyGameplayProfile(MalodyOptions options) : GameplayProfile(MalodyProfile.GameplayResults, hit_results)
     {
-        // Malody score is normalized for osu! storage; the displayed rank also uses osu!'s accuracy bands.
-        private static readonly AccuracyGrades grades = new(.95, .9, .8, .7);
-
-        private TimingWindows headWindows => options.Client switch
-        {
-            MalodyClient.ClassicPc => MalodyProfile.PcWindows(options.Judge),
-            MalodyClient.ClassicMobile => MalodyProfile.ClassicMobileWindows(options.Judge),
-            _ => MalodyProfile.VWindows(options.Judge, options.Client == MalodyClient.VPro),
-        };
+        /// <summary>Malody timing and combo slots. Critical events only update engine counters.</summary>
+        private static readonly HitResultMap hit_results = new([
+            (MalodyResults.BEST, HitResult.Perfect), (MalodyResults.COOL, HitResult.Great), (MalodyResults.GOOD, HitResult.Good),
+            (MalodyResults.MISS, HitResult.Miss), (MalodyResults.HOLD_TICK, HitResult.LargeTickHit), (MalodyResults.HOLD_DROP, HitResult.ComboBreak),
+        ], (MalodyResults.CRITICAL, HitResult.None));
 
         // BMS can carry holds shorter than one engine tick, while Malody requires distinct endpoints.
         internal override (long Start, long End) EngineNoteTimes(KeyNoteKind kind, long start, long end)
             => (start, kind == KeyNoteKind.Hold ? Math.Max(start + 1, end) : end);
 
-        internal override (Chart Chart, SessionConfiguration Configuration, HoldPresentationMapping HoldPresentation) Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
-                                                                                    Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
-        {
-            var compiled = MalodyProfile.Create(source, options);
-            var endTime = source.EndTime;
-            return (compiled.Chart, compiled.Configuration with
-            {
-                IsComplete = context => context.NotesRetired && context.Time >= endTime,
-                KeySounds = KeySoundPolicy.FirstOf(KeySoundPolicies.JudgedPress(), KeySoundPolicies.HoldPress(),
-                    KeySoundPolicies.PassedOrFirst(compiled.Chart, collectKeySoundMarkers())),
-            }, compiled.HoldPresentation!);
-        }
+        internal override CompiledProfile Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
+                                                  Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
+            => MalodyProfile.CompileGameplay(source, options, collectKeySoundMarkers());
 
         internal override IEnumerable<RulesetBeatmapAttribute> BeatmapAttributes(IBeatmapInfo beatmapInfo, IReadOnlyCollection<Mod> mods, BeatmapDifficulty adjustedDifficulty)
         {
@@ -146,64 +131,19 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
             yield return new RulesetBeatmapAttribute(BmsStrings.MalodyJudge, BmsStrings.MalodyJudgeAcronym.ToString(), (float)judge, (float)judge, (float)MalodyJudge.Expert)
             {
                 Description = judge.GetLocalisableDescription(),
-                AdditionalMetrics = [.. headWindows.Entries.Where(window => window.Result != MalodyResults.MISS)
-                    .Select(window => new RulesetBeatmapAttribute.AdditionalMetric(JudgementLabel(HitResultFor(window.Result)),
-                        BmsStrings.TimingWindow(Time.ToMilliseconds(window.Early), Time.ToMilliseconds(window.Late)), JudgementColour(HitResultFor(window.Result))))],
+                AdditionalMetrics =
+                [
+                    .. MalodyProfile.HeadWindows(options).Entries.Where(window => window.Result != MalodyResults.MISS)
+                        .Select(window => new RulesetBeatmapAttribute.AdditionalMetric(JudgementLabel(HitResultFor(window.Result)),
+                            BmsStrings.TimingWindow(Time.ToMilliseconds(window.Early), Time.ToMilliseconds(window.Late)), JudgementColour(HitResultFor(window.Result)))),
+                ],
             };
         }
 
         internal override double RatingWindowFor(BmsBeatmap beatmap)
-            => Time.ToMilliseconds(headWindows.Entries.Single(window => window.Result == MalodyResults.COOL).Late);
-
-        internal override HitResult HitResultFor(ResultId? result) => result switch
-        {
-            null => HitResult.None,
-            var id when id == MalodyResults.BEST => HitResult.Perfect,
-            var id when id == MalodyResults.COOL => HitResult.Great,
-            var id when id == MalodyResults.GOOD => HitResult.Good,
-            var id when id == MalodyResults.MISS => HitResult.Miss,
-            var id when id == MalodyResults.HOLD_TICK => HitResult.LargeTickHit,
-            var id when id == MalodyResults.HOLD_DROP => HitResult.ComboBreak,
-            var id when id == MalodyResults.CRITICAL => HitResult.None,
-            _ => throw new ArgumentOutOfRangeException(nameof(result), result, null),
-        };
-
-        internal override GameplayEventKind EventKind(JudgementEvent result)
-            => result.Result == MalodyResults.CRITICAL ? GameplayEventKind.Auxiliary : base.EventKind(result);
-
-        internal override IEnumerable<KeyValuePair<HitResult, int>> MaximumAuxiliaryResults(ChartNote note)
-            => MalodyProfile.GetHoldTicks(note) is > 0 and var ticks ? [new(HitResult.LargeTickHit, ticks)] : [];
-
-        internal override int AccuracyValue(HitResult result) => result switch
-        {
-            HitResult.Perfect => (int)MalodyProfile.GetResultValue(MalodyResults.BEST).Accuracy,
-            HitResult.Great => (int)MalodyProfile.GetResultValue(MalodyResults.COOL).Accuracy,
-            HitResult.Good => (int)MalodyProfile.GetResultValue(MalodyResults.GOOD).Accuracy,
-            _ => 0,
-        };
-
-        internal override ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results) => ToRank(grades.GradeFor(accuracy));
-
-        internal override double AccuracyCutoffFromRank(ScoreRank rank) => grades.CutoffFor(ToGrade(rank));
-
-        internal override LocalisableString ScoreLabel => BmsStrings.ResultScore;
+            => Time.ToMilliseconds(MalodyProfile.HeadWindows(options).Entries.Single(window => window.Result == MalodyResults.COOL).Late);
 
         internal override double DisplayScore(double score, double engineMaximum) => BmsScoreProcessor.StandardisedScore(score, engineMaximum);
-
-        internal override double? StoredScore(ScoreInfo score, double? knownMaximum = null) => score.TotalScoreWithoutMods;
-
-        internal override double? StoredMaximumScore(ScoreInfo score) => null;
-
-        internal override LocalisableString RankLabel(ScoreRank rank) => BmsStrings.RankLetter(rank switch
-        {
-            ScoreRank.X or ScoreRank.XH => "ss",
-            ScoreRank.S or ScoreRank.SH => "s",
-            ScoreRank.A => "a",
-            ScoreRank.B => "b",
-            ScoreRank.C => "c",
-            ScoreRank.D => "d",
-            _ => "f",
-        });
 
         internal override HitResult CustomJudgementImageSlot(HitResult result) => result == HitResult.Miss ? HitResult.Meh : result;
 
@@ -215,16 +155,5 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
             HitResult.Miss => BmsStrings.MalodyMiss,
             _ => BmsStrings.MalodyUnscored,
         };
-
-        internal override BmsLamp LampFor(ScoreInfo score)
-        {
-            if (score.Rank == ScoreRank.F)
-                return BmsLamp.Failed;
-            if (score.Statistics.GetValueOrDefault(HitResult.Miss) > 0 || score.Statistics.GetValueOrDefault(HitResult.ComboBreak) > 0 || score.MaxCombo == 0)
-                return BmsLamp.Clear;
-            if (score.Statistics.GetValueOrDefault(HitResult.Good) > 0)
-                return BmsLamp.FullCombo;
-            return score.Statistics.GetValueOrDefault(HitResult.Great) > 0 ? BmsLamp.Perfect : BmsLamp.Max;
-        }
     }
 }

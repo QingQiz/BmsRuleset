@@ -6,7 +6,7 @@ namespace RhythmEngine.Profiles.Common;
 /// <summary>How one scoring opportunity affects the current combo, independently of its score value.</summary>
 public enum ComboChange
 {
-    /// <summary>Adds one to the current combo and updates the maximum if a new peak is reached.</summary>
+    /// <summary>Adds the matched opportunity's chain contribution to the current combo.</summary>
     Increment,
 
     /// <summary>Leaves the current combo unchanged without adding to or breaking it.</summary>
@@ -24,11 +24,25 @@ public sealed record ResultValue(double Score, double Accuracy, ComboChange Comb
 
 internal static class ProfileSupport
 {
+    // Capture only the original endpoint: quantised notes can retire before a practice or chart boundary.
+    internal static Func<SessionCompletionContext, bool> CompleteAfter(long endTime)
+        => context => context.NotesRetired && context.Time >= endTime;
+
     internal static TimingWindows Symmetric(params (ResultId Result, double Milliseconds)[] windows)
         => new(windows.Select(w => new TimingWindow(w.Result, -Time.FromMilliseconds(w.Milliseconds), Time.FromMilliseconds(w.Milliseconds))));
 
     internal static ImmutableArray<InputCandidate> Oldest(InputArbitrationContext context)
-        => [.. context.Candidates.Where(c => c.Shared), .. context.Candidates.Where(c => !c.Shared).OrderBy(c => c.Priority).ThenBy(c => c.StartTime).ThenBy(c => c.NoteIndex).Take(1)];
+    {
+        var candidates = context.Candidates;
+        if (candidates.Length <= 1)
+            return candidates;
+
+        return
+        [
+            .. candidates.Where(c => c.Shared),
+            .. candidates.Where(c => !c.Shared).OrderBy(c => c.Priority).ThenBy(c => c.StartTime).ThenBy(c => c.NoteIndex).Take(1),
+        ];
+    }
 
     internal static ScoreState Accumulate(ScoreState state, ScoreContext context, ImmutableDictionary<ResultId, ResultValue> values)
     {
@@ -38,7 +52,7 @@ internal static class ProfileSupport
         var value = values[context.Event.Result];
         var combo = value.Combo switch
         {
-            ComboChange.Increment => state.Combo + 1,
+            ComboChange.Increment => state.Combo + opportunity.ComboIncrements,
             ComboChange.Reset => 0,
             _ => state.Combo,
         };

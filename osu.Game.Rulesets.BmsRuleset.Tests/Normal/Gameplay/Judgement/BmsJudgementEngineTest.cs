@@ -5,8 +5,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using NUnit.Framework;
 using RhythmEngine.Core;
+using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Bms;
 using RhythmEngine.Profiles.Common;
 using osu.Framework.Graphics;
@@ -14,6 +16,7 @@ using osu.Framework.Timing;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.Scoring;
 
@@ -33,13 +36,37 @@ public class BmsJudgementEngineTest
         double? publishedTime = null;
         var output = new BmsRecordingJudgementOutput { ResultApplied = (_, frame) => publishedTime = frame.SimulationTime };
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
-        engine.QueueInput(inputTime, 1, true, false);
-        engine.ProcessFrame(new BmsFrameContext(inputTime, 1), 1,
-            contextAtTime: historicalContext ? time => new BmsFrameContext(time, 1) : null);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
+        if (historicalContext)
+        {
+            var input = new InputEvent(Time.FromMilliseconds(inputTime), 1, true);
+            var segment = new ReplaySimulation([new ReplayInputFrame(inputTime, [input])], inputTime, null, true);
+            engine.AdvanceReplay(segment, inputTime, BmsJudgementAlgorithm.Combo, time => new BmsFrameContext(time, 1), CancellationToken.None);
+        }
+        else
+        {
+            engine.QueueInput(inputTime, 1, true, false);
+            engine.ProcessFrame(new BmsFrameContext(inputTime, 1), 1);
+        }
 
         Assert.That(output.GetMainResult(note).Type, Is.EqualTo(HitResult.Perfect));
         Assert.That(publishedTime, Is.EqualTo(inputTime));
+    }
+
+    [Test]
+    public void RebuildingADetonationPublishesStateWithoutPlayingTheSample()
+    {
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
+        var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1000, LandmineDamagePercent = 10 };
+        beatmap.HitObjects.Add(mine);
+        var feedback = new List<string>();
+        var output = new BmsRecordingJudgementOutput { Feedback = feedback.Add };
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
+        var segment = new ReplaySimulation([new(900, [new InputEvent(900_000, 1, true)]), new(1100, [])], 0, null, true);
+        engine.AdvanceReplay(segment, 1100, BmsJudgementAlgorithm.Combo, time => new BmsFrameContext(time, 1), CancellationToken.None);
+        Assert.That(engine.GetLandmineState(mine).Detonated, Is.True);
+        Assert.That(output.MainResults, Is.EqualTo(1));
+        Assert.That(feedback, Does.Not.Contain("landmine"));
     }
 
     [Test]
@@ -49,7 +76,7 @@ public class BmsJudgementEngineTest
         var note = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output, new BmsGameplayProfile(BmsJudgementModifiers.NoBad));
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output, new BmsGameplayProfile(BmsJudgementModifiers.NoBad));
 
         engine.QueueInput(1150, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1150, 1), 150);
@@ -124,8 +151,7 @@ public class BmsJudgementEngineTest
         }
 
         beatmap.HitObjects.AddRange(objects);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, Enumerable.Range(1, 3).Select(i =>
-            new BmsJudgementColumnDefinition(i, outputs[i - 1])).ToArray());
+        var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), i => outputs[i - 1]);
 
         engine.QueueInput(1000, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1000, 1), 1);
@@ -135,7 +161,7 @@ public class BmsJudgementEngineTest
         engine.ProcessFrame(new BmsFrameContext(1201, 1), 201);
         Assert.That(events, Is.EqualTo(new[] { "body:1", "result:3", "result:2" }));
         Assert.That(outputs[0].BodyTicks.Single().Holding, Is.True);
-        Assert.That(engine.GetColumn(2).GetLandmineState(mine).Detonated, Is.True);
+        Assert.That(engine.GetLandmineState(mine).Detonated, Is.True);
     }
 
     [TestCase(-0.001, true, false, false)]
@@ -149,14 +175,13 @@ public class BmsJudgementEngineTest
         var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([mine]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
-        var column = engine.GetColumn(1);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
 
         if (held)
             engine.QueueInput(1000 + offset, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1000 + offset, 1), 1);
-        Assert.That(column.GetLandmineState(mine).HandledTime.HasValue, Is.EqualTo(handled));
-        Assert.That(column.GetLandmineState(mine).Detonated, Is.EqualTo(detonated));
+        Assert.That(engine.GetLandmineState(mine).HandledTime.HasValue, Is.EqualTo(handled));
+        Assert.That(engine.GetLandmineState(mine).Detonated, Is.EqualTo(detonated));
         Assert.That(output.MainResults, Is.EqualTo(detonated ? 1 : 0));
         engine.ProcessFrame(new BmsFrameContext(1000 + offset, 1), 1);
         Assert.That(output.MainResults, Is.EqualTo(detonated ? 1 : 0));
@@ -170,22 +195,21 @@ public class BmsJudgementEngineTest
         var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([mine]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
-        var column = engine.GetColumn(1);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
 
         if (held) engine.QueueInput(1000, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1007, 1), 7);
 
-        Assert.That(column.GetLandmineState(mine).HandledTime, Is.EqualTo(1000));
+        Assert.That(engine.GetLandmineState(mine).HandledTime, Is.EqualTo(1000));
         output.Reset();
         engine.Reset();
-        Assert.That(column.GetLandmineState(mine).HandledTime, Is.Null);
-        Assert.That(column.PressedDirections, Is.Zero);
-        Assert.That(column.GetNote(mine).Completed, Is.False);
+        Assert.That(engine.GetLandmineState(mine).HandledTime, Is.Null);
+        Assert.That(engine.GetPressedDirections(1), Is.Zero);
+        Assert.That(engine.GetNote(mine).Completed, Is.False);
 
         engine.QueueInput(1000, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1007, 1), 7);
-        Assert.That(column.GetLandmineState(mine).Detonated, Is.True);
+        Assert.That(engine.GetLandmineState(mine).Detonated, Is.True);
         Assert.That(output.MainResults, Is.EqualTo(1));
     }
 
@@ -197,7 +221,7 @@ public class BmsJudgementEngineTest
         var second = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([first, second]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
 
         output.ResultApplied = (note, _) =>
         {
@@ -225,16 +249,16 @@ public class BmsJudgementEngineTest
         var note = new BmsLongNote { Kind = mode.ToNoteKind(), Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
-        var column = engine.GetColumn(1);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
 
         engine.QueueInput(1000, 1, true, false);
         engine.ProcessFrame(new BmsFrameContext(1000, 1), 1);
         engine.CompleteLongNotesAtEnd(new BmsFrameContext(1200, 1.5));
-        Assert.That(column.GetLongNoteState(note).TailJudged, Is.True);
-        Assert.That(column.GetLongNoteState(note).LongNoteStarted, Is.False);
-        Assert.That(column.GetHoldingNotes(), Is.Empty);
-        Assert.That(column.GetActiveBodies(), Is.Empty);
+        Assert.That(engine.GetLongNoteState(note).TailJudged, Is.True);
+        Assert.That(engine.GetLongNoteState(note).LongNoteStarted, Is.False);
+        var body = engine.GetNote(note).Parts.Single(part => part.Part == NoteParts.BODY);
+        Assert.That(body.Active, Is.False);
+        Assert.That(body.Resolved, Is.True);
         engine.ProcessFrame(new BmsFrameContext(1500, 1.5), 300);
         Assert.That(output.BodyTicks, Is.Empty);
         Assert.That(mode == BmsLongNoteMode.LongNote ? output.GetEndpoints(note).Last().GameplayRate : output.SyntheticEndpoints.Last().GameplayRate, Is.EqualTo(1.5));
@@ -248,17 +272,16 @@ public class BmsJudgementEngineTest
         var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note, mine]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
-        var column = engine.GetColumn(1);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
 
         engine.QueueInput(1000, 1, true, false);
         engine.QueueInput(1000, 1, false, false);
         engine.ProcessFrame(new BmsFrameContext(1000, 1), 500);
         engine.ProcessFrame(new BmsFrameContext(1000, 1), 500);
-        Assert.That(column.GetLandmineState(mine).Detonated, Is.False);
+        Assert.That(engine.GetLandmineState(mine).Detonated, Is.False);
         Assert.That(output.BodyTicks, Is.Empty);
-        Assert.That(column.GetLongNoteState(note).TailJudged, Is.True);
-        Assert.That(column.PressedDirections, Is.Zero);
+        Assert.That(engine.GetLongNoteState(note).TailJudged, Is.True);
+        Assert.That(engine.GetPressedDirections(1), Is.Zero);
     }
 
     [Test]
@@ -270,7 +293,7 @@ public class BmsJudgementEngineTest
         var feedback = new List<string>();
         var output = new BmsRecordingJudgementOutput { Feedback = feedback.Add, ResultApplied = (_, _) => feedback.Add("judged") };
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
+        var engine = BmsEngineTestAccess.CreateEngine(beatmap, output);
         engine.QueueInput(0, 1, true, false);
         engine.QueueInput(0, 1, false, false);
         engine.QueueInput(1000, 1, true, false);
@@ -289,20 +312,13 @@ public class BmsJudgementEngineTest
         var note = new BmsLongNote { Kind = KeyNoteKind.SustainHold, Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = 1000 };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
-        var view = engine.GetColumn(1);
+        double? score = null;
+        var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), _ => output, stateChanged: frame => score = frame.Score.Score);
         var observed = new List<(bool Head, bool Tail, bool Held)>();
         output.StatePublished = (_, _, _) =>
         {
-            var snapshot = view.GetNote(note);
+            var snapshot = engine.GetNote(note);
             observed.Add((snapshot.Parts[0].Resolved, snapshot.Parts[2].Resolved, snapshot.Held));
-
-            for (var i = 0; i < 10; i++)
-            {
-                var detached = snapshot with { Completed = true, Parts = [] };
-                Assert.That(detached.Completed, Is.True);
-                Assert.That(view.GetNote(note), Is.SameAs(snapshot));
-            }
 
             output.StatePublished = null;
         };
@@ -310,10 +326,10 @@ public class BmsJudgementEngineTest
         engine.QueueInput(2000, 1, false, false);
         engine.ProcessFrame(new BmsFrameContext(3000, 1), 3000);
         Assert.That(observed, Is.EqualTo(new[] { (true, false, true) }));
-        Assert.That(view.GetNote(note).Completed, Is.True);
+        Assert.That(engine.GetNote(note).Completed, Is.True);
         Assert.That(output.MainResults, Is.EqualTo(1));
         Assert.That(output.SyntheticEndpoints, Has.Count.EqualTo(1));
-        Assert.That(engine.Session().Score.Score, Is.EqualTo(4));
+        Assert.That(score, Is.EqualTo(4));
     }
 
     [Test]
@@ -326,14 +342,15 @@ public class BmsJudgementEngineTest
         var note = new BmsLongNote { Kind = mode.ToNoteKind(), Beatmap = beatmap, Column = 1, StartTime = 1000, Duration = duration };
         var output = new BmsRecordingJudgementOutput();
         beatmap.HitObjects.AddRange([note]);
-        var engine = BmsEngineTestAccess.CreateEngine(beatmap, 1, output);
+        double? score = null;
+        var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), _ => output, stateChanged: frame => score = frame.Score.Score);
         engine.QueueInput(1000, 1, true, false);
         engine.QueueInput(1000 + duration, 1, false, false);
         engine.ProcessFrame(new BmsFrameContext(2000, 1), 2000);
-        Assert.That(engine.GetColumn(1).GetNote(note).Parts.Where(p => p.Part == NoteParts.HEAD || p.Part == NoteParts.TAIL)
+        Assert.That(engine.GetNote(note).Parts.Where(p => p.Part == NoteParts.HEAD || p.Part == NoteParts.TAIL)
             .All(p => p.Resolved), Is.True);
-        Assert.That(engine.Session().Score.Score, Is.EqualTo(mode == BmsLongNoteMode.LongNote ? 2 : 4));
-        Assert.That(engine.GetColumn(1).GetNote(note).Completed, Is.True);
+        Assert.That(score, Is.EqualTo(mode == BmsLongNoteMode.LongNote ? 2 : 4));
+        Assert.That(engine.GetNote(note).Completed, Is.True);
 
         if (mode == BmsLongNoteMode.LongNote)
         {

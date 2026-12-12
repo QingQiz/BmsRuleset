@@ -8,7 +8,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps.Conversion;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
-using osu.Game.Rulesets.Objects;
 
 namespace osu.Game.Rulesets.BmsRuleset.Beatmaps;
 
@@ -51,15 +50,10 @@ public class BmsBeatmapConverter(IBeatmap beatmap, Ruleset ruleset) : BeatmapCon
     protected override Beatmap<BmsHitObject> ConvertBeatmap(IBeatmap original, CancellationToken cancellationToken)
     {
         var converted = convertToBmsBeatmap(original, cancellationToken);
-        if (converted.TimingMap is not { BpmEvents.Count: > 0 }
-            || converted.TotalColumns != BmsLayout.GetTotalColumns(converted.LayoutVariant))
+        if (converted.TimingMap is not { BpmEvents.Count: > 0 } || converted.LayoutVariant == default)
             throw new InvalidDataException("BMS conversion requires a complete timing map and layout.");
 
         converted.TimingMap = converted.TimingMap.WithReferenceBpm(ReferenceBpmMode ?? BmsRulesetRuntime.CurrentReferenceBpmMode);
-
-        // Precompute scroll positions once per hitobject to eliminate per-frame
-        // GetScrollPositionAtTime calls in the DrawableBmsHitObject hot path.
-        precomputeScrollPositions(converted);
 
         var difficulty = new BmsDifficultyInfo
         {
@@ -71,32 +65,19 @@ public class BmsBeatmapConverter(IBeatmap beatmap, Ruleset ruleset) : BeatmapCon
         };
         difficulty.WriteToOsuDifficulty(converted.Difficulty);
         // Foreign metadata remains the source of its original difficulty; runtime BMS encoding lives in Difficulty.
-        if (original.BeatmapInfo.Ruleset.OnlineID != 3)
+        if (original.BeatmapInfo.Ruleset.OnlineID != Mania7KBeatmapConverter.RULESET_ONLINE_ID)
             difficulty.WriteToOsuDifficulty(converted.BeatmapInfo.Difficulty);
 
-        foreach (var note in converted.HitObjects)
+        // Bind independent gameplay objects only after the final reference tempo is known.
+        foreach (var note in converted.HitObjects.Concat(converted.InvisibleNotes))
+        {
             note.Beatmap = converted;
+            note.ScrollPositionAtStartTime = converted.TimingMap.GetScrollPositionAtTime(note.StartTime);
+            if (note is BmsLongNote hold)
+                hold.ScrollPositionAtEndTime = converted.TimingMap.GetScrollPositionAtTime(hold.EndTime);
+        }
 
         return converted;
-    }
-
-    /// <summary>
-    ///     Precomputes <see cref="BmsHitObject.ScrollPositionAtStartTime"/> and
-    ///     <see cref="BmsLongNote.ScrollPositionAtEndTime"/> for every hitobject.
-    ///     This runs once during beatmap loading, eliminating the per-frame
-    ///     <see cref="BmsTimingMap.GetScrollPositionAtTime"/> calls in the drawable hot path
-    ///     (which would otherwise traverse the timing-point array for every hitobject, every frame).
-    /// </summary>
-    private static void precomputeScrollPositions(BmsBeatmap beatmap)
-    {
-        var timingMap = beatmap.TimingMap!;
-
-        foreach (var hitObject in beatmap.HitObjects.Concat(beatmap.InvisibleNotes))
-        {
-            hitObject.ScrollPositionAtStartTime = timingMap.GetScrollPositionAtTime(hitObject.StartTime);
-            if (hitObject is BmsLongNote ln)
-                ln.ScrollPositionAtEndTime = timingMap.GetScrollPositionAtTime(hitObject.GetEndTime());
-        }
     }
 
     private BmsBeatmap convertToBmsBeatmap(IBeatmap original, CancellationToken cancellationToken)

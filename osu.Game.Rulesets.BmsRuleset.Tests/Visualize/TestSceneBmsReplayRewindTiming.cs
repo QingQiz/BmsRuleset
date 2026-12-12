@@ -58,7 +58,6 @@ public partial class TestSceneBmsReplayRewindTiming : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
         };
         for (var i = 0; i < 90; i++)

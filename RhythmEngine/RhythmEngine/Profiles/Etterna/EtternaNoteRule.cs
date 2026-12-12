@@ -6,10 +6,13 @@ namespace RhythmEngine.Profiles.Etterna;
 
 /// <param name="inner">The underlying rule that defines the note's input, timers, and part state.</param>
 /// <param name="row">The note's starting row on the Etterna search timeline.</param>
-internal sealed class EtternaNoteRule(INoteRule inner, int row) : INoteRule
+internal sealed class EtternaNoteRule(INoteTiming inner, int row) : INoteTiming
 {
     /// <summary>The note's starting position at 48 rows per beat, relative to chart time zero.</summary>
     internal int Row { get; } = row;
+
+    /// <summary>The underlying rule's static windows, before row-based candidate selection.</summary>
+    public NoteTiming Timing => inner.Timing;
 
     public NoteState CreateState(ChartNote note) => inner.CreateState(note);
 

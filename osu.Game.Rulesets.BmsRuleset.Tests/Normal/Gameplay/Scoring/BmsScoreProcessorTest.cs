@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
@@ -6,16 +7,70 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
+using osu.Game.Rulesets.BmsRuleset.IO.Input;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Tests.Beatmaps;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Scoring;
 
 [TestFixture]
 public partial class BmsScoreProcessorTest
 {
+    private static IEnumerable<TestCaseData> timingProfiles()
+    {
+        yield return new TestCaseData<Mod[]>([]).SetArgDisplayNames("BMS");
+        yield return new TestCaseData<Mod[]>([new BmsModLr2()]).SetArgDisplayNames("LR2oraja");
+        yield return new TestCaseData<Mod[]>([new BmsModLr2 { UseOriginal = { Value = true } }]).SetArgDisplayNames("LR2 beta3");
+        yield return new TestCaseData<Mod[]>([new BmsModManiaProfile()]).SetArgDisplayNames("lazer");
+        yield return new TestCaseData<Mod[]>([new BmsModManiaProfile { UseLazer = { Value = false } }]).SetArgDisplayNames("stable");
+
+        foreach (var client in Enum.GetValues<BmsMalodyClient>())
+            yield return new TestCaseData<Mod[]>([new BmsModMalodyProfile { Client = { Value = client } }]).SetArgDisplayNames(client.ToString());
+    }
+
+    [TestCaseSource(nameof(timingProfiles))]
+    public void FractionalChordKeepsZeroOffsetsInPlayAndReplay(Mod[] mods)
+    {
+        // Measure 001 starts at 1333.333... ms. Both presses land on its exact engine tick.
+        var ruleset = new BmsRuleset().RulesetInfo;
+        var decoded = BmsBeatmapDecoder.DecodeBytes("#BPM 180\n#LNMODE 1\n#00111:0100\n#00152:0101"u8.ToArray());
+        decoded.BeatmapInfo.Ruleset = ruleset;
+        var beatmap = (BmsBeatmap)new TestWorkingBeatmap(decoded).GetPlayableBeatmap(ruleset, mods);
+        const double press = 1333.333;
+        using var play = new CompletionPlay(beatmap, selectedMods: mods);
+        play.Engine.QueueInput(press, 1, true, false);
+        play.Input(press, 2, true);
+        play.Input(1350, 1, false);
+        play.Input(2000, 2, false);
+        play.Advance(2500);
+        var saved = new ScoreInfo { Ruleset = ruleset, Mods = mods };
+        play.Processor.PopulateScore(saved);
+        var recorded = BmsTestReplayArchive.RoundTrip(new Score
+        {
+            ScoreInfo = saved,
+            Replay =
+            {
+                Frames =
+                [
+                    new BmsReplayFrame(press, BmsAction.Key1, BmsAction.Key2), new BmsReplayFrame(1350, BmsAction.Key2),
+                    new BmsReplayFrame(2000), new BmsReplayFrame(2500),
+                ],
+            },
+        });
+        var replay = BmsReplaySimulation.Run(beatmap, recorded.Replay, recorded.ScoreInfo);
+        var (timing, scoring) = BmsJudgementEventProjection.Project(replay.Judgements, 1000.125);
+        Assert.That(saved.HitEvents.Select(hit => ((BmsHitObject)hit.HitObject).Column).Distinct(), Is.EquivalentTo([1, 2]));
+        Assert.That(saved.HitEvents.Select(hit => hit.TimeOffset), Is.All.Zero);
+        Assert.That(timing.Select(hit => hit.TimeOffset), Is.EqualTo(saved.HitEvents.Select(hit => hit.TimeOffset)));
+        Assert.That(scoring.Select(hit => hit.TimeOffset), Is.All.Zero);
+    }
+
     [Test]
     public void TestRebuildPreservesInterleavedAndEqualTimeObservations()
     {
@@ -25,7 +80,7 @@ public partial class BmsScoreProcessorTest
             1100 + i % 4 * 10, i % 3 == 0 ? 1100 + i % 4 * 10 : 1600 + i % 4 * 10)).ToArray();
         foreach (var result in results)
             processor.ApplyTestResult(result);
-        var expected = BmsJudgementEventProjection.CreateTimingHitEvents(processor.JudgementEvents);
+        var expected = BmsJudgementEventProjection.Project(processor.JudgementEvents, 0).Timing;
         var score = new ScoreInfo();
         processor.PopulateScore(score);
         processor.ResetReplayState();
@@ -69,7 +124,6 @@ public partial class BmsScoreProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             LockedLongNoteMode = mode,
             HitObjects = { source },
         };
@@ -84,7 +138,6 @@ public partial class BmsScoreProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsHitObject { StartTime = 1000, Column = 1 },
@@ -248,7 +301,7 @@ public partial class BmsScoreProcessorTest
         {
             Assert.That(processor.HitEvents, Has.Count.EqualTo(1));
             Assert.That(processor.JudgementEvents, Has.Count.EqualTo(1));
-            Assert.That(processor.JudgementEvents.Single().TimingObservations, Has.Count.EqualTo(2));
+            Assert.That(processor.JudgementEvents.Single().TimingObservations, Has.Length.EqualTo(2));
             Assert.That(populatedScore.HitEvents.Select(e => e.TimeOffset), Is.EqualTo([12, -10]));
             Assert.That(populatedScore.HitEvents.Select(e => e.GameplayRate), Is.All.EqualTo(1.5));
             Assert.That(processor.Statistics.GetValueOrDefault(HitResult.Great), Is.EqualTo(1));
@@ -259,7 +312,7 @@ public partial class BmsScoreProcessorTest
     public void TestPopulatedScoreTracksIncrementalJudgementEvents()
     {
         var processor = new BmsScoreProcessor();
-        processor.ApplyBeatmap(new BmsBeatmap { TotalColumns = 8 });
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
         var score = new ScoreInfo();
         processor.PopulateScore(score);
 
@@ -280,7 +333,6 @@ public partial class BmsScoreProcessorTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects = { new BmsHitObject { StartTime = 1000, Column = 1 } },
         };
         beatmap.HitObjects[0].Beatmap = beatmap;
@@ -298,7 +350,7 @@ public partial class BmsScoreProcessorTest
     public void TestRegisterEmptyPoorIncrementsStatisticsCounter()
     {
         var processor = new BmsScoreProcessor();
-        processor.ApplyBeatmap(new BmsBeatmap { TotalColumns = 8 });
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
 
         Assert.That(processor.Statistics.GetValueOrDefault(HitResult.Miss), Is.EqualTo(0));
 
@@ -314,7 +366,7 @@ public partial class BmsScoreProcessorTest
     public void TestRegisterEmptyPoorRecordsHitEventAtPressTime()
     {
         var processor = new BmsScoreProcessor();
-        processor.ApplyBeatmap(new BmsBeatmap { TotalColumns = 8 });
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
 
         processor.ApplyTestEmptyPoor(1234);
 
@@ -330,7 +382,7 @@ public partial class BmsScoreProcessorTest
     public void TestRegisterEmptyPoorUsesNextNoteOffset()
     {
         var processor = new BmsScoreProcessor();
-        processor.ApplyBeatmap(new BmsBeatmap { TotalColumns = 8 });
+        processor.ApplyBeatmap(new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K });
         BmsTimingObservation? registeredObservation = null;
         processor.NonConsumingJudgementRegistered += observation => registeredObservation = observation;
 
@@ -539,7 +591,7 @@ public partial class BmsScoreProcessorTest
     {
         var processor = new BmsScoreProcessor();
         var landmine = new BmsLandmine { StartTime = 1000, Column = 1 };
-        var beatmap = new BmsBeatmap { HitObjects = { landmine } };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K, HitObjects = { landmine } };
         landmine.Beatmap = beatmap;
         processor.ApplyBeatmap(beatmap);
         var result = new BmsJudgementResult(landmine, landmine.CreateJudgement()) { Type = HitResult.Meh };

@@ -8,7 +8,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Tests.Visual;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
@@ -63,7 +62,7 @@ public partial class TestSceneBmsLabyrinthVisibility : BmsPlayerTestScene
                                    .Select(d => Math.Round(d.HitObject.StartTime)).Order();
             return visible.SequenceEqual([22476, 22476, 22890, 22890, 23304, 23304]);
         });
-        AddAssert("only the outer lanes contain the maze walls", () => Playfield.Stage.Columns.Cast<BmsColumn>()
+        AddAssert("only the outer lanes contain the maze walls", () => Playfield.Stage.Columns
             .OrderBy(c => c.Index).Select(c => c.InvisibleNoteLayer?.Markers.Count ?? 0).SequenceEqual([0, 10, 5, 0, 0, 0, 5, 10]));
     }
 

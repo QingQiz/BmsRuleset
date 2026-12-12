@@ -31,9 +31,9 @@ public class BmsGaugeCalculator
         var fullCount = Math.Max(1, fullNoteCount ?? NoteCount);
         Total = total ?? profile.DefaultTotal?.Invoke(fullCount) ?? CalculateDefaultTotal(fullCount, profileFamily);
 
-        if (fullNoteCount.HasValue)
+        // A full-range practice selection must keep the exact recovery of the original play.
+        if (fullCount != NoteCount)
         {
-            // Partial plays retain full-chart survival settings and proportional recovery TOTAL.
             if (profile.Algorithm == BmsGaugeAlgorithm.Total)
                 Total = Total * NoteCount / fullCount;
             else

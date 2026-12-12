@@ -30,7 +30,7 @@ public sealed partial class BmsColumnHitObjectContainer
         return base.Compare(x, y);
     }
 
-    internal void InitializeMineBatch(BmsColumn column)
+    internal void InitializeMineBatch()
     {
         mineEntries = Entries.OfType<BmsHitObjectLifetimeEntry>().Where(e => e.HitObject is BmsLandmine).ToArray();
         // Small sets already fit the ordinary pool. Dense fields amortise a shared
@@ -98,7 +98,7 @@ public sealed partial class BmsColumnHitObjectContainer
             var entry = scrollEntries[i];
             if (!entry.IsBatchedMine || entry.HitObject is not BmsLandmine mine || now >= mine.StartTime + BmsHitObjectLifetimeEntry.MINE_PAST_LIFETIME
                 || !scrollController.IsTimelineVisible(mine.StartTime)
-                || Judgements.GetLandmineState(mine).HandledTime.HasValue)
+                || column.Judgements.GetLandmineState(mine).HandledTime.HasValue)
                 continue;
 
             var position = scrollController.ConstantScrollActive ? mine.StartTime : mine.ScrollPositionAtStartTime;

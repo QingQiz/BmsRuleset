@@ -117,7 +117,8 @@ public static class O2Jam338Profile
         var scoringOpportunities = definitions.SelectMany(n => n.TailTick == null
             ? new[] { new ScoringOpportunity(n.Id, NoteParts.HEAD, 200) }
             : [new ScoringOpportunity(n.Id, NoteParts.HEAD, 200), new ScoringOpportunity(n.Id, NoteParts.TAIL, 200)]);
-        var chart = new Chart(laneCount, chartNotes, scoringOpportunities);
+        // The first hit starts a chain but the client displays zero, including after a break.
+        var chart = new Chart(laneCount, chartNotes, scoringOpportunities, comboForChain: static chain => Math.Max(0, chain - 1));
         int[] life = difficulty switch { O2JamDifficulty.Easy => [3, 2, -10, -50], O2JamDifficulty.Normal => [2, 1, -7, -40], _ => [1, 0, -5, -30] };
         var health = HealthRules.LatchedGauge(0, 1000, 1000, context => context.Health.HasFailed ? 0 : life[resultIndex(context.Event.Result)],
             value => value <= 0, value => value > 0);
@@ -164,7 +165,8 @@ public static class O2Jam338Profile
                 var jam = state.Counters.GetValueOrDefault(O2JamCounters.JAM);
                 var progress = state.Counters.GetValueOrDefault(O2JamCounters.JAM_PROGRESS);
                 var scoreDelta = index switch { 0 => 10 * (jam + 20), 1 => 5 * (jam + 20), 2 => 4, _ => -10 };
-                var chain = index < 2 ? state.Counters.GetValueOrDefault(O2JamCounters.CHAIN) + 1 : 0;
+                var chain = index < 2 ? (int)state.Counters.GetValueOrDefault(O2JamCounters.CHAIN) + 1 : 0;
+                var combo = context.Plan.ComboForChain(chain);
                 progress = index switch { 0 => progress + 2, 1 => progress + 1, _ => 0 };
                 if (index >= 2)
                     jam = 0;
@@ -175,12 +177,13 @@ public static class O2Jam338Profile
                 {
                     Score = Math.Max(0, state.Score + scoreDelta),
                     AccuracyPoints = state.AccuracyPoints + values[index],
-                    AccuracyMaximum = state.AccuracyMaximum + 200,
-                    Combo = (int)Math.Max(0, chain - 1),
-                    MaximumCombo = Math.Max(state.MaximumCombo, (int)Math.Max(0, chain - 1)),
+                    AccuracyMaximum = state.AccuracyMaximum + context.Opportunity!.MaximumAccuracy,
+                    JudgedOpportunities = state.JudgedOpportunities + 1,
+                    ResultCounts = state.ResultCounts.SetItem(result, state.ResultCounts.GetValueOrDefault(result) + 1),
+                    Combo = combo,
+                    MaximumCombo = Math.Max(state.MaximumCombo, combo),
                     Counters = state.Counters.SetItem(O2JamCounters.CHAIN, chain).SetItem(O2JamCounters.PILLS, pills).SetItem(O2JamCounters.COOL_STREAK, streak)
-                        .SetItem(O2JamCounters.JAM, jam).SetItem(O2JamCounters.JAM_PROGRESS, progress)
-                        .SetItem(result.Value, state.Counters.GetValueOrDefault(result.Value) + 1),
+                        .SetItem(O2JamCounters.JAM, jam).SetItem(O2JamCounters.JAM_PROGRESS, progress),
                 };
             }, plan => Enumerable.Range(0, plan.Opportunities.Length).Sum(i => 200 + 10 * Math.Max(0, Math.Floor((2 * i - 1) / 50.0))),
             (state, judgement) => judgement.Result == O2JamResults.BAD && state.Counters.GetValueOrDefault(O2JamCounters.PILLS) > 0

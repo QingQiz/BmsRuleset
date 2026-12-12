@@ -39,7 +39,7 @@ public partial class TestSceneBmsAutoScratchInput : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 240,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 240,
             LockedLongNoteMode = mode,
             HitObjects = [new BmsNote { StartTime = 3000, Column = 0 },
                 new BmsLongNote { Kind = mode.ToNoteKind(), StartTime = 3200, Duration = 600, Column = 0 },
@@ -64,10 +64,10 @@ public partial class TestSceneBmsAutoScratchInput : BmsPlayerTestScene
         seek(3000);
         AddAssert("generated scratch hits through framework", () => observations().Single().ActualTime, () => Is.EqualTo(3000));
         seek(3200);
-        AddAssert("ordinary scratch input is held", () => scratch.PressedDirections, () => Is.EqualTo(1));
+        AddAssert("ordinary scratch input is held", () => Playfield.Judgements.GetPressedDirections(0), () => Is.EqualTo(1));
         AddStep("physical scratch release cannot release generated hold", () => keyboard(Key.LShift, false));
         seek(3300);
-        AddAssert("hold survives physical release", () => scratch.PressedDirections, () => Is.EqualTo(1));
+        AddAssert("hold survives physical release", () => Playfield.Judgements.GetPressedDirections(0), () => Is.EqualTo(1));
         seek(3400);
         AddStep("ordinary key remains playable", () => keyboard(Key.Z, true));
         AddUntilStep("ordinary key judged", () => ((BmsScoreProcessor)Player.ScoreProcessor).JudgementEvents.Any(e => e.Source.Column == 1 && e.Result.IsHit()));
@@ -79,7 +79,7 @@ public partial class TestSceneBmsAutoScratchInput : BmsPlayerTestScene
         });
         seek(3800);
         seek(3810);
-        AddAssert("tail releases while physical keys remain held", () => scratch.PressedDirections, () => Is.Zero);
+        AddAssert("tail releases while physical keys remain held", () => Playfield.Judgements.GetPressedDirections(0), () => Is.Zero);
         seek(4000);
         AddStep("check results and replay", () =>
         {
@@ -102,7 +102,7 @@ public partial class TestSceneBmsAutoScratchInput : BmsPlayerTestScene
         {
             Assert.That(observations().Select(o => o.ActualTime), Is.EqualTo(new[] { 3017d, 3219, 3800 }));
             Assert.That(observations().All(o => o.Result.IsHit()), Is.True);
-            Assert.That(scratch.PressedDirections, Is.Zero);
+            Assert.That(Playfield.Judgements.GetPressedDirections(0), Is.Zero);
         });
     }
 
@@ -129,18 +129,16 @@ public partial class TestSceneBmsAutoScratchInput : BmsPlayerTestScene
         load(BmsLongNoteMode.ChargeNote);
         // A fractional host timestamp rounded up by the engine must not trigger a live rewind.
         seek(3300.0006);
-        AddAssert("holding before rewind", () => scratch.PressedDirections, () => Is.EqualTo(1));
+        AddAssert("holding before rewind", () => Playfield.Judgements.GetPressedDirections(0), () => Is.EqualTo(1));
         seek(2999);
-        AddAssert("ordinary rewind releases input", () => scratch.PressedDirections, () => Is.Zero);
+        AddAssert("ordinary rewind releases input", () => Playfield.Judgements.GetPressedDirections(0), () => Is.Zero);
         seek(3000);
         seek(3200);
         seek(3300);
-        AddAssert("head replayed and held", () => scratch.PressedDirections, () => Is.EqualTo(1));
+        AddAssert("head replayed and held", () => Playfield.Judgements.GetPressedDirections(0), () => Is.EqualTo(1));
         seek(3800);
         AddAssert("single successful tail after rewind", () => observations().Count(o => o.Kind == BmsTimingObservationKind.LongNoteTail && o.Result.IsHit()), () => Is.EqualTo(1));
     }
-
-    private Gameplay.Judgement.BmsJudgementView scratch => ((BmsColumn)Playfield.Stage.Columns[0]).Judgements;
 
     private BmsTimingObservation[] observations() => ((BmsScoreProcessor)Player.ScoreProcessor).JudgementEvents
         .Where(e => e.Source.Column == 0 && e.Source.Kind != BmsJudgementSourceKind.Landmine).SelectMany(e => e.TimingObservations).ToArray();

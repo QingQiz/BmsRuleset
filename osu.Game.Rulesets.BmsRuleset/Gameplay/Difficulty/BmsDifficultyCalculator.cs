@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
@@ -10,7 +10,6 @@ using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Difficulty.Skills;
 using osu.Game.Rulesets.Mods;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Utils;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Difficulty;
@@ -22,11 +21,15 @@ public class BmsDifficultyCalculator(IRulesetInfo ruleset, IWorkingBeatmap beatm
 
     public override int Version => DIFFICULTY_VERSION;
 
-    public BmsStarRatingProcessor StarRatingProcessor { get; } = new();
-
     internal CancellationToken CalculationCancellationToken { get; set; }
 
-    private Dictionary<BmsHitObject, int> comboContributions = [];
+    /// <summary>Raw chain contributions keyed by playable objects, shared with progressive difficulty subsets.</summary>
+    private Dictionary<BmsHitObject, int> chainContributions = [];
+
+    /// <summary>Converts the selected subset's combined chain length to its displayed maximum.</summary>
+    private Func<int, int> comboForChain = null!;
+
+    /// <summary>Rating tolerance derived from the profile's GREAT window; zero on an empty chart.</summary>
     private double hitLeniency;
 
     protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills)
@@ -36,24 +39,21 @@ public class BmsDifficultyCalculator(IRulesetInfo ruleset, IWorkingBeatmap beatm
         // The base calculator retains the full playable chart when passing a progressive wrapper.
         var bmsBeatmap = (BmsBeatmap)Beatmap;
 
-        var noteTimings = beatmap.HitObjects
-            .OfType<BmsHitObject>()
-            .Where(comboContributions.ContainsKey)
-            .Select(h => new BmsNoteTiming(h.Column, h.StartTime, h is BmsLongNote ln ? ln.EndTime : h.StartTime))
-            .ToList();
-
-        double sr = 0;
-
-        if (noteTimings.Count > 0)
+        var timings = new List<BmsNoteTiming>(beatmap.HitObjects.Count);
+        var chain = 0;
+        foreach (var hitObject in beatmap.HitObjects)
         {
-            var result = StarRatingProcessor.Compute(noteTimings, bmsBeatmap.TotalColumns, bmsBeatmap.Rank, clockRate, bmsBeatmap.LayoutVariant,
-                cancellationToken: CalculationCancellationToken, hitLeniency: hitLeniency);
-            sr = result.StarRating;
+            if (hitObject is not BmsHitObject note || !chainContributions.TryGetValue(note, out var contribution))
+                continue;
+
+            chain += contribution;
+            timings.Add(new BmsNoteTiming(note.Column, note.StartTime, note is BmsLongNote hold ? hold.EndTime : note.StartTime));
         }
 
-        return new DifficultyAttributes(mods, sr)
+        var rating = BmsStarRatingProcessor.Compute(timings, bmsBeatmap.LayoutVariant, hitLeniency, clockRate, CalculationCancellationToken);
+        return new DifficultyAttributes(mods, rating.StarRating)
         {
-            MaxCombo = beatmap.HitObjects.OfType<BmsHitObject>().Sum(note => comboContributions.GetValueOrDefault(note)),
+            MaxCombo = comboForChain(chain),
         };
     }
 
@@ -66,10 +66,9 @@ public class BmsDifficultyCalculator(IRulesetInfo ruleset, IWorkingBeatmap beatm
         var bmsBeatmap = (BmsBeatmap)beatmap;
         var profile = GameplayProfile.FromMods(mods);
         var compiled = new BmsEngineChart(bmsBeatmap, profile);
-        comboContributions = compiled.Chart.ScorePlan.Opportunities.GroupBy(opportunity => opportunity.NoteId)
-            .ToDictionary(group => compiled.Objects[group.Key], group => group.Count() + profile.MaximumAuxiliaryResults(compiled.Chart.Notes[group.Key])
-                .Where(pair => pair.Key.AffectsCombo()).Sum(pair => pair.Value));
-        hitLeniency = comboContributions.Count == 0 ? 0 : BmsHitLeniency.FromGreatWindow(profile.RatingWindowFor(bmsBeatmap));
+        comboForChain = compiled.Chart.ScorePlan.ComboForChain;
+        chainContributions = compiled.Chart.ScorePlan.ChainContributions(id => compiled.Objects[id]);
+        hitLeniency = chainContributions.Count == 0 ? 0 : BmsHitLeniency.FromGreatWindow(profile.RatingWindowFor(bmsBeatmap));
         return [];
     }
 }

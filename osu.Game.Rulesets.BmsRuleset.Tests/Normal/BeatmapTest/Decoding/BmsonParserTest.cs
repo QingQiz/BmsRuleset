@@ -108,7 +108,7 @@ public class BmsonParserTest
             info: $$""","mode_hint":"{{mode}}","resolution":480"""));
         Assert.That(result.HitObjects.Single().Column, Is.EqualTo(column));
         Assert.That(result.HitObjects.Single().StartTime, Is.EqualTo(500));
-        Assert.That(result.TotalColumns, Is.EqualTo(columns));
+        Assert.That(BmsLayout.GetTotalColumns(result.LayoutVariant), Is.EqualTo(columns));
     }
 
     [TestCase("", new long[] { 0, 960 })]
@@ -200,7 +200,7 @@ public class BmsonParserTest
         Assert.That(beatmap.HitObjects, Has.Count.EqualTo(1));
         Assert.That(beatmap.HitObjects[0].SampleKey, Is.EqualTo(1));
         Assert.That(beatmap.HitObjects[0].AdditionalSampleKeys, Is.EqualTo(new[] { 2 }));
-        Assert.That(BmsEngineRules.RateFor(beatmap.HitObjects[0]), Is.EqualTo(1.5));
+        Assert.That(BmsTestJudgements.RateFor(beatmap.HitObjects[0]), Is.EqualTo(1.5));
         Assert.That(beatmap.Total, Is.EqualTo(BmsGaugeCalculator.CalculateDefaultTotal(1) / 2));
         Assert.That(beatmap.BeatmapInfo.DifficultyName, Is.EqualTo("ANOTHER"));
         Assert.That(BmsDifficultyInfo.FromOsuDifficulty(beatmap.Difficulty).ExRank, Is.EqualTo(200));
@@ -335,17 +335,17 @@ public class BmsonParserTest
             info: $$""","mode_hint":"{{mode}}","judge_rank":{{judgeRank.ToString(CultureInfo.InvariantCulture)}}""");
         var parsed = BmsonParser.Parse(bytes);
         Assert.That(parsed.DefaultExRank, Is.EqualTo(expectedExRank).Within(1e-10));
-        Assert.That(BmsEngineRules.RateForExRank(parsed.LayoutVariant, parsed.DefaultExRank!.Value), Is.EqualTo(expectedRate).Within(1e-10));
+        Assert.That(BmsJudgementRules.For(BmsLayout.GetModes(parsed.LayoutVariant).Judgement).RateForExRank(parsed.DefaultExRank!.Value), Is.EqualTo(expectedRate).Within(1e-10));
 
         var info = new BeatmapInfo { Hash = "chart", BeatmapSet = new BeatmapSetInfo() };
         info.BeatmapSet.Files.Add(new RealmNamedFileUsage(new RealmFile { Hash = info.Hash }, "chart.bmson"));
         var decoded = BmsBeatmapDecoder.DecodeBytes(bytes, info);
         var converted = (BmsBeatmap)new BmsBeatmapConverter(decoded, new BmsRuleset()).Convert();
-        Assert.That(BmsEngineRules.RateFor(converted.HitObjects.Single()), Is.EqualTo(expectedRate).Within(1e-10));
+        Assert.That(BmsTestJudgements.RateFor(converted.HitObjects.Single()), Is.EqualTo(expectedRate).Within(1e-10));
         Assert.That(BmsDifficultyInfo.FromOsuDifficulty(converted.Difficulty).ExRank, Is.EqualTo(expectedExRank).Within(1e-4));
 
         var adjusted = (BmsBeatmap)new BmsBeatmapConverter(decoded, new BmsRuleset()).Convert();
-        Assert.That(BmsEngineRules.RateFor(adjusted.HitObjects.Single(), BmsJudgementModifiers.Lr2oraja), Is.EqualTo(expectedExRank / 100 * .75).Within(1e-10),
+        Assert.That(BmsTestJudgements.RateFor(adjusted.HitObjects.Single(), BmsJudgementModifiers.Lr2oraja), Is.EqualTo(expectedExRank / 100 * .75).Within(1e-10),
             "BMSON uses the selected engine profile when resolving its header rate.");
         Assert.That(((BmsHitObject)decoded.HitObjects.Single()).ExRank, Is.Null);
     }

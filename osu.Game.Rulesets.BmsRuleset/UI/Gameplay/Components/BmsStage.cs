@@ -21,7 +21,7 @@ public sealed partial class BmsStage : CompositeDrawable
     internal const float DEFAULT_BAR_LINE_HEIGHT = 1;
     internal static readonly Color4 DEFAULT_BAR_LINE_COLOUR = Color4.White.Opacity(0.35f);
 
-    public IBmsColumn[] Columns { get; }
+    public BmsColumn[] Columns { get; }
 
     public BmsMeasureLineContainer MeasureLineArea { get; }
 
@@ -42,7 +42,7 @@ public sealed partial class BmsStage : CompositeDrawable
             foreach (var column in Columns)
             {
                 if (column.Hidden)
-                    width += ((Drawable)column).LayoutSize.X;
+                    width += column.LayoutSize.X;
             }
 
             return width;
@@ -184,7 +184,7 @@ public sealed partial class BmsStage : CompositeDrawable
         Anchor = Anchor.Centre;
         Origin = Anchor.Centre;
 
-        Columns = new IBmsColumn[playfield.TotalColumns];
+        Columns = new BmsColumn[playfield.TotalColumns];
         columnBackgrounds = new SkinnableDrawable[playfield.TotalColumns];
         columnLights = new SkinnableDrawable[playfield.TotalColumns];
         columnBackgroundStates = new ColumnLayoutState[playfield.TotalColumns];
@@ -252,9 +252,9 @@ public sealed partial class BmsStage : CompositeDrawable
             };
         }
 
-        addColumnsInVisualOrder(columnBackgroundLayer, column => columnBackgrounds[column.ColumnIndex]);
-        addColumnsInVisualOrder(columnLightLayer, column => columnLights[column.ColumnIndex]);
-        addColumnsInVisualOrder(columnFlow, column => (Drawable)column);
+        addColumnsInVisualOrder(columnBackgroundLayer, column => columnBackgrounds[column.Index]);
+        addColumnsInVisualOrder(columnLightLayer, column => columnLights[column.Index]);
+        addColumnsInVisualOrder(columnFlow, column => column);
         addColumnsInVisualOrder(keyAreaOverNotesLayer, column => column.KeyArea);
 
         // Reparent each column's explosion container into the stage-level flow (in the same visual
@@ -300,7 +300,7 @@ public sealed partial class BmsStage : CompositeDrawable
     {
         for (var i = 0; i < Columns.Length; i++)
         {
-            var column = (Drawable)Columns[i];
+            var column = Columns[i];
             positionColumnLayer(columnBackgrounds[i], column, ref columnBackgroundStates[i]);
             positionColumnLayer(columnLights[i], column, ref columnLightStates[i]);
         }
@@ -336,7 +336,7 @@ public sealed partial class BmsStage : CompositeDrawable
     {
         for (var i = 0; i < Columns.Length; i++)
         {
-            var col = (Drawable)Columns[i];
+            var col = Columns[i];
             var area = Columns[i].KeyArea;
             var margin = area.Parent == Columns[i].KeyAreaUnderNotesLayer ? new MarginPadding() : col.Margin;
             positionKeyArea(area, col.DrawWidth, margin, col.Alpha, ref keyAreaStates[i]);
@@ -373,7 +373,7 @@ public sealed partial class BmsStage : CompositeDrawable
         // exactly over the columns — including layout changes, Hide Scratch, and 2P reordering.
         for (var i = 0; i < Columns.Length; i++)
         {
-            positionColumnLayer(Columns[i].HitExplosionArea, (Drawable)Columns[i], ref hitExplosionAreaStates[i]);
+            positionColumnLayer(Columns[i].HitExplosionArea, Columns[i], ref hitExplosionAreaStates[i]);
         }
     }
 
@@ -466,7 +466,7 @@ public sealed partial class BmsStage : CompositeDrawable
             addColumnsInVisualOrder(keyAreaOverNotesLayer, column => column.KeyArea);
     }
 
-    private void addColumnsInVisualOrder(FillFlowContainer target, Func<IBmsColumn, Drawable> selector)
+    private void addColumnsInVisualOrder(FillFlowContainer target, Func<BmsColumn, Drawable> selector)
     {
         for (var i = 0; i < Columns.Length; i++)
             target.Add(selector(Columns[BmsStageColumnLayout.ColumnAtVisualIndex(layoutVariant, i, Columns.Length)]));
@@ -504,12 +504,11 @@ public sealed partial class BmsStage : CompositeDrawable
 
         foreach (var column in Columns)
         {
-            if (BmsLayout.IsScratchColumn(column.ColumnIndex, layoutVariant))
+            if (column.IsScratch)
                 continue;
 
-            var d = (Drawable)column;
-            min = Math.Min(min, d.DrawPosition.X);
-            max = Math.Max(max, d.DrawPosition.X + d.DrawWidth);
+            min = Math.Min(min, column.DrawPosition.X);
+            max = Math.Max(max, column.DrawPosition.X + column.DrawWidth);
         }
 
         return min == float.MaxValue ? DrawWidth / 2 : (min + max) / 2;

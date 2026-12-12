@@ -143,7 +143,8 @@ public partial class TestSceneBmsCourseSelect
                     .Single(score => score.BeatmapHash == charts[stage].Hash && !score.DeletePending).Detach());
                 Assert.That(score.Passed, Is.True);
                 using var health = new BmsHealthProcessor();
-                health.ApplyBeatmap(beatmaps.GetWorkingBeatmap(charts[stage]).Beatmap);
+                health.ApplyBeatmap(beatmaps.GetWorkingBeatmap(charts[stage]).GetPlayableBeatmap(score.Ruleset, score.Mods));
+                health.Mods = score.Mods;
                 foreach (var mod in score.Mods.OfType<IApplicableToHealthProcessor>())
                     mod.ApplyToHealthProcessor(health);
                 Assert.That(health.Gauge().CurrentGaugeStates, Is.EqualTo(openings[stage]));
@@ -199,7 +200,6 @@ public partial class TestSceneBmsCourseSelect
                 {
                     BeatmapInfo = stageBeatmap,
                     LayoutVariant = layouts[stageIndex],
-                    TotalColumns = BmsLayout.GetTotalColumns(layouts[stageIndex]),
                     HitObjects = Enumerable.Range(0, noteCount)
                         .Select(note => (BmsHitObject)new BmsNote { StartTime = first_note_time + note * 250, Column = 1 }).ToList(),
                 };
@@ -253,6 +253,7 @@ public partial class TestSceneBmsCourseSelect
                 var reloaded = new ScoreInfo { Ruleset = archived.ScoreInfo.Ruleset, ModsJson = archived.ScoreInfo.ModsJson };
                 using var health = new BmsHealthProcessor();
                 health.ApplyBeatmap(new BmsBeatmap { LayoutVariant = layouts[stage] });
+                health.Mods = reloaded.Mods;
                 foreach (var mod in reloaded.Mods.OfType<IApplicableToHealthProcessor>())
                     mod.ApplyToHealthProcessor(health);
                 Assert.That(health.Gauge().CurrentGaugeStates, Is.EqualTo(initial[stage]));

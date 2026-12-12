@@ -8,9 +8,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Beatmaps;
 
 internal class BmsDecodedBeatmap : Beatmap, IBmsBeatmap
 {
-    public int TotalColumns { get; set; }
-
-    public BmsLayoutVariant LayoutVariant { get; set; } = BmsLayoutVariant.Bms5K;
+    /// <inheritdoc />
+    public BmsLayoutVariant LayoutVariant { get; set; }
 
     public int Rank { get; set; } = 2;
 

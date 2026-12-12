@@ -145,10 +145,10 @@ public partial class TestSceneBmsTiming : BmsPlayerTestScene
         AddStep("capture normal speed spacing", () => normalSpeedSpacing = Playfield.SpacingBetweenTimes(timeAtCell(1), timeAtCell(1, 1), excludeLongNotes: true));
 
         AddStep("increase scroll speed", () => Playfield.ScrollController.AdjustScrollSpeed(0.5));
-        AddAssert("scroll speed increased", () => Playfield.ScrollSpeed, () => Is.GreaterThan(8));
+        AddAssert("scroll speed increased", () => Playfield.ScrollController.ScrollSpeed, () => Is.GreaterThan(8));
         AddUntilStep("spacing increased", () => Playfield.SpacingBetweenTimes(timeAtCell(1), timeAtCell(1, 1), excludeLongNotes: true), () => Is.GreaterThan(normalSpeedSpacing));
         AddStep("decrease scroll speed", () => Playfield.ScrollController.AdjustScrollSpeed(-0.5));
-        AddAssert("scroll speed restored", () => Playfield.ScrollSpeed, () => Is.EqualTo(8).Within(0.001));
+        AddAssert("scroll speed restored", () => Playfield.ScrollController.ScrollSpeed, () => Is.EqualTo(8).Within(0.001));
 
         AddStep("seek fast BPM", () => seekToCell(2));
         AddUntilStep("fast notes visible", () => Playfield.AllColumnAliveObjects().Count(), () => Is.GreaterThan(0));

@@ -49,11 +49,11 @@ public partial class TestSceneBmsScrollSpeedControls : BmsPlayerTestScene
         AddStep("capture spacing", () => normalSpacing = Playfield.SpacingBetweenTimes(firstTime, secondTime));
 
         AddStep("press up", () => Playfield.ScrollController.AdjustScrollSpeed(1));
-        AddUntilStep("scroll speed increased", () => Playfield.ScrollSpeed, () => Is.EqualTo(10).Within(0.001));
+        AddUntilStep("scroll speed increased", () => Playfield.ScrollController.ScrollSpeed, () => Is.EqualTo(10).Within(0.001));
         AddUntilStep("spacing visibly increased", () => Playfield.SpacingBetweenTimes(firstTime, secondTime), () => Is.GreaterThan(normalSpacing * 1.1f));
 
         AddStep("press down", () => Playfield.ScrollController.AdjustScrollSpeed(-1));
-        AddUntilStep("scroll speed restored", () => Playfield.ScrollSpeed, () => Is.EqualTo(8).Within(0.001));
+        AddUntilStep("scroll speed restored", () => Playfield.ScrollController.ScrollSpeed, () => Is.EqualTo(8).Within(0.001));
     }
 
     [Test]

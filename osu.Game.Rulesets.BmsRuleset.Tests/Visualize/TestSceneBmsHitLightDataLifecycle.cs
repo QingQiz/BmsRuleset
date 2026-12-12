@@ -28,7 +28,7 @@ public partial class TestSceneBmsHitLightDataLifecycle : BmsPlayerTestScene
     private const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly Func<Drawable, ulong, int, bool, DrawNode?> generate = typeof(Drawable).GetMethod("GenerateDrawNodeSubtree", flags)!
         .CreateDelegate<Func<Drawable, ulong, int, bool, DrawNode?>>();
-    private static readonly PropertyInfo forceNative = typeof(CompositeDrawable).GetProperty("ForceLocalVertexBatch")!;
+    private static readonly PropertyInfo force_native = typeof(CompositeDrawable).GetProperty("ForceLocalVertexBatch")!;
     private BmsColumn column = null!;
     private BmsHitExplosionLayer area = null!;
     private ulong frame;
@@ -39,7 +39,7 @@ public partial class TestSceneBmsHitLightDataLifecycle : BmsPlayerTestScene
 
     protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
     {
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8,
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K,
             HitObjects = [new BmsNote { StartTime = 60000, Column = 1 }] };
         BmsTestBeatmaps.SetupBeatmapInfo(beatmap, ruleset);
         return beatmap;
@@ -72,7 +72,7 @@ public partial class TestSceneBmsHitLightDataLifecycle : BmsPlayerTestScene
             retained = generate(area, ++frame, 0, true)!;
             previous = read(retained);
             // Restoring the ordinary path must preserve the current envelope phase.
-            forceNative.SetValue(area, true);
+            force_native.SetValue(area, true);
             area.UpdateSubTree();
             area.UpdateSubTreeMasking();
             var native = read(generate(area, ++frame, 1, true)!);
@@ -81,7 +81,7 @@ public partial class TestSceneBmsHitLightDataLifecycle : BmsPlayerTestScene
         });
         seek(1200);
         AddUntilStep("all native pulses expire at original end", () => !area.AliveChildren.OfType<BmsHitExplosion>().Any());
-        AddStep("restore compact pulses", () => forceNative.SetValue(area, false));
+        AddStep("restore compact pulses", () => force_native.SetValue(area, false));
         AddStep("trigger changed pulse position", () => column.TriggerHitExplosion(BmsHitLightStyle.Hold));
         seek(1280);
         AddStep("changed source does not mutate another buffer", () =>
@@ -135,7 +135,7 @@ public partial class TestSceneBmsHitLightDataLifecycle : BmsPlayerTestScene
         AddStep("load hit light player", () => { skin = selectedSkin; LoadPlayer(); });
         AddUntilStep("player loaded", () => Player.IsLoaded && Player.LoadedBeatmapSuccessfully);
         seek(1000);
-        AddStep("find light layer", () => { column = (BmsColumn)Playfield.Stage.Columns[1]; area = (BmsHitExplosionLayer)column.HitExplosionArea; });
+        AddStep("find light layer", () => { column = Playfield.Stage.Columns[1]; area = (BmsHitExplosionLayer)column.HitExplosionArea; });
     }
 
     private void seek(double time)

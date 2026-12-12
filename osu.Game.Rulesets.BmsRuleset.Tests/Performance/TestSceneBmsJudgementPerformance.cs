@@ -30,7 +30,7 @@ public partial class TestSceneBmsJudgementPerformance : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects = [new BmsLongNote { Kind = KeyNoteKind.SustainHold, StartTime = 3000, Duration = 1000, Column = 1 },
                 new BmsLandmine { StartTime = 3201, Column = 1, LandmineDamagePercent = 10 }],
@@ -64,19 +64,28 @@ public partial class TestSceneBmsJudgementPerformance : BmsPlayerTestScene
             Assert.That(container.AliveEntries.Count, Is.EqualTo(count + 2));
             const int operations = 20000;
             var frame = currentFrame(container);
+            var engine = Playfield.Judgements;
+            var hold = Playfield.EngineChart.Objects.OfType<BmsLongNote>().First();
             BmsJudgementPerformanceTest.Measure("Press-empty-" + count, operations, () =>
             {
                 var found = 0;
                 return new BmsJudgementPerformanceTest.Measurement(() =>
                 {
                     for (var i = 0; i < operations; i++)
-                        if (container.Judgements.HandleNotePress(new BmsPressContext(0, frame)).Kind == PressOutcomeKind.Hit)
+                    {
+                        engine.QueueInput(frame.SimulationTime, 2, true, false);
+                        engine.QueueInput(frame.SimulationTime, 2, false, false);
+                        engine.ProcessFrame(frame, 0);
+                        if (engine.GetNote(hold).Parts[0].Resolved)
                             found++;
+                    }
                 }, () => { Assert.That(found, Is.Zero); return new { Found = found, Alive = container.AliveEntries.Count }; });
             });
             measurePhases(container, count, "idle", operations);
             measureFrame(count, "idle", operations);
-            Assert.That(container.Judgements.HandleNotePress(new BmsPressContext(3000, frame)) == PressOutcome.Hit, Is.True);
+            engine.QueueInput(frame.SimulationTime, hold.Column, true, false);
+            engine.ProcessFrame(frame, 0);
+            Assert.That(engine.GetNote(hold).Parts[0].Resolved, Is.True);
             measurePhases(container, count, "active", operations);
             measureFrame(count, "active", operations);
         });
@@ -139,13 +148,13 @@ public partial class TestSceneBmsJudgementPerformance : BmsPlayerTestScene
             }));
     }
 
-    private static void measurePhases(BmsColumnHitObjectContainer container, int count, string state, int operations)
+    private void measurePhases(BmsColumnHitObjectContainer container, int count, string state, int operations)
         => BmsJudgementPerformanceTest.Measure("Mine-HCN-" + state + "-" + count, operations, () =>
             new BmsJudgementPerformanceTest.Measurement(() =>
             {
                 for (var i = 0; i < operations; i++)
                 {
-                    container.Judgements.Engine().ProcessFrame(currentFrame(container), container.Time.Elapsed);
+                    Playfield.Judgements.ProcessFrame(currentFrame(container), container.Time.Elapsed);
                 }
             }, () => new { Alive = container.AliveEntries.Count, Active = container.AliveEntries.Values.Count(d => d.HitObject.StartTime == 3000 && d.Judged) }));
 

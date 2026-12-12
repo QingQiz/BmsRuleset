@@ -1,3 +1,5 @@
+using RhythmEngine.Core;
+
 namespace RhythmEngine.Profiles.Common;
 
 /// <summary>Accuracy grade assigned by a profile's grading policy.</summary>
@@ -24,9 +26,12 @@ public enum ScoreGrade
 /// <param name="C">Minimum accuracy fraction for grade C.</param>
 public sealed record AccuracyGrades(double S, double A, double B, double C)
 {
-    public ScoreGrade GradeFor(double accuracy, bool allowPerfect = true) => accuracy switch
+    /// <summary>Top-grade condition; by default the judged accuracy must reach one.</summary>
+    public Func<AccuracyGrades, double, IReadOnlyDictionary<ResultId, int>, bool>? IsPerfect { get; init; }
+
+    public ScoreGrade GradeFor(double accuracy, IReadOnlyDictionary<ResultId, int> counts) => accuracy switch
     {
-        >= 1 when allowPerfect => ScoreGrade.Perfect,
+        _ when IsPerfect?.Invoke(this, accuracy, counts) ?? accuracy >= 1 => ScoreGrade.Perfect,
         _ when accuracy >= S => ScoreGrade.S,
         _ when accuracy >= A => ScoreGrade.A,
         _ when accuracy >= B => ScoreGrade.B,

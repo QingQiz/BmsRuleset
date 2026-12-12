@@ -123,7 +123,6 @@ internal static partial class BmsChartParser
             state.Total,
             timingMap,
             layoutVariant,
-            totalColumns,
             state.SampleDefinitions,
             bgSampleEvents.ToArray(),
             hitObjects,

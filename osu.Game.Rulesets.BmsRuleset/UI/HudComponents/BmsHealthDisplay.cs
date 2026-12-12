@@ -48,8 +48,7 @@ public sealed partial class BmsHealthDisplay : BmsHudComponent
 
     private BindableNumber<double>? health;
     private double displayedHealth;
-    private BmsHealthProcessor? bmsHealthProcessor;
-    private IBmsGameplayEvents? gameplayEvents;
+    private BmsGameplayEvents? gameplayEvents;
 
     private float lastFillHeight = float.NaN;
     private Color4 lastFillColour;
@@ -138,10 +137,7 @@ public sealed partial class BmsHealthDisplay : BmsHudComponent
         health = healthProcessor.Health.GetBoundCopy();
 
         if (healthProcessor is BmsHealthProcessor bmsHp)
-        {
-            bmsHealthProcessor = bmsHp;
             displayProfile.BindTo(bmsHp.DisplayProfile);
-        }
 
         displayedHealth = health.Value;
         updateDisplay();
@@ -163,9 +159,15 @@ public sealed partial class BmsHealthDisplay : BmsHudComponent
         var clampedHealth = double.IsFinite(displayedHealth) ? Math.Clamp(displayedHealth, 0, 1) : 0;
         var profile = displayProfile.Value;
         var fillHeight = (float)clampedHealth;
-        var fillColour = profile.ColourMode == BmsGaugeColourMode.Fixed
-            ? resolveFixedColour(profile)
-            : grooveColour(clampedHealth, profile.ClearThreshold ?? clear_threshold, profile.RedZoneThreshold);
+        var fillColour = profile.ColourMode == BmsGaugeColourMode.GrooveDynamic
+            ? grooveColour(clampedHealth, profile.ClearThreshold ?? clear_threshold, profile.RedZoneThreshold)
+            : profile.FillSetting switch
+            {
+                BmsGaugeType.Hard => HardFillColour.Value,
+                BmsGaugeType.ExHard => ExHardFillColour.Value,
+                BmsGaugeType.Hazard => HazardFillColour.Value,
+                _ => profile.FillColour,
+            };
 
         if (fillHeight != lastFillHeight)
         {
@@ -228,20 +230,6 @@ public sealed partial class BmsHealthDisplay : BmsHudComponent
                 clearLine.Alpha = 0;
             }
         }
-    }
-
-    private Color4 resolveFixedColour(BmsGaugeDisplayProfile profile)
-    {
-        if (bmsHealthProcessor?.Model is not BmsGaugeController gauge)
-            return profile.FillColour;
-
-        return gauge.GaugeType switch
-        {
-            BmsGaugeType.Hard or BmsGaugeType.Class => HardFillColour.Value,
-            BmsGaugeType.ExHard or BmsGaugeType.ExClass => ExHardFillColour.Value,
-            BmsGaugeType.Hazard or BmsGaugeType.ExHardClass => HazardFillColour.Value,
-            _ => profile.FillColour,
-        };
     }
 
     private Color4 grooveColour(double clampedHealth, double clearThreshold, double redZoneThreshold) => clampedHealth switch

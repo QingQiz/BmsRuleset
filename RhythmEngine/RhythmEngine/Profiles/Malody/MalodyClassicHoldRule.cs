@@ -26,7 +26,7 @@ internal sealed record MalodyHoldState(NoteTimer? Timer, bool Done, bool HeadRes
 /// <param name="windows">Head press judgement windows with offsets in microseconds.</param>
 /// <param name="headDeadline">Last head time eligible before automatic expiry, as an offset from the head in microseconds.</param>
 /// <param name="releaseLenience">Early release allowance in microseconds before the charted tail.</param>
-internal sealed class MalodyClassicHoldRule(TimingWindows windows, long headDeadline, long releaseLenience) : INoteRule, INoteTiming
+internal sealed class MalodyClassicHoldRule(TimingWindows windows, long headDeadline, long releaseLenience) : INoteTiming
 {
     /// <summary>Host-facing head timing and expiry offset. Head retriggers can continue up to the charted tail.</summary>
     public NoteTiming Timing { get; } = new(windows, headDeadline, HeadRetriggerDeadline: 0);

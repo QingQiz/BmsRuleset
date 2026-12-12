@@ -16,7 +16,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Course;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Components;
-using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Lamp;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osuTK;
@@ -163,8 +162,7 @@ internal partial class BmsCourseHistoryArea : VisibilityContainer
         var generation = refreshGeneration;
         var cancellation = refreshCancellation = new CancellationTokenSource();
         AlwaysPresent = true;
-        var filterBySelectedMods = header.FilterBySelectedMods.Value;
-        var selectedModAcronyms = mods.Value.Where(isFilterableMod).Select(mod => mod.Acronym).ToHashSet();
+        var selectedModAcronyms = header.FilterBySelectedMods.Value ? mods.Value.Where(isFilterableMod).Select(mod => mod.Acronym).ToHashSet() : null;
         var sorting = header.Sorting.Value;
 
         store.GetHistoryAsync(course.Id, cancellation.Token).ContinueWith(historyTask =>
@@ -182,7 +180,6 @@ internal partial class BmsCourseHistoryArea : VisibilityContainer
                 course,
                 store,
                 historyTask.Result,
-                filterBySelectedMods,
                 selectedModAcronyms,
                 sorting,
                 generation,
@@ -206,8 +203,7 @@ internal partial class BmsCourseHistoryArea : VisibilityContainer
         BmsCourseDefinition course,
         BmsCourseResultStore store,
         IReadOnlyList<BmsCourseResult> history,
-        bool filterBySelectedMods,
-        HashSet<string> selectedModAcronyms,
+        HashSet<string>? selectedModAcronyms,
         LeaderboardSortMode sorting,
         long generation,
         CancellationTokenSource cancellation)
@@ -228,7 +224,7 @@ internal partial class BmsCourseHistoryArea : VisibilityContainer
 
                 var score = BmsCourseScoreAggregation.CreateScore(session);
 
-                if (!filterBySelectedMods || matchesSelectedMods(score, selectedModAcronyms))
+                if (selectedModAcronyms == null || selectedModAcronyms.SetEquals(score.Mods.Where(isFilterableMod).Select(mod => mod.Acronym)))
                     entries.Add(new CourseHistoryEntry(result, session, score));
             }
 
@@ -390,9 +386,6 @@ internal partial class BmsCourseHistoryArea : VisibilityContainer
         && ReferenceEquals(resultStore, store)
         && selectedCourse.Value?.Id == course.Id
         && isActive();
-
-    private static bool matchesSelectedMods(ScoreInfo score, HashSet<string> selectedAcronyms) =>
-        BmsLampScoreSelector.MatchesExactAcronyms(score.Mods, selectedAcronyms, isFilterableMod);
 
     private static void logRefreshFailure(Exception exception)
     {

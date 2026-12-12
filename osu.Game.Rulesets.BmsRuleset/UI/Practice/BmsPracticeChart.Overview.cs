@@ -42,7 +42,7 @@ public partial class BmsPracticeChart
         if (beatmap == null)
             return;
 
-        var laneWidth = miniature_width / Math.Max(1, beatmap.TotalColumns);
+        var laneWidth = miniature_width / beatmap.TotalColumns;
         for (var section = 0; section < OverviewColumns; section++)
         {
             var start = miniatureStart(section);

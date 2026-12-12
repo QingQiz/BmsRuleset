@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
@@ -44,12 +45,12 @@ public class BmsJudgementEventProjectionTest
             {
                 ExpectedTime = observation.ExpectedTime - timeOrigin,
                 ActualTime = observation.ActualTime - timeOrigin,
-            }), entry.SuppressPenalty)).ToArray();
+            }).ToImmutableArray(), entry.SuppressPenalty)).ToArray();
 
-        var timing = BmsJudgementEventProjection.CreateTimingHitEvents(events, timeOrigin);
-        var scoring = BmsJudgementEventProjection.CreateScoringHitEvents(events, timeOrigin);
-        assertEvents(timing, BmsJudgementEventProjection.CreateTimingHitEvents(translated));
-        assertEvents(scoring, BmsJudgementEventProjection.CreateScoringHitEvents(translated));
+        var (timing, scoring) = BmsJudgementEventProjection.Project(events, timeOrigin);
+        var expected = BmsJudgementEventProjection.Project(translated, 0);
+        assertEvents(timing, expected.Timing);
+        assertEvents(scoring, expected.Scoring);
         Assert.Multiple(() =>
         {
             Assert.That(timing, Has.Count.EqualTo(7));
@@ -62,8 +63,9 @@ public class BmsJudgementEventProjectionTest
     [Test]
     public void TestRelativeProjectionAcceptsEmptyInput()
     {
-        Assert.That(BmsJudgementEventProjection.CreateTimingHitEvents([], 600000.25), Is.Empty);
-        Assert.That(BmsJudgementEventProjection.CreateScoringHitEvents([], 600000.25), Is.Empty);
+        var (timing, scoring) = BmsJudgementEventProjection.Project([], 600000.25);
+        Assert.That(timing, Is.Empty);
+        Assert.That(scoring, Is.Empty);
     }
 
     private static void assertEvents(IReadOnlyList<HitEvent> actual, IReadOnlyList<HitEvent> expected)
@@ -92,8 +94,9 @@ public class BmsJudgementEventProjectionTest
             HitResult.Miss,
             [new BmsTimingObservation(BmsTimingObservationKind.Note, 1000, 600, 1, HitResult.Miss)]);
 
-        var scoring = BmsJudgementEventProjection.CreateScoringHitEvents([judgementEvent]).Single();
-        var timing = BmsJudgementEventProjection.CreateTimingHitEvents([judgementEvent]).Single();
+        var projected = BmsJudgementEventProjection.Project([judgementEvent], 0);
+        var scoring = projected.Scoring.Single();
+        var timing = projected.Timing.Single();
 
         Assert.Multiple(() =>
         {
@@ -131,7 +134,7 @@ public class BmsJudgementEventProjectionTest
             ]),
         ];
 
-        var scoring = BmsJudgementEventProjection.CreateScoringHitEvents(events).Single();
+        var scoring = BmsJudgementEventProjection.Project(events, 0).Scoring.Single();
 
         Assert.Multiple(() =>
         {
@@ -156,7 +159,7 @@ public class BmsJudgementEventProjectionTest
                 [new BmsTimingObservation(BmsTimingObservationKind.Note, 1000, 2200, 1, HitResult.Meh)]),
         ];
 
-        var scoring = BmsJudgementEventProjection.CreateScoringHitEvents(events);
+        var scoring = BmsJudgementEventProjection.Project(events, 0).Scoring;
 
         Assert.That(scoring.Select(e => e.Result), Is.EqualTo([HitResult.Perfect, HitResult.Meh]));
     }
@@ -174,8 +177,7 @@ public class BmsJudgementEventProjectionTest
             ]),
         ];
 
-        var scoring = BmsJudgementEventProjection.CreateScoringHitEvents(events);
-        var timing = BmsJudgementEventProjection.CreateTimingHitEvents(events);
+        var (timing, scoring) = BmsJudgementEventProjection.Project(events, 0);
 
         Assert.Multiple(() =>
         {

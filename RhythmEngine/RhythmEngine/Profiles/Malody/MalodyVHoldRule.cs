@@ -5,7 +5,7 @@ using RhythmEngine.Profiles.Common;
 namespace RhythmEngine.Profiles.Malody;
 
 /// <param name="windows">RC 2.0 head judgement windows with offsets in microseconds, including the Good release allowance and Miss expiry bound.</param>
-internal sealed class MalodyVHoldRule(TimingWindows windows) : INoteRule, INoteTiming
+internal sealed class MalodyVHoldRule(TimingWindows windows) : INoteTiming
 {
     /// <summary>Host-facing head timing for V RC 2.0. The head deadline is the late Miss bound and the retrigger boundary is the charted tail.</summary>
     public NoteTiming Timing { get; } = new(windows, windows.Entries[^1].Late, HeadRetriggerDeadline: 0);

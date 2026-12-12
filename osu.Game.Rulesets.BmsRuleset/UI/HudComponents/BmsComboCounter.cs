@@ -68,7 +68,7 @@ public sealed partial class BmsComboCounter : BmsHudComponent
     private LegacySpriteText displayedCountText = null!;
 
     private Color4 breakColour = Color4.Red;
-    private IBmsGameplayEvents? gameplayEvents;
+    private BmsGameplayEvents? gameplayEvents;
 
     [Resolved]
     private ISkinSource skin { get; set; } = null!;

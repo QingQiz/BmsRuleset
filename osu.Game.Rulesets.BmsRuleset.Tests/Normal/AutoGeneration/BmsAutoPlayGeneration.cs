@@ -21,7 +21,6 @@ public partial class BmsAutoPlayGeneration : OsuTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
 
         foreach (var hitObject in objects)

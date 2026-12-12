@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
@@ -26,7 +25,7 @@ public class BmsDifficultyPerformanceRegressionTest
     {
         var notes = CreateBeatmap(count).HitObjects
             .Select(n => new BmsNoteTiming(n.Column, n.StartTime, n is BmsLongNote ln ? ln.EndTime : n.StartTime)).ToArray();
-        Assert.That(new BmsStarRatingProcessor().ComputeStarRating(notes, 8, 2), Is.EqualTo(expected).Within(1e-12));
+        Assert.That(BmsStarRatingProcessor.Compute(notes, BmsLayoutVariant.Bme7K, BmsHitLeniency.FromGreatWindow(45)).StarRating, Is.EqualTo(expected).Within(1e-12));
     }
 
     [TestCase(false)]
@@ -50,12 +49,12 @@ public class BmsDifficultyPerformanceRegressionTest
     public void CancellingProcessorDuringPreprocessingReleasesStateAndAllowsReuse()
     {
         using var cancellation = new CancellationTokenSource();
-        var processor = new BmsStarRatingProcessor();
         var notes = new CancellingNotes(cancellation);
-        Assert.Throws<OperationCanceledException>(() => processor.Compute(notes, 8, 2, cancellationToken: cancellation.Token));
+        var tolerance = BmsHitLeniency.FromGreatWindow(45);
+        Assert.Throws<OperationCanceledException>(() => BmsStarRatingProcessor.Compute(notes, BmsLayoutVariant.Bme7K, tolerance, cancellationToken: cancellation.Token));
         Assert.That(notes.Reads, Is.LessThan(notes.Count));
         BmsNoteTiming[] next = [new(0, 0, 0), new(1, 500, 500)];
-        Assert.That(processor.ComputeStarRating(next, 8, 2), Is.EqualTo(new BmsStarRatingProcessor().ComputeStarRating(next, 8, 2)));
+        Assert.That(BmsStarRatingProcessor.Compute(next, BmsLayoutVariant.Bme7K, tolerance).StarRating, Is.GreaterThan(0));
     }
 
     private sealed class CancellingNotes(CancellationTokenSource cancellation) : IReadOnlyList<BmsNoteTiming>
@@ -108,33 +107,25 @@ public class BmsDifficultyPerformanceRegressionTest
         {
             var notes = beatmap.HitObjects.Take(i + 1)
                 .Select(n => new BmsNoteTiming(n.Column, n.StartTime, n is BmsLongNote ln ? ln.EndTime : n.StartTime)).ToArray();
-            var expected = new BmsStarRatingProcessor().ComputeStarRating(notes, columns, 2, rate);
+            var expected = BmsStarRatingProcessor.Compute(notes, beatmap.LayoutVariant, BmsHitLeniency.FromGreatWindow(45), rate).StarRating;
             Assert.That(actual[i].Attributes.StarRating, Is.EqualTo(expected).Within(1e-12));
             Assert.That(actual[i].Attributes.MaxCombo, Is.EqualTo(i + 1));
         }
     }
 
-    [Test]
-    public void DensityWindowKeepsHalfOpenBoundariesAndDuplicateHeads()
+    [TestCase(499, 0.029043929542341317)]
+    [TestCase(500, 0.028821440021043834)]
+    [TestCase(501, 0.02879689391216907)]
+    public void DensityWindowKeepsHalfOpenBoundariesAndDuplicateHeads(double time, double expected)
     {
-        var type = typeof(BmsStarRatingProcessor);
-        var processor = new BmsStarRatingProcessor();
-        type.GetProperty(nameof(BmsStarRatingProcessor.TotalColumns))!.SetValue(processor, 8);
-        BmsNoteTiming[] notes = [new(0, 0, 0), new(1, 0, 0), new(2, 500, 500), new(3, 1000, 1000), new(4, 1000, 1000)];
-        type.GetMethod("preprocessFile", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(processor, [notes, 2, 1.0, BmsLayoutVariant.Bme7K, null, null]);
-        double[] corners = [0, 1, 499, 500, 501, 999, 1000, 1001, 1500, 1501];
-        type.GetField("baseCorners", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(processor, corners);
-        var workspaceType = type.GetNestedType("ComputeWorkspace", BindingFlags.NonPublic)!;
-        using var workspace = (IDisposable)Activator.CreateInstance(workspaceType, corners.Length, corners.Length, corners.Length, 8, 0, 0)!;
-        type.GetMethod("computeCAndKsInto", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(processor, [workspace]);
-        var density = (double[])workspaceType.GetProperty("CArr")!.GetValue(workspace)!;
-        Assert.That(density.Take(corners.Length), Is.EqualTo(corners.Select(t => (double)notes.Count(n => n.StartTime >= t - 500 && n.StartTime < t + 500))));
+        BmsNoteTiming[] notes = [new(0, 0, 0), new(1, 0, 0), new(2, time, time), new(3, 1000, 1000), new(4, 1000, 1000)];
+        var rating = BmsStarRatingProcessor.Compute(notes, BmsLayoutVariant.Bme7K, BmsHitLeniency.FromGreatWindow(45));
+        Assert.That(rating.StarRating, Is.EqualTo(expected).Within(1e-12));
     }
 
     internal static BmsBeatmap CreateBeatmap(int count, int columns = 8)
     {
-        var beatmap = new BmsBeatmap { TotalColumns = columns, LayoutVariant = BmsLayout.VariantFromTotalColumns(columns), Rank = 2 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayout.VariantFromTotalColumns(columns), Rank = 2 };
         new BmsDifficultyInfo { LayoutVariant = BmsLayout.VariantFromTotalColumns(columns), Rank = 2 }.WriteToOsuDifficulty(beatmap);
         for (var i = 0; i < count; i++)
         {

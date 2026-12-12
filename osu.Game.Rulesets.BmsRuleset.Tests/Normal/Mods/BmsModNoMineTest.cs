@@ -20,7 +20,6 @@ public class BmsModNoMineTest
         var mod = ruleset.GetModsFor(ModType.DifficultyReduction).OfType<BmsModNoMine>().Single();
         var beatmap = new BmsBeatmap
         {
-            TotalColumns = 16,
             LayoutVariant = BmsLayoutVariant.Bme7KDouble,
             TimingMap = BmsChartParser.Parse([]).TimingMap,
             HitObjects =

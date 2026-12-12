@@ -73,7 +73,7 @@ public class BmsLongNoteRuleTest
         Assert.That(run.Repress(1699), Is.True);
         run.Frame(1701, 2, true);
 
-        var body = run.Column.GetNote(run.Note).Parts.Single(part => part.Part == NoteParts.BODY);
+        var body = run.Engine.GetNote(run.Note).Parts.Single(part => part.Part == NoteParts.BODY);
         Assert.That(body.Active, Is.True);
         Assert.That(run.State.LongNoteStarted, Is.True);
         var presentation = run.Presentation(true, 1701);
@@ -234,7 +234,7 @@ public class BmsLongNoteRuleTest
         };
 
         run.Press(1000);
-        var headSnapshot = run.Column.GetNote(run.Note);
+        var headSnapshot = run.Engine.GetNote(run.Note);
         run.Release(1500);
 
         Assert.That(observed, Is.EqualTo(mode == BmsLongNoteMode.LongNote
@@ -258,11 +258,11 @@ public class BmsLongNoteRuleTest
         run.Passive(1600);
 
         Assert.That(observed, Is.EqualTo(new[] { ("main", true, true, true), ("synthetic Tail", true, true, true) }));
-        Assert.That(run.Column.GetNote(run.Note).Parts[1].Resolved, Is.False);
+        Assert.That(run.Engine.GetNote(run.Note).Parts[1].Resolved, Is.False);
         Assert.That(run.MainEndpoints.Single().result, Is.EqualTo(HitResult.Meh));
         Assert.That(run.SyntheticEndpoints.Single().result, Is.EqualTo(HitResult.Meh));
         run.Frame(2000, 400, false);
-        Assert.That(run.Column.GetNote(run.Note).Parts[1].Resolved, Is.True);
+        Assert.That(run.Engine.GetNote(run.Note).Parts[1].Resolved, Is.True);
     }
 
     [TestCase(BmsLongNoteMode.LongNote, false)]
@@ -340,6 +340,34 @@ public class BmsLongNoteRuleTest
     }
 
     [Test]
+    public void AggregateHoldKeepsTheHeadClockAcrossRebuild()
+    {
+        var run = new BmsLongNoteTestContext(BmsLongNoteMode.LongNote);
+        run.Press(987.00075, 1.5);
+        run.Release(1490);
+        var original = run.MainResults.Single().Endpoints;
+        run.Rewind(1200);
+        run.Release(1490);
+        var rebuilt = run.MainResults.Single().Endpoints;
+        Assert.That(rebuilt, Is.EqualTo(original));
+        Assert.That(rebuilt[0].ApplicationTime, Is.EqualTo(987.00075));
+        Assert.That(rebuilt[0].GameplayRate, Is.EqualTo(1.5));
+        Assert.That(rebuilt[1].GameplayRate, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void DeferredPmsReleaseKeepsExactOffsetAndSeparateApplicationClock()
+    {
+        var run = new BmsLongNoteTestContext(BmsLongNoteMode.ChargeNote, start: 1000.0004, layout: BmsLayoutVariant.Popn9K);
+        run.Press(1000);
+        run.Release(1250.1236);
+        run.Passive(1470);
+        var tail = run.Output.SyntheticEndpoints.Single();
+        Assert.That(tail.TimeOffset, Is.EqualTo(-249.876));
+        Assert.That(tail.ApplicationTime, Is.EqualTo(1450.124));
+    }
+
+    [Test]
     public void TestFastHeadBeforeStartIsNotTreatedAsRewind()
     {
         var run = new BmsLongNoteTestContext(BmsLongNoteMode.LongNote);
@@ -380,7 +408,7 @@ public class BmsLongNoteRuleTest
         Assert.That(ok, Is.True);
         Assert.That(run.State.LongNoteStarted, Is.True);
         Assert.That(run.Publications.Count(p => p.State.HeadJudged && !p.State.TailJudged), Is.EqualTo(1));
-        Assert.That(run.Column.GetNote(run.Note).Parts[0].Time / 1000.0, Is.EqualTo(1000));
+        Assert.That(run.Engine.GetNote(run.Note).Parts[0].Time / 1000.0, Is.EqualTo(1000));
         // lifetimeEnd extends past EndTime by the tail Ok slow window + margin.
         Assert.That(run.Presentation().LifetimeEnd, Is.GreaterThan(1500));
     }

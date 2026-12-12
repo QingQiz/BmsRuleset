@@ -33,7 +33,6 @@ public partial class TestSceneBmsSongProgressSeeking : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
             HitObjects =
             [

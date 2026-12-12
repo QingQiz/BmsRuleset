@@ -31,7 +31,6 @@ public partial class TestSceneBmsJudgementAlgorithm : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 3,
             HitObjects =
             [

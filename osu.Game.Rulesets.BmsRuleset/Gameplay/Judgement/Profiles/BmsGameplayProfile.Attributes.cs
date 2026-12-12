@@ -30,8 +30,6 @@ internal partial class BmsGameplayProfile
             : BmsDifficultyInfo.FromOsuDifficulty(beatmapInfo.Difficulty);
         var adjusted = BmsDifficultyInfo.FromOsuDifficulty(adjustedDifficulty);
         var colours = new OsuColour();
-        var layout = adjusted.LayoutVariant;
-
         foreach (var attribute in TimingAttributes(original, adjusted))
             yield return attribute;
 
@@ -47,7 +45,7 @@ internal partial class BmsGameplayProfile
             };
         }
 
-        var (gaugeType, calculator) = createDisplayGaugeCalculator(beatmapInfo, adjusted, mods, layout);
+        var (gaugeType, calculator) = createDisplayGaugeCalculator(beatmapInfo, adjusted, mods);
         yield return new RulesetBeatmapAttribute(BmsStrings.DifficultyAttributeLabel("total"), BmsStrings.DifficultyAttributeAcronym("total").ToString(), (float)original.Total.GetValueOrDefault(), (float)adjusted.Total.GetValueOrDefault(), 300)
         {
             Description = createTotalDescription(adjusted, gaugeType, calculator),
@@ -58,35 +56,34 @@ internal partial class BmsGameplayProfile
     protected virtual IEnumerable<RulesetBeatmapAttribute> TimingAttributes(BmsDifficultyInfo original, BmsDifficultyInfo adjusted)
     {
         var layout = adjusted.LayoutVariant;
-        var rules = BmsEngineRules.ForLayout(layout, TimingModifiers);
+        var rules = BmsJudgementRules.For(BmsLayout.GetModes(layout).Judgement, TimingModifiers);
+        var timing = rules.GetProfile(rules.ResolveRate(adjusted.Rank, adjusted.ExRank));
 
         if (adjusted.ExRank is { } exRank)
         {
-            var rate = rules.ResolveRate(adjusted.Rank, exRank);
             yield return new RulesetBeatmapAttribute(BmsStrings.DifficultyAttributeLabel("exrank"), BmsStrings.DifficultyAttributeAcronym("exrank").ToString(), (float)original.ExRank.GetValueOrDefault(exRank), (float)exRank, exrank_display_max)
             {
                 Description = BmsStrings.ExRankDescription(exRank),
-                AdditionalMetrics = createRankMetrics(rate, layout, TimingModifiers),
+                AdditionalMetrics = createRankMetrics(timing, layout),
             };
         }
         else
         {
-            var rate = rules.ResolveRate(adjusted.Rank, null);
             yield return new RulesetBeatmapAttribute(BmsStrings.DifficultyAttributeLabel("rank"), BmsStrings.DifficultyAttributeAcronym("rank").ToString(), original.Rank, adjusted.Rank, 4)
             {
                 Description = BmsStrings.RankDescription(adjusted.Rank),
-                AdditionalMetrics = createRankMetrics(rate, layout, TimingModifiers),
+                AdditionalMetrics = createRankMetrics(timing, layout),
             };
         }
     }
 
     private (BmsGaugeType Type, BmsGaugeCalculator Calculator) createDisplayGaugeCalculator(
-        IBeatmapInfo beatmapInfo, BmsDifficultyInfo difficulty, IReadOnlyCollection<Mod> mods, BmsLayoutVariant layout)
+        IBeatmapInfo beatmapInfo, BmsDifficultyInfo difficulty, IReadOnlyCollection<Mod> mods)
     {
         var gaugeType = mods.OfType<BmsModGauge>().FirstOrDefault(mod => SupportsGauge(mod.GaugeType))?.GaugeType ?? BmsGaugeType.Normal;
-        var family = BmsGaugeProfileFamilyProvider.FromLayout(layout);
+        var family = BmsLayout.GetModes(difficulty.LayoutVariant).Gauge;
         var profile = CreateGaugeProfile(gaugeType, family);
-        return (gaugeType, CreateGaugeCalculator(profile, difficulty.Total, beatmapInfo.TotalObjectCount, family));
+        return (gaugeType, new BmsGaugeCalculator(profile, NormalizeGaugeTotal(difficulty.Total), beatmapInfo.TotalObjectCount, family));
     }
 
     private static LocalisableString createTotalDescription(BmsDifficultyInfo difficulty, BmsGaugeType gaugeType, BmsGaugeCalculator calculator)
@@ -98,19 +95,20 @@ internal partial class BmsGameplayProfile
             : BmsStrings.GaugeSummary(gaugeName, calculator.NoteCount, total);
     }
 
-    private static RulesetBeatmapAttribute.AdditionalMetric[] createRankMetrics(double rate, BmsLayoutVariant layout, BmsJudgementModifiers modifiers)
+    private static RulesetBeatmapAttribute.AdditionalMetric[] createRankMetrics(BmsTimingProfile timing, BmsLayoutVariant layout)
     {
         var metrics = new List<RulesetBeatmapAttribute.AdditionalMetric>();
+        var hasScratch = Enumerable.Range(0, BmsLayout.GetTotalColumns(layout)).Any(column => BmsLayout.IsScratchColumn(column, layout));
 
-        addHeadMetrics(BmsStrings.TimingMetricGroup("note"), BmsEngineRules.GetTiming(layout, column: 1, judgementRate: rate, tail: false, modifiers: modifiers));
+        addHeadMetrics(BmsStrings.TimingMetricGroup("note"), timing.GetTiming(false, false));
 
-        if (tryGetScratchColumn(layout, out var scratchColumn))
-            addHeadMetrics(BmsStrings.Scratch, BmsEngineRules.GetTiming(layout, scratchColumn, rate, tail: false, modifiers: modifiers));
+        if (hasScratch)
+            addHeadMetrics(BmsStrings.Scratch, timing.GetTiming(true, false));
 
-        addJudgementMetrics(BmsStrings.TimingMetricGroup("tail"), BmsEngineRules.GetTiming(layout, column: 1, judgementRate: rate, tail: true, modifiers: modifiers));
+        addJudgementMetrics(BmsStrings.TimingMetricGroup("tail"), timing.GetTiming(false, true));
 
-        if (tryGetScratchColumn(layout, out scratchColumn))
-            addJudgementMetrics(BmsStrings.TimingMetricGroup("scratch_tail"), BmsEngineRules.GetTiming(layout, scratchColumn, rate, tail: true, modifiers: modifiers));
+        if (hasScratch)
+            addJudgementMetrics(BmsStrings.TimingMetricGroup("scratch_tail"), timing.GetTiming(true, true));
 
         return metrics.ToArray();
 
@@ -128,21 +126,6 @@ internal partial class BmsGameplayProfile
                 metrics.Add(new RulesetBeatmapAttribute.AdditionalMetric(BmsStrings.TimingMetricLabel(prefix, BmsStrings.ResultJudgement(result)),
                     BmsStrings.TimingWindow(-table.FastWindowFor(result), table.SlowWindowFor(result)), BmsHitResultColours.ForHitResult(result)));
             }
-        }
-
-        static bool tryGetScratchColumn(BmsLayoutVariant layout, out int scratchColumn)
-        {
-            for (var column = 0; column < BmsLayout.GetTotalColumns(layout); column++)
-            {
-                if (!BmsLayout.IsScratchColumn(column, layout))
-                    continue;
-
-                scratchColumn = column;
-                return true;
-            }
-
-            scratchColumn = -1;
-            return false;
         }
     }
 

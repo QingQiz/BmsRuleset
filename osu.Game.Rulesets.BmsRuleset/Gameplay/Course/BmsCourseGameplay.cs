@@ -1,4 +1,4 @@
-using RhythmEngine.Core;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -193,7 +193,7 @@ internal partial class BmsCoursePlayer : SoloPlayer
         return base.OnExiting(e);
     }
 
-    private async Task importAbortedScore(Score score, HealthState health)
+    private async Task importAbortedScore(Score score, BmsGaugeSnapshot health)
     {
         var imported = false;
 
@@ -220,7 +220,7 @@ internal partial class BmsCoursePlayer : SoloPlayer
         });
     }
 
-    private HealthState currentHealth => ((BmsHealthProcessor)GameplayState.HealthProcessor).CurrentHealth;
+    private BmsGaugeSnapshot currentHealth => ((BmsGaugeController)((BmsHealthProcessor)GameplayState.HealthProcessor).Model).Snapshot;
 
     private BmsCourseStageResultsScreen createStageResults(ScoreInfo? score = null)
     {

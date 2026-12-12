@@ -88,7 +88,17 @@ public static class EtternaProfile
                 target = null;
 
             return target is { } chosen ? [.. context.Candidates.Where(c => c.Shared), chosen] : [.. context.Candidates.Where(c => c.Shared)];
-        }), descriptor);
+        }), descriptor)
+        {
+            // Hold tails change Wife credit and life without consuming another accuracy opportunity.
+            EventKind = static judgement => judgement switch
+            {
+                { Result: var id } when id == EtternaResults.MINE_HIT => GameplayEventKind.MineHit,
+                { Result: var id } when id == EtternaResults.MINE_AVOIDED => GameplayEventKind.MineAvoided,
+                { Part: var part } when part == NoteParts.TAIL => GameplayEventKind.Auxiliary,
+                _ => CompiledProfile.DefaultEventKind(judgement),
+            },
+        };
     }
 
     /// <summary>Wife3 credit per tap, using milliseconds and the selected judge's timing scale.</summary>
@@ -120,7 +130,7 @@ public static class EtternaProfile
 
     private static Chart compileChart(KeyChart source, TimingWindows windows, EtternaSearchTimeline timeline)
     {
-        var rules = new Dictionary<KeyNoteKind, INoteRule>();
+        var rules = new Dictionary<KeyNoteKind, INoteTiming>();
         return source.Compile(note =>
         {
             if (!rules.TryGetValue(note.Kind, out var rule))
@@ -129,7 +139,7 @@ public static class EtternaProfile
         }, note => scoringOpportunities(note));
     }
 
-    private static INoteRule createRule(KeyNoteKind kind, TimingWindows windows)
+    private static INoteTiming createRule(KeyNoteKind kind, TimingWindows windows)
     {
         if (kind == KeyNoteKind.Mine)
         {
@@ -150,7 +160,7 @@ public static class EtternaProfile
         {
             Grace = Time.FromMilliseconds(kind == KeyNoteKind.Roll ? 500 : 250),
             RequiresRetrigger = kind == KeyNoteKind.Roll,
-            ContinueAfterMissedHead = true,
+            MissedHead = MissedHeadMode.Continue,
             ObserveActiveInput = true,
         });
     }
@@ -185,6 +195,8 @@ public static class EtternaProfile
                 AccuracyMaximum = maximum,
                 Combo = combo,
                 MaximumCombo = Math.Max(state.MaximumCombo, combo),
+                JudgedOpportunities = state.JudgedOpportunities + (context.Opportunity == null ? 0 : 1),
+                ResultCounts = state.ResultCounts.SetItem(result, state.ResultCounts.GetValueOrDefault(result) + 1),
             };
         }, plan => plan.MaximumAccuracy > 0 ? 100 : 0);
     }

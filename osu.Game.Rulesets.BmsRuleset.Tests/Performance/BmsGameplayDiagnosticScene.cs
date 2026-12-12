@@ -280,7 +280,7 @@ internal partial class BmsGameplayDiagnosticScene(BmsGameplayDiagnosticOptions o
         {
             ChartTime,
             SimulationTime,
-            Playfield.ScrollSpeed,
+            Playfield.ScrollController.ScrollSpeed,
             ReferenceBpm = Chart.TimingMap?.ScrollReferenceBpm,
             SpeedFactor = Chart.TimingMap?.GetSpeedFactorAtTime(ChartTime),
             ScrollFactor = Chart.TimingMap?.GetScrollFactorAtTime(ChartTime),

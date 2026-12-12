@@ -48,7 +48,7 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
 
     protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
     {
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2 };
         for (var i = 0; i < 128; i++)
             beatmap.HitObjects.Add(new BmsLandmine { StartTime = 5000 + i * .5, Column = 2, LandmineDamagePercent = .001 });
         beatmap.HitObjects.Add(new BmsNote { StartTime = 5010, Column = 2 });
@@ -259,7 +259,7 @@ public partial class TestSceneBmsMineBatchLifecycle : BmsPlayerTestScene
         seek(4800);
         AddUntilStep("mine template loaded and batch active", () =>
         {
-            column = (BmsColumnHitObjectContainer)((BmsColumn)Playfield.Stage.Columns[2]).HitObjectContainer;
+            column = (BmsColumnHitObjectContainer)Playfield.Stage.Columns[2].HitObjectContainer;
             return column.BatchMinesActive && residentMines() == 1;
         });
     }

@@ -120,7 +120,7 @@ public readonly record struct SessionOutcomeContext(bool Completed, HealthState 
 /// <param name="InitialState">Gauge state at the start of an attempt and after reset.</param>
 /// <param name="Reduce">Applies a judgement to the current gauge state.</param>
 /// <param name="EvaluateOutcome">Evaluates progress, clear or failure from the current session state.</param>
-public sealed record HealthConfiguration(
+public record HealthConfiguration(
     HealthState InitialState,
     Func<HealthContext, HealthState> Reduce,
     Func<SessionOutcomeContext, SessionOutcome> EvaluateOutcome);
@@ -149,11 +149,8 @@ public sealed record SessionConfiguration(
     /// <summary>Optional traversal order for overdue timers evaluated together at the frame time.</summary>
     internal Comparison<ChartNote>? FrameTimerOrder { get; init; }
 
-    /// <summary>Optional rule that returns the song-clock cutoff in microseconds for retiring preceding notes after a hit.</summary>
-    internal Func<NoteUpdate, long?>? RetirementBoundaryAfterHit { get; init; }
-
-    /// <summary>Optional update for retiring a preceding note selected by the cutoff.</summary>
-    internal Func<NoteContext, NoteUpdate>? RetireNote { get; init; }
+    /// <summary>Optional lane retirement policy. The hit supplies a cutoff in microseconds or null, and the rule settles each earlier note.</summary>
+    internal (Func<NoteUpdate, long?> BoundaryAfterHit, Func<NoteContext, NoteUpdate> Retire)? Retirement { get; init; }
 }
 
 /// <param name="Time">Time being evaluated in song-clock microseconds, or null before the first advance.</param>

@@ -46,7 +46,7 @@ public partial class TestSceneBmsDrawableTraversal
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             const BindingFlags counters = BindingFlags.Static | BindingFlags.NonPublic;
-            var column = (BmsColumn)Playfield.Stage.Columns[1];
+            var column = Playfield.Stage.Columns[1];
             var container = (BmsColumnHitObjectContainer)column.HitObjectContainer;
             var drawable = container.AliveEntries.Values.OfType<DrawableBmsHitObject>().Single();
             var note = (BmsLongNote)drawable.HitObject;

@@ -93,8 +93,8 @@ public partial class TestSceneBmsCourseSelect
                 };
                 var workingBeatmap = beatmaps.GetWorkingBeatmap(charts[stage]);
                 var beatmap = (BmsBeatmap)workingBeatmap.GetPlayableBeatmap(score.ScoreInfo.Ruleset, score.ScoreInfo.Mods);
-                var (_, gauges, _) = BmsReplaySimulation.Run(beatmap, score.Replay, score.ScoreInfo);
-                openings[stage] = session.GetGaugeStates(gauges[0].Health);
+                var (_, gauges, _, endingGauges) = BmsReplaySimulation.Run(beatmap, score.Replay, score.ScoreInfo);
+                openings[stage] = new BmsGaugeSnapshot(endingGauges!.Gauges, gauges[0].Health).States;
                 var end = gauges[^1];
                 score.ScoreInfo.Passed = end.Layers[end.SelectedLayer].Cleared;
                 Assert.That(score.ScoreInfo.Passed, Is.True);
@@ -103,7 +103,7 @@ public partial class TestSceneBmsCourseSelect
                     ? [new BmsModAutoGauge(), BmsCourseSession.CreateGaugeMod(openings[stage][end.SelectedLayer].GaugeType)]
                     : [BmsCourseSession.CreateGaugeMod(gaugeType)];
                 replays.Add(score.ScoreInfo.ID, BmsTestReplayArchive.RoundTrip(score, legacy: true));
-                session.CompleteCurrentStage(score.ScoreInfo, end.Health);
+                session.CompleteCurrentStage(score.ScoreInfo, endingGauges);
 
                 if (stage + 1 < stages.Length)
                 {

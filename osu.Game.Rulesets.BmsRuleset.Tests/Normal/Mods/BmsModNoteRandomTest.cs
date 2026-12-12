@@ -17,7 +17,6 @@ public class BmsModNoteRandomTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = total_columns,
         };
 
         foreach (var (time, col) in notes)
@@ -101,7 +100,6 @@ public class BmsModNoteRandomTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
 
         beatmap.HitObjects.Add(new BmsLongNote { StartTime = 1000, Column = 3, Duration = 500 });
@@ -125,7 +123,6 @@ public class BmsModNoteRandomTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
 
         beatmap.HitObjects.Add(new BmsLongNote { StartTime = 1000, Column = 0, Duration = 200 });

@@ -29,7 +29,6 @@ public partial class TestSceneBmsAutoGaugeScoreAttribution : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsHitObject { StartTime = note_time, Column = 1 },

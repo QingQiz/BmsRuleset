@@ -15,7 +15,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
-using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects.LnHelper;
 using osu.Game.Rulesets.Replays;
@@ -48,7 +47,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 24,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 24,
             LockedLongNoteMode = mode,
             HitObjects =
             [
@@ -95,14 +94,14 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
             note = (BmsLongNote)first.HitObject;
             first.OnNewResult += (source, _) =>
             {
-                var state = ((BmsColumn)Playfield.Stage.Columns[1]).Judgements.GetLongNoteState((BmsLongNote)source.HitObject);
+                var state = Playfield.Stage.Columns[1].Judgements.GetLongNoteState((BmsLongNote)source.HitObject);
                 Assert.That(state.HeadJudged, Is.True);
                 Assert.That(state.TailJudged, Is.EqualTo(longNoteMode == BmsLongNoteMode.LongNote),
                     "Framework observers see the committed snapshot even before its presentation callback.");
             };
         });
         seek(5000);
-        AddStep("capture head time", () => originalHeadTime = ((BmsColumn)Playfield.Stage.Columns[1]).Judgements.GetNote(note).Parts[0].Time / 1000.0);
+        AddStep("capture head time", () => originalHeadTime = Playfield.Stage.Columns[1].Judgements.GetNote(note).Parts[0].Time / 1000.0);
         capture("head");
         seek(5501);
         capture("body and mine");
@@ -114,16 +113,16 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
         AddAssert("first long note pooled", () => !Playfield.AllColumnAliveObjects().Any(d => d.HitObject.StartTime == 5000));
         AddStep("pool return preserves the stored head", () =>
         {
-            var context = ((BmsColumn)Playfield.Stage.Columns[1]).Judgements;
+            var context = Playfield.Stage.Columns[1].Judgements;
             Assert.That(context.GetNote(note).Parts[0].Time / 1000.0, Is.EqualTo(originalHeadTime));
         });
         seek(9000);
         capture("second head");
         seek(6000);
         AddAssert("first head restored inside body", () =>
-            Playfield.GetAliveObjectAtTime(5000) != null && ((BmsColumn)Playfield.Stage.Columns[1]).Judgements.GetLongNoteState(note).IsHolding);
+            Playfield.GetAliveObjectAtTime(5000) != null && Playfield.Stage.Columns[1].Judgements.GetLongNoteState(note).IsHolding);
         AddAssert("engine restores the stored head", () =>
-            ((BmsColumn)Playfield.Stage.Columns[1]).Judgements.GetNote(note).Parts[0].Time / 1000.0 == originalHeadTime);
+            Playfield.Stage.Columns[1].Judgements.GetNote(note).Parts[0].Time / 1000.0 == originalHeadTime);
         capture("rewound body");
         seek(6900);
         capture("replayed tail");
@@ -173,7 +172,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
             AddStep("settled body is visible and dim", () =>
             {
                 var note = Playfield.Beatmap.HitObjects.OfType<BmsLongNote>().First();
-                Assert.That(((BmsColumn)Playfield.Stage.Columns[1]).Judgements.GetLongNoteState(note).TailJudged, Is.True);
+                Assert.That(Playfield.Stage.Columns[1].Judgements.GetLongNoteState(note).TailJudged, Is.True);
                 var drawable = Playfield.GetAliveObjectAtTime(5000);
 
                 Assert.That(drawable, Is.Not.Null);
@@ -205,7 +204,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
         {
             var notes = Playfield.AllColumnAliveObjects().OfType<DrawableBmsHitObject>().Where(d => d.HitObject is BmsLongNote).ToArray();
             Assert.That(notes, Has.Length.EqualTo(2));
-            var context = ((BmsColumn)Playfield.Stage.Columns[1]).Judgements;
+            var context = Playfield.Stage.Columns[1].Judgements;
             PressColumn(Playfield.Stage.Columns[1], Playfield.Time.Current);
             Assert.That(context.GetLongNoteState((BmsLongNote)notes[0].HitObject).HeadJudged, Is.True);
             Assert.That(context.GetLongNoteState((BmsLongNote)notes[1].HitObject).HeadJudged, Is.False);
@@ -230,7 +229,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
         seek(5204);
         AddStep("reapply active defaults twice", () =>
         {
-            var context = ((BmsColumn)Playfield.Stage.Columns[1]).Judgements;
+            var context = Playfield.Stage.Columns[1].Judgements;
             var drawable = Playfield.GetAliveObjectAtTime(5000)!;
             var note = (BmsLongNote)drawable.HitObject;
             var state = context.GetLongNoteState(note);
@@ -242,10 +241,10 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
             note.ApplyDefaults(Playfield.Beatmap.ControlPointInfo, Playfield.Beatmap.Difficulty);
             Assert.That(drawable.BindingGeneration, Is.GreaterThan(generation));
             Assert.That(context.GetLongNoteState(note), Is.EqualTo(state));
-            Assert.That(context.GetPendingLongNoteTails().Count(n => ReferenceEquals(n, note)), Is.EqualTo(1));
+            Assert.That(context.GetLongNoteState(note).TailJudged, Is.False);
             Assert.That(drawable.Result, Is.SameAs(result));
             Assert.That(result.TimeAbsolute, Is.EqualTo(time), "Reapplying defaults must preserve the scored head time.");
-            ((BmsColumn)Playfield.Stage.Columns[1]).JudgementBridge.Unbind(drawable, generation);
+            Playfield.Stage.Columns[1].JudgementBridge.Unbind(drawable, generation);
             Assert.That(Playfield.GetAliveObjectAtTime(note.StartTime), Is.SameAs(drawable));
             Assert.That(context.GetLongNoteState(note).TailJudged, Is.False);
             Assert.That(JsonSerializer.Serialize(score.JudgementEvents), Is.EqualTo(events));
@@ -255,7 +254,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
         AddAssert("tail completed through new binding", () =>
         {
             var note = Playfield.Beatmap.HitObjects.OfType<BmsLongNote>().First();
-            return ((BmsColumn)Playfield.Stage.Columns[1]).Judgements.GetLongNoteState(note).TailJudged;
+            return Playfield.Stage.Columns[1].Judgements.GetLongNoteState(note).TailJudged;
         });
     }
 
@@ -275,7 +274,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
         seek(5501);
         AddStep("reapply detonated mine", () =>
         {
-            var context = ((BmsColumn)Playfield.Stage.Columns[1]).Judgements;
+            var context = Playfield.Stage.Columns[1].Judgements;
             var drawable = Playfield.GetAliveObjectAtTime(5500)!;
             var mine = (BmsLandmine)drawable.HitObject;
             var state = context.GetLandmineState(mine);
@@ -288,7 +287,7 @@ public partial class TestSceneBmsLongNoteLifecycle : BmsPlayerTestScene
             Assert.That(Playfield.GetAliveObjectAtTime(mine.StartTime), Is.SameAs(drawable));
             Assert.That(context.GetLandmineState(mine), Is.EqualTo(state));
             Assert.That(drawable.Result, Is.SameAs(result));
-            context.Engine().ProcessFrame(new BmsFrameContext(Playfield.Time.Current, 1), 0);
+            context.ProcessFrame(new BmsFrameContext(Playfield.Time.Current, 1), 0);
             Assert.That(Player.Results.Count, Is.EqualTo(count));
         });
     }

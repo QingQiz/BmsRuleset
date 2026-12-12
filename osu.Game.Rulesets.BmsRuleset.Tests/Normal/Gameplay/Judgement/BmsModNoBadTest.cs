@@ -23,8 +23,8 @@ public class BmsModNoBadTest
         [Values(0, 1, 2, 3, 4)] int rank,
         [Values(false, true)] bool tail)
     {
-        var original = BmsEngineRules.GetTiming(layout, column, rank, tail);
-        var table = BmsEngineRules.GetTiming(layout, column, rank, tail, BmsJudgementModifiers.NoBad);
+        var original = BmsTestJudgements.GetTiming(layout, column, rank, tail);
+        var table = BmsTestJudgements.GetTiming(layout, column, rank, tail, BmsJudgementModifiers.NoBad);
 
         Assert.That(table.WindowFor(BmsResults.EMPTY_POOR), Is.EqualTo(original.WindowFor(BmsResults.EMPTY_POOR)));
         Assert.That(table.Windows.Entries.Where(row => row.Result != BmsResults.BAD),
@@ -49,7 +49,7 @@ public class BmsModNoBadTest
     [TestCase(true)]
     public void TestCombinationWithConstraintsIsOrderIndependent(bool noGreat)
     {
-        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2 };
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2 };
         var note = new BmsNote { Beatmap = beatmap, StartTime = 1000, Column = 1 };
         beatmap.HitObjects.Add(note);
         var firstProfile = GameplayProfile.FromMods([new BmsModNoBad(), noGreat ? new BmsModNoGreat() : new BmsModNoGood()]);

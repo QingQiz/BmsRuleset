@@ -40,7 +40,7 @@ public partial class TestSceneBmsBeatorajaHcnKeyboardInput : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 12,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 12,
             LockedLongNoteMode = BmsLongNoteMode.HellChargeNote,
             HitObjects = [new BmsLongNote { Kind = KeyNoteKind.SustainHold, StartTime = 3000, Duration = 1101, Column = scratch ? 0 : 1 },
                 new BmsNote { StartTime = 10000, Column = 1 }],
@@ -105,7 +105,7 @@ public partial class TestSceneBmsBeatorajaHcnKeyboardInput : BmsPlayerTestScene
             if (scratch)
             {
                 Assert.That(transitions[2].ReverseHeld, Is.True);
-                Assert.That(((BmsColumn)Playfield.Stage.Columns[0]).IsPressed, Is.True);
+                Assert.That(Playfield.Stage.Columns[0].IsPressed, Is.True);
             }
             foreach (var assertion in assertions)
                 assertion();
@@ -122,7 +122,7 @@ public partial class TestSceneBmsBeatorajaHcnKeyboardInput : BmsPlayerTestScene
     private void observe(InputState state, Key key, ButtonStateChangeKind kind)
     {
         var transition = (Player.DrawableRuleset.FrameStableClock.CurrentTime, key, kind == ButtonStateChangeKind.Pressed,
-            ((BmsColumn)Playfield.Stage.Columns[scratch ? 0 : 1]).IsPressed,
+            Playfield.Stage.Columns[scratch ? 0 : 1].IsPressed,
             state.Keyboard.Keys.IsPressed(scratch ? Key.LShift : Key.Z), state.Keyboard.Keys.IsPressed(Key.LControl),
             ((RulesetInputManagerInputState<BmsAction>)state).LastReplayState != null);
         transitions.Add(transition);

@@ -649,12 +649,12 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
             slider(BmsStrings.StageBarHeight).Current.Value = 5;
             colour(BmsStrings.StageSeparatorColour).Current.Value = separatorColour;
             colour(BmsStrings.StageBarColour).Current.Value = barColour;
-            Assert.That(((BmsColumn)Playfield.Stage.Columns[0]).Width, Is.EqualTo(76));
+            Assert.That(Playfield.Stage.Columns[0].Width, Is.EqualTo(76));
             hitTarget = Playfield.Stage.ChildrenOfType<LegacyBmsHitTarget>().Single();
         });
         AddStep("custom width, image, and lines are live", () => Assert.Multiple(() =>
         {
-            Assert.That(((BmsColumn)Playfield.Stage.Columns[0]).Width, Is.EqualTo(76));
+            Assert.That(Playfield.Stage.Columns[0].Width, Is.EqualTo(76));
             Assert.That(hitTarget.Target, Is.TypeOf<Sprite>());
             Assert.That(Playfield.Stage.BarLineHeight, Is.EqualTo(5));
         }));
@@ -662,8 +662,8 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
         {
             var hud = Player.HUDOverlay.ChildrenOfType<BmsStageHud>().Single();
             var stage = Playfield.Stage;
-            var scratch = (BmsColumn)stage.Columns[0];
-            var firstKey = (BmsColumn)stage.Columns[1];
+            var scratch = stage.Columns[0];
+            var firstKey = stage.Columns[1];
             var saved = hud.StageStyles.Value[(int)layout_variant];
             var restoredHud = new BmsStageHud();
             restoredHud.ApplySerialisedInfo(hud.CreateSerialisedInfo());
@@ -709,7 +709,7 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
                 Assert.That(saved.Gaps.Values, Is.All.EqualTo(10));
                 Assert.That(saved.NoteWidthForHeightScales, Has.Count.EqualTo(1));
                 Assert.That(saved.SeparatorWidths, Is.EqualTo(new Dictionary<int, float> { [6] = 12 }));
-                Assert.That(Playfield.Stage.Columns.Cast<BmsColumn>().Select(c => c.Width), Is.All.EqualTo(76));
+                Assert.That(Playfield.Stage.Columns.Select(c => c.Width), Is.All.EqualTo(76));
             });
         });
         AddUntilStep("the customised width and colour are visible on the Stage", () =>
@@ -833,7 +833,7 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
                 Assert.That(saved.SeparatorColour, Is.Null);
                 Assert.That(saved.BarHeight, Is.Null);
                 Assert.That(saved.BarColour, Is.Null);
-                Assert.That(((BmsColumn)Playfield.Stage.Columns[0]).Width, Is.EqualTo(BmsTestLegacySkin.ExpectedColumnWidth(0)));
+                Assert.That(Playfield.Stage.Columns[0].Width, Is.EqualTo(BmsTestLegacySkin.ExpectedColumnWidth(0)));
                 Assert.That(Playfield.Stage.BarLineHeight, Is.EqualTo(BmsTestLegacySkin.ExpectedBarlineHeight));
                 Assert.That(Playfield.Stage.BarLineColour, Is.EqualTo(BmsTestLegacySkin.ExpectedBarLineColour));
             });
@@ -870,7 +870,7 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
             Assert.That(stageEditor.ChildrenOfType<FormCheckBox>().Select(control => control.Current.Value), Is.All.True);
             Assert.That(slider(BmsStrings.NoteHeightScale).Current.Value, Is.EqualTo(1));
             Assert.That(stage.HitTargetPositionOffset, Is.Zero);
-            Assert.That(stage.Columns.Cast<BmsColumn>().Select(column => column.Width),
+            Assert.That(stage.Columns.Select(column => column.Width),
                 Is.EqualTo(Enumerable.Range(0, 8).Select(BmsTestLegacySkin.ExpectedColumnWidth)));
         }));
 

@@ -32,7 +32,6 @@ public partial class BmsBgaPoorLayerTest
         beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             HitObjects =
             {
                 new BmsNote { StartTime = 1000, Column = 1 },

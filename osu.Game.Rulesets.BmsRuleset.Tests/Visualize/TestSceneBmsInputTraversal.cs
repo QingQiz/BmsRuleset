@@ -16,7 +16,6 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Components;
-using osu.Game.Rulesets.UI;
 using osu.Game.Screens.Play;
 using osu.Game.Tests.Visual;
 using osuTK;
@@ -40,7 +39,6 @@ public partial class TestSceneBmsInputTraversal : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
             HitObjects = [new BmsNote { StartTime = 10000, Column = 1 }],
         };
@@ -96,9 +94,9 @@ public partial class TestSceneBmsInputTraversal : BmsPlayerTestScene
             InputManager.MoveMouseTo(input.KeyBindingContainer.ScreenSpaceDrawQuad.Centre);
         });
         AddStep("press mouse gameplay binding", () => InputManager.PressButton(MouseButton.Left));
-        AddAssert("mouse binding presses column", () => ((BmsColumn)Playfield.Stage.Columns[1]).IsPressed);
+        AddAssert("mouse binding presses column", () => Playfield.Stage.Columns[1].IsPressed);
         AddStep("release mouse gameplay binding", () => InputManager.ReleaseButton(MouseButton.Left));
-        AddAssert("mouse binding releases column", () => !((BmsColumn)Playfield.Stage.Columns[1]).IsPressed);
+        AddAssert("mouse binding releases column", () => !Playfield.Stage.Columns[1].IsPressed);
         var wheelPresses = 0;
         var wheelReleases = 0;
         WheelActionObserver? observer = null;
@@ -107,7 +105,7 @@ public partial class TestSceneBmsInputTraversal : BmsPlayerTestScene
         AddUntilStep("wheel observer loaded", () => observer?.IsLoaded == true);
         AddStep("scroll gameplay binding", () => InputManager.ScrollVerticalBy(1));
         AddAssert("wheel emits one press and release", () => wheelPresses == 1 && wheelReleases == 1);
-        AddAssert("wheel leaves column released", () => !((BmsColumn)Playfield.Stage.Columns[2]).IsPressed);
+        AddAssert("wheel leaves column released", () => !Playfield.Stage.Columns[2].IsPressed);
         AddStep("restore original mappings", restoreBindings);
     }
 

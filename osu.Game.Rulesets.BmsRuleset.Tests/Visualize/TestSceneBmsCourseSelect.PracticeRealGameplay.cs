@@ -110,7 +110,7 @@ public partial class TestSceneBmsCourseSelect
             if (requireLongNote)
                 Assert.That(first.GameplayState.Beatmap.HitObjects.OfType<BmsLongNote>(), Is.Not.Empty);
             else
-                Assert.That(full.TimingMap!.BpmEvents.Count(change => session.Settings.Contains(change.Time)), Is.GreaterThan(0));
+                Assert.That(full.TimingMap!.BpmEvents.Count(change => session.Settings.Contains(change.Time, full.TimingMap)), Is.GreaterThan(0));
             wait.Restart();
         });
         AddUntilStep("count-in remains paused for real elapsed time", () => wait.ElapsedMilliseconds >= 300);
@@ -260,7 +260,7 @@ public partial class TestSceneBmsCourseSelect
                 FullObjects = full.HitObjects.Count,
                 SelectedJudgements = expectedCount,
                 SelectedLongNotes = first.GameplayState.Beatmap.HitObjects.OfType<BmsLongNote>().Count(),
-                SelectedBpmChanges = full.TimingMap!.BpmEvents.Count(change => session.Settings.Contains(change.Time)),
+                SelectedBpmChanges = full.TimingMap!.BpmEvents.Count(change => session.Settings.Contains(change.Time, full.TimingMap)),
                 Attempts = practice.Results.Select((result, index) => new
                 {
                     result.Attempt,
@@ -296,7 +296,7 @@ public partial class TestSceneBmsCourseSelect
         foreach (var anchor in anchors.Where(time => time >= minimumStart))
         {
             var settings = new BmsPracticeSettings { StartTime = Math.Max(0, anchor - 750), EndTime = anchor + 5250, CountIn = 2, SkipResults = true };
-            var selected = full.HitObjects.Where(note => settings.Contains(note.StartTime)).ToArray();
+            var selected = full.HitObjects.Where(note => settings.Contains(note.StartTime, full.TimingMap)).ToArray();
             if (settings.IsValidFor(full) && selected.Length > 10 && selected.Max(note => note.GetEndTime()) < settings.StartTime + 7500)
                 return settings;
         }

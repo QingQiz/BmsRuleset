@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Testing;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
@@ -21,7 +22,7 @@ public partial class TestSceneBmsPracticeChart
     {
         AddStep("show heads coinciding with both boundaries", () =>
         {
-            var beatmap = new BmsBeatmap { TotalColumns = 8 };
+            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
             beatmap.HitObjects = holds
                 ? [new BmsLongNote { StartTime = 1000, Column = 1, Duration = 1500 }, new BmsLongNote { StartTime = 2000, Column = 2, Duration = 1000 }]
                 : [new BmsNote { StartTime = 1000, Column = 1 }, new BmsNote { StartTime = 2000, Column = 2 }];

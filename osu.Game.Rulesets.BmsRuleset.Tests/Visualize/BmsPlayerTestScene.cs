@@ -44,7 +44,7 @@ public abstract partial class BmsPlayerTestScene : PlayerTestScene, IStorageReso
     protected BmsPlayfield Playfield => (BmsPlayfield)Player.DrawableRuleset.Playfield;
 
     // Explicit replay seeks publish the completed state without historical result callbacks.
-    protected IReadOnlyList<JudgementResult> CurrentResults => Playfield.Stage.Columns.Cast<BmsColumn>()
+    protected IReadOnlyList<JudgementResult> CurrentResults => Playfield.Stage.Columns
         .SelectMany(column => column.HitObjectContainer.Entries)
         .OfType<BmsHitObjectLifetimeEntry>()
         .Select(entry => entry.ReplayResult)
@@ -80,19 +80,18 @@ public abstract partial class BmsPlayerTestScene : PlayerTestScene, IStorageReso
     private static extern ref FramedBeatmapClock gameplayClock(GameplayClockContainer container);
 
     // Fixed-plan execution scenes supply numerical contexts; input-generation scenes use actual input events.
-    protected private void PressColumn(IBmsColumn column, double inputTime, bool reverseScratch = false)
+    protected private void PressColumn(BmsColumn column, double inputTime, bool reverseScratch = false)
     {
-        var source = (BmsColumn)column;
-        var engine = source.Judgements.Engine();
-        var frame = frameFor(source);
-        engine.QueueInput(inputTime, source.Index, true, reverseScratch);
-        engine.ProcessFrame(frame with { SimulationTime = Math.Max(inputTime, frame.SimulationTime) }, 0, Playfield.JudgementAlgorithm);
+        var frame = frameFor(column);
+        column.Judgements.QueueInput(inputTime, column.Index, true, reverseScratch);
+        column.Judgements.ProcessFrame(frame with { SimulationTime = Math.Max(inputTime, frame.SimulationTime) }, 0, Playfield.JudgementAlgorithm);
     }
 
-    protected private void ReleaseColumn(IBmsColumn column, double inputTime, bool reverseScratch = false)
+    protected private void ReleaseColumn(BmsColumn column, double inputTime, bool reverseScratch = false)
     {
-        var source = (BmsColumn)column;
-        source.Judgements.HandleExecutionRelease(inputTime, frameFor(source), reverseScratch);
+        var frame = frameFor(column);
+        column.Judgements.QueueInput(inputTime, column.Index, false, reverseScratch);
+        column.Judgements.ProcessFrame(frame with { SimulationTime = Math.Max(inputTime, frame.SimulationTime) }, 0, Playfield.JudgementAlgorithm);
     }
 
     private static BmsFrameContext frameFor(BmsColumn column)

@@ -121,7 +121,7 @@ public class BmsModMalodyProfileTest
         var release = hold.EndTime - 40;
         run.Release(release);
         var settled = run.Presentation(false, release);
-        Assert.That(run.Column.GetNote(hold).Completed, Is.True);
+        Assert.That(run.Engine.GetNote(hold).Completed, Is.True);
         Assert.That(settled.Retired, Is.EqualTo(stopOnJudge));
         Assert.That(settled.KeepAlive, Is.EqualTo(!stopOnJudge));
         Assert.That(settled.PinHead, Is.False);

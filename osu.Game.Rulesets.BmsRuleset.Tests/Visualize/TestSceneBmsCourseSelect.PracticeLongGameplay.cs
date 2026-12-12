@@ -77,7 +77,7 @@ public partial class TestSceneBmsCourseSelect
             var settings = new BmsPracticeSettings { StartTime = start, EndTime = start + duration, CountIn = 5, SkipResults = true };
             session = new BmsPracticeSession(source, settings, []);
             full = session.GetFullBeatmap();
-            selected = full.HitObjects.Where(note => settings.Contains(note.StartTime)).ToArray();
+            selected = full.HitObjects.Where(note => settings.Contains(note.StartTime, full.TimingMap)).ToArray();
             expectedCount = BmsPracticeBeatmap.Create(full, settings).CountScoringNotes();
             completeTime = Math.Max(settings.EndTime, selected.Max(note => note.GetEndTime())) + 500;
             Assert.That(selected.Length, Is.GreaterThan(300));

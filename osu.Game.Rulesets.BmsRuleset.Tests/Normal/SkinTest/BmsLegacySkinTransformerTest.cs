@@ -358,14 +358,13 @@ public class BmsLegacySkinTransformerTest
     }
 
     private static BmsLegacySkinTransformer createConfiguredSkin(string skinIni, IEnumerable<string> textures = null,
-                                                                 BmsLayoutVariant layoutVariant = BmsLayoutVariant.Bme7K, int totalColumns = 8)
-        => new(new TestSkinIniSkin(skinIni, textures), createBeatmap(layoutVariant, totalColumns));
+                                                                 BmsLayoutVariant layoutVariant = BmsLayoutVariant.Bme7K)
+        => new(new TestSkinIniSkin(skinIni, textures), createBeatmap(layoutVariant));
 
-    private static IBeatmap createBeatmap(BmsLayoutVariant layoutVariant = BmsLayoutVariant.Bme7K, int totalColumns = 8)
+    private static IBeatmap createBeatmap(BmsLayoutVariant layoutVariant = BmsLayoutVariant.Bme7K)
         => new BmsBeatmap
         {
             LayoutVariant = layoutVariant,
-            TotalColumns = totalColumns,
         };
 
     private static Drawable createLoadedDrawable(BmsEmbeddedSkinSource source, BmsSkinComponentLookup lookup)
@@ -460,7 +459,7 @@ public class BmsLegacySkinTransformerTest
                                         Keys: 6
                                         SpecialStyle: 1
                                         NoteImage1: special-6k
-                                        """, layoutVariant: BmsLayoutVariant.Bms5K, totalColumns: 6);
+                                        """, layoutVariant: BmsLayoutVariant.Bms5K);
         var lookup = new BmsSkinComponentLookup(BmsSkinComponents.Note, BmsLayoutVariant.Bms5K, 1);
 
         Assert.That(skin.GetConfig<BmsSkinConfigurationLookup, string>(new BmsSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.NoteImage, lookup))?.Value,
@@ -478,7 +477,7 @@ public class BmsLegacySkinTransformerTest
                                         [Mania]
                                         Keys: 6
                                         NoteImage1: plain-6k
-                                        """, layoutVariant: BmsLayoutVariant.Bms5K, totalColumns: 6);
+                                        """, layoutVariant: BmsLayoutVariant.Bms5K);
         var lookup = new BmsSkinComponentLookup(BmsSkinComponents.Note, BmsLayoutVariant.Bms5K, 1);
 
         Assert.That(skin.GetConfig<BmsSkinConfigurationLookup, string>(new BmsSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.NoteImage, lookup))?.Value,
@@ -610,7 +609,7 @@ public class BmsLegacySkinTransformerTest
                                         [Mania]
                                         Keys: 12
                                         NoteImage1: plain-12k
-                                        """, layoutVariant: BmsLayoutVariant.Bms5KDouble, totalColumns: 12);
+                                        """, layoutVariant: BmsLayoutVariant.Bms5KDouble);
         var lookup = new BmsSkinComponentLookup(BmsSkinComponents.Note, BmsLayoutVariant.Bms5KDouble, 1);
 
         Assert.That(skin.GetConfig<BmsSkinConfigurationLookup, string>(new BmsSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.NoteImage, lookup))?.Value,
@@ -628,7 +627,7 @@ public class BmsLegacySkinTransformerTest
                                         [Mania]
                                         Keys: 16
                                         NoteImage8: plain-16k
-                                        """, layoutVariant: BmsLayoutVariant.Bme7KDouble, totalColumns: 16);
+                                        """, layoutVariant: BmsLayoutVariant.Bme7KDouble);
         var lookup = new BmsSkinComponentLookup(BmsSkinComponents.Note, BmsLayoutVariant.Bme7KDouble, 8);
 
         Assert.That(skin.GetConfig<BmsSkinConfigurationLookup, string>(new BmsSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.NoteImage, lookup))?.Value,
@@ -1195,7 +1194,6 @@ public class BmsLegacySkinTransformerTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
 
         source.SetSources(parent, BmsEmbeddedSkinFallbackFactory.Create(parent.AllSources, beatmap, new DummyRenderer()));
@@ -1377,7 +1375,6 @@ public class BmsLegacySkinTransformerTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
         var skin = new BmsLegacySkinTransformer(new TestLegacySkin(["mania-key1"]), beatmap);
         var hud = skin.GetDrawableComponent(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.MainHUDComponents, new RulesetInfo(Constant.SHORT_NAME, "BMS", string.Empty, -1)));
@@ -1392,7 +1389,6 @@ public class BmsLegacySkinTransformerTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
         var skin = new BmsLegacySkinTransformer(new TestLegacySkin(
         [
@@ -1419,7 +1415,6 @@ public class BmsLegacySkinTransformerTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
         var skin = new BmsLegacySkinTransformer(new TestLegacySkin(), beatmap);
         var lookup = new BmsSkinComponentLookup(BmsSkinComponents.ColumnBackground, BmsLayoutVariant.Bme7K, 1);
@@ -1442,7 +1437,6 @@ public class BmsLegacySkinTransformerTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
         var skin = new BmsLegacySkinTransformer(new TestLegacySkin(), beatmap);
         var lookup = new BmsSkinComponentLookup(BmsSkinComponents.Note, BmsLayoutVariant.Bme7K, 1);
@@ -1479,7 +1473,6 @@ public class BmsLegacySkinTransformerTest
         ]), new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         });
 
         Assert.That(skin.GetDrawableComponent(new BmsSkinComponentLookup(BmsSkinComponents.Mine, BmsLayoutVariant.Bme7K, 1)), Is.Not.Null);
@@ -1505,7 +1498,6 @@ public class BmsLegacySkinTransformerTest
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
         };
         var skin = new BmsLegacySkinTransformer(new TestResourceSkin(
         [

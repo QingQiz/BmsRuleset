@@ -6,7 +6,6 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shaders;
@@ -23,7 +22,6 @@ using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables.Objects;
 using osu.Game.Skinning;
 using osu.Game.Tests.Visual;
-using osuTK;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 
@@ -33,8 +31,8 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
     private const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly Func<Drawable, ulong, int, bool, DrawNode?> generate = typeof(Drawable)
         .GetMethod("GenerateDrawNodeSubtree", flags)!.CreateDelegate<Func<Drawable, ulong, int, bool, DrawNode?>>();
-    private static readonly PropertyInfo forceBatch = typeof(CompositeDrawable).GetProperty(nameof(CompositeDrawable.ForceLocalVertexBatch))!;
-    private static readonly FieldInfo visualLayer = typeof(DrawableBmsHitObject).GetField("visualLayer", flags)!;
+    private static readonly PropertyInfo force_batch = typeof(CompositeDrawable).GetProperty(nameof(CompositeDrawable.ForceLocalVertexBatch))!;
+    private static readonly FieldInfo visual_layer = typeof(DrawableBmsHitObject).GetField("visualLayer", flags)!;
     private BmsTestSkins.SkinKind skin;
     private DrawableBmsHitObject[] notes = [];
     private BmsColumnHitObjectContainer column = null!;
@@ -49,7 +47,6 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
         var beatmap = new BmsBeatmap
         {
             LayoutVariant = BmsLayoutVariant.Bme7K,
-            TotalColumns = 8,
             Rank = 2,
             HitObjects =
             [
@@ -79,7 +76,7 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
         BmsHitObject[] originalObjects = [];
         DrawableBmsHitObject[] future = [];
 
-        PreparePlayer(selectedSkin);
+        preparePlayer(selectedSkin);
         AddUntilStep("mixed column skins loaded", () =>
         {
             original = Playfield.AllColumnAliveObjects().OfType<DrawableBmsHitObject>()
@@ -146,16 +143,16 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
             for (var slot = 0; slot < 3; slot++)
             {
                 var parent = generate((Drawable)mixed.Parent, ++frame, slot, false)!;
-                Assert.That(ContainsColumnNode(parent), Is.False, "Mixed visuals should flatten before attempting a partial snapshot.");
-                var states = ReadStates(parent);
-                forceBatch.SetValue(mixed, true);
+                Assert.That(containsColumnNode(parent), Is.False, "Mixed visuals should flatten before attempting a partial snapshot.");
+                var states = readStates(parent);
+                force_batch.SetValue(mixed, true);
                 try
                 {
                     var reference = generate((Drawable)mixed.Parent, ++frame, (slot + 1) % 3, true)!;
-                    Assert.That(ReadStates(reference), Is.EqualTo(states));
-                    Assert.That(ReadStates(parent), Is.EqualTo(states));
+                    Assert.That(readStates(reference), Is.EqualTo(states));
+                    Assert.That(readStates(parent), Is.EqualTo(states));
                 }
-                finally { forceBatch.SetValue(mixed, false); }
+                finally { force_batch.SetValue(mixed, false); }
             }
         }
     }
@@ -165,12 +162,12 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
     public void NewlyLoadedSkinSpriteBatchesInItsFirstFrame(BmsTestSkins.SkinKind selectedSkin)
     {
         var skinChanged = typeof(BmsNoteVisual).GetMethod("SkinChanged", flags)!;
-        PreparePlayer(selectedSkin);
+        preparePlayer(selectedSkin);
         AddStep("load replacement sprites in one traversal", () =>
         {
             foreach (var note in notes)
             {
-                var controller = (BmsNoteVisual)visualLayer.GetValue(note)!;
+                var controller = (BmsNoteVisual)visual_layer.GetValue(note)!;
                 skinChanged.Invoke(controller, [((BmsTestSkins.SkinnedTestPlayer)Player).SkinSource]);
                 var sprite = (BmsResolvedNoteSprite)controller.Drawable;
                 Assert.That(sprite.LoadState, Is.EqualTo(LoadState.Ready), "The fixture must start before the child's first update.");
@@ -179,7 +176,7 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
                 Assert.That(note.SingleSpriteForBatch, Is.SameAs(sprite));
                 Assert.That(sprite.IsAlive, Is.True, "Reparenting must not hide the loaded sprite for one frame.");
             }
-            CompareBuffers(4);
+            compareBuffers(4);
         });
     }
 
@@ -189,33 +186,33 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
     {
         var readAlive = typeof(CompositeDrawable).GetProperty("AliveInternalChildren", flags)!.GetMethod!
             .CreateDelegate<Func<CompositeDrawable, IReadOnlyList<Drawable>>>();
-        PreparePlayer(selectedSkin);
+        preparePlayer(selectedSkin);
         AddStep("compare successful and late-fallback captures", () =>
         {
             var ordered = readAlive(column).OfType<DrawableBmsHitObject>().ToArray();
             Assert.That(ordered, Has.Length.EqualTo(4));
             // Only the final note changes composition; the actual framework order
             // must retain a static prefix before discovering this wrapped child.
-            var wrapper = (BmsNoteVisual)visualLayer.GetValue(ordered[^1])!;
+            var wrapper = (BmsNoteVisual)visual_layer.GetValue(ordered[^1])!;
             wrapper.Height = 3;
             ordered[^1].UpdateSubTree();
             Playfield.UpdateSubTreeMasking();
             Assert.That(ordered[0].SingleSpriteForBatch, Is.Not.Null);
             Assert.That(ordered[^1].SingleSpriteForBatch, Is.Null);
             SpriteState[] expected;
-            forceBatch.SetValue(column, true);
-            try { expected = ReadStates(generate((Drawable)column.Parent, ++frame, 0, false)!); }
-            finally { forceBatch.SetValue(column, false); }
-            Assert.That(expected.Count(state => Sprites().Contains(state.Sprite)), Is.EqualTo(4));
+            force_batch.SetValue(column, true);
+            try { expected = readStates(generate((Drawable)column.Parent, ++frame, 0, false)!); }
+            finally { force_batch.SetValue(column, false); }
+            Assert.That(expected.Count(state => sprites().Contains(state.Sprite)), Is.EqualTo(4));
             for (var slot = 0; slot < 3; slot++)
             {
                 var root = generate((Drawable)column.Parent, ++frame, slot, false)!;
-                Assert.That(ContainsColumnNode(root), Is.True);
-                Assert.That(ReadStates(root), Is.EqualTo(expected));
+                Assert.That(containsColumnNode(root), Is.True);
+                Assert.That(readStates(root), Is.EqualTo(expected));
             }
             wrapper.Height = 0;
             ordered[^1].UpdateSubTree();
-            CompareBuffers(4);
+            compareBuffers(4);
         });
     }
 
@@ -227,12 +224,10 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
         var reload = typeof(SkinProvidingContainer).GetMethod("TriggerSourceChanged", flags)!;
         var depth = typeof(CompositeDrawable).GetMethod("ChangeInternalChildDepth", flags)!
             .CreateDelegate<Action<CompositeDrawable, Drawable, float>>();
-        DrawNode retained = null!;
-        SpriteState[] retainedStates = [];
         BmsResolvedNoteSprite[] oldSprites = [];
         BmsResolvedNoteSprite[] finalSprites = [];
 
-        PreparePlayer(selectedSkin);
+        preparePlayer(selectedSkin);
         AddStep("compare ordered multi-note snapshots", () =>
         {
             for (var iteration = 0; iteration < 16; iteration++)
@@ -245,7 +240,7 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
                     sprite.Colour = index % 2 == 0 ? Colour4.Red : Colour4.Blue;
                     sprite.Blending = index % 2 == 0 ? BlendingParameters.Mixture : BlendingParameters.Additive;
                 }
-                CompareBuffers(4);
+                compareBuffers(4);
             }
         });
         AddStep("wrapped columns flatten into the normal parent tree", () =>
@@ -254,28 +249,28 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
             foreach (var note in notes) note.UpdateSubTree();
             Playfield.UpdateSubTreeMasking();
             var root = generate((Drawable)column.Parent, ++frame, 0, true)!;
-            Assert.That(ContainsColumnNode(root), Is.False);
-            Assert.That(ReadStates(root).Count(s => Sprites().Contains(s.Sprite)), Is.EqualTo(4));
+            Assert.That(containsColumnNode(root), Is.False);
+            Assert.That(readStates(root).Count(s => sprites().Contains(s.Sprite)), Is.EqualTo(4));
             Playfield.Stage.SetNoteHeightScale(1);
             foreach (var note in notes) note.UpdateSubTree();
-            CompareBuffers(4);
+            compareBuffers(4);
         });
         AddStep("retain snapshot before active reload", () =>
         {
-            oldSprites = Sprites();
+            oldSprites = sprites();
             Playfield.UpdateSubTreeMasking();
-            retained = generate(column, ++frame, 0, false)!;
-            retainedStates = ReadStates(retained);
+            var retained = generate(column, ++frame, 0, false)!;
+            var retainedStates = readStates(retained);
             reload.Invoke(((BmsTestSkins.SkinnedTestPlayer)Player).SkinSource, null);
             _ = generate(column, ++frame, 1, false);
-            Assert.That(ReadStates(retained), Is.EqualTo(retainedStates));
+            Assert.That(readStates(retained), Is.EqualTo(retainedStates));
         });
-        AddUntilStep("new active sprites attached", () => Sprites().Length == 4 && Sprites().All(s => s.IsLoaded && !oldSprites.Contains(s)));
+        AddUntilStep("new active sprites attached", () => sprites().Length == 4 && sprites().All(s => s.IsLoaded && !oldSprites.Contains(s)));
         AddStep("new buffer observes reload without rewriting old buffer", () =>
         {
             Assert.That(oldSprites.All(disposed), Is.True);
             foreach (var note in notes) note.Alpha = .8f;
-            CompareBuffers(4);
+            compareBuffers(4);
         });
         AddStep("return notes to pool", () => Player.GameplayClockContainer.Seek(12000));
         AddUntilStep("all original notes idle", () => Math.Abs(Player.DrawableRuleset.FrameStableClock.CurrentTime - 12000) < .001
@@ -287,11 +282,11 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
                 var node = generate(column, ++frame, slot, false);
                 Assert.That(node, Is.Null, "An empty column should use the original flattened path.");
             }
-            oldSprites = Sprites();
+            oldSprites = sprites();
             reload.Invoke(((BmsTestSkins.SkinnedTestPlayer)Player).SkinSource, null);
         });
-        AddUntilStep("idle sprites replaced", () => Sprites().Length == 4
-            && Sprites().All(s => s.LoadState >= LoadState.Ready && !oldSprites.Contains(s)));
+        AddUntilStep("idle sprites replaced", () => sprites().Length == 4
+            && sprites().All(s => s.LoadState >= LoadState.Ready && !oldSprites.Contains(s)));
         AddStep("rewind to reuse original notes", () => Player.GameplayClockContainer.Seek(4800));
         AddUntilStep("original notes rebound", () => Math.Abs(Player.DrawableRuleset.FrameStableClock.CurrentTime - 4800) < .001
             && notes.All(n => n.IsInUse && n.IsPresent && n.SingleSpriteForBatch is { IsLoaded: true }));
@@ -299,15 +294,15 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
         {
             Assert.That(oldSprites.All(disposed), Is.True);
             foreach (var note in notes) note.Alpha = .8f;
-            CompareBuffers(4);
-            finalSprites = Sprites();
+            compareBuffers(4);
+            finalSprites = sprites();
             TestContext.WriteLine($"COLUMN_SPRITE_BATCH_LIFECYCLE comparisons={comparisons} notes={notes.Length} buffers=3");
             Stack.Exit();
         });
         AddUntilStep("owners and final sprites released", () => notes.All(disposed) && finalSprites.All(disposed));
     }
 
-    private void PreparePlayer(BmsTestSkins.SkinKind selectedSkin)
+    private void preparePlayer(BmsTestSkins.SkinKind selectedSkin)
     {
         AddStep("load multi-note player", () => { skin = selectedSkin; LoadPlayer(); });
         AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
@@ -323,14 +318,14 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
         AddStep("prepare partially opaque notes", () =>
         {
             foreach (var note in notes) note.Alpha = .8f;
-            CompareBuffers(4);
+            compareBuffers(4);
         });
     }
 
-    private BmsResolvedNoteSprite[] Sprites()
-        => notes.Select(n => ((BmsNoteVisual)visualLayer.GetValue(n)!).Drawable).OfType<BmsResolvedNoteSprite>().ToArray();
+    private BmsResolvedNoteSprite[] sprites()
+        => notes.Select(n => ((BmsNoteVisual)visual_layer.GetValue(n)!).Drawable).OfType<BmsResolvedNoteSprite>().ToArray();
 
-    private void CompareBuffers(int expectedCount)
+    private void compareBuffers(int expectedCount)
     {
         Playfield.UpdateSubTreeMasking();
         for (var slot = 0; slot < 3; slot++)
@@ -338,15 +333,15 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
             var node = generate(column, ++frame, slot, false)!;
             var batch = BmsColumnSpriteBatchSnapshot.Read(node);
             Assert.That(batch, Has.Length.EqualTo(expectedCount));
-            var snapshot = ReadStates(node);
-            forceBatch.SetValue(column, true);
+            var snapshot = readStates(node);
+            force_batch.SetValue(column, true);
             try
             {
                 var reference = generate(column, ++frame, (slot + 1) % 3, false)!;
-                Assert.That(ReadStates(reference), Is.EqualTo(snapshot), "The sequence must match framework child depth ordering.");
-                Assert.That(ReadStates(node), Is.EqualTo(snapshot), "Another slot rewrote the retained snapshot.");
+                Assert.That(readStates(reference), Is.EqualTo(snapshot), "The sequence must match framework child depth ordering.");
+                Assert.That(readStates(node), Is.EqualTo(snapshot), "Another slot rewrote the retained snapshot.");
             }
-            finally { forceBatch.SetValue(column, false); }
+            finally { force_batch.SetValue(column, false); }
             comparisons++;
         }
     }
@@ -354,19 +349,19 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
     private readonly record struct SpriteState(Sprite Sprite, Texture? Texture, Quad Quad, DrawColourInfo Colour,
                                                RectangleF Rectangle, RectangleF Coords, IShader Shader);
 
-    private static bool ContainsColumnNode(DrawNode node)
+    private static bool containsColumnNode(DrawNode node)
         => node.GetType().DeclaringType == typeof(BmsColumnHitObjectContainer)
-           || node is ICompositeDrawNode { Children: { } children } && children.Any(ContainsColumnNode);
+           || node is ICompositeDrawNode { Children: { } children } && children.Any(containsColumnNode);
 
-    private static SpriteState[] ReadStates(DrawNode root)
+    private static SpriteState[] readStates(DrawNode root)
     {
         var readSource = typeof(DrawNode).GetProperty("Source", flags)!.GetMethod!.CreateDelegate<Func<DrawNode, IDrawable>>();
         var readColour = typeof(DrawNode).GetProperty("DrawColourInfo", flags)!.GetMethod!.CreateDelegate<Func<DrawNode, DrawColourInfo>>();
         var states = new List<SpriteState>();
-        Visit(root);
+        visit(root);
         return states.ToArray();
 
-        void Visit(DrawNode node)
+        void visit(DrawNode node)
         {
             if (BmsColumnSpriteBatchSnapshot.Read(node) is { } batch)
             {
@@ -378,7 +373,7 @@ public partial class TestSceneBmsColumnSpriteBatchLifecycle : BmsPlayerTestScene
                     readColour(node), BmsSpriteDrawNodeSnapshot.Read<RectangleF>(node, "DrawRectangle"),
                     BmsSpriteDrawNodeSnapshot.Read<RectangleF>(node, "TextureCoords"),
                     (IShader)typeof(TexturedShaderDrawNode).GetField("textureShader", flags)!.GetValue(node)!));
-            if (node is ICompositeDrawNode { Children: { } children }) foreach (var child in children) Visit(child);
+            if (node is ICompositeDrawNode { Children: { } children }) foreach (var child in children) visit(child);
         }
     }
 }

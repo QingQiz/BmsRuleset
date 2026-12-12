@@ -2,8 +2,8 @@
 // ReSharper disable InconsistentNaming
 
 using NUnit.Framework;
+using RhythmEngine.Profiles.Bms;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
-using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
@@ -20,13 +20,13 @@ public class BmsJudgementProfileTest
     [TestCase(BmsLayoutVariant.Popn9K, 0, 0)]
     [TestCase(BmsLayoutVariant.Popn9K, 75, .525)]
     public void ExRankUsesContinuousPercentages(BmsLayoutVariant layout, double exRank, double expected)
-        => Assert.That(BmsEngineRules.RateForExRank(layout, exRank), Is.EqualTo(expected).Within(1e-12));
+        => Assert.That(BmsJudgementRules.For(BmsLayout.GetModes(layout).Judgement).RateForExRank(exRank), Is.EqualTo(expected).Within(1e-12));
 
     [Test]
     public void FractionalExRankPreservesThePgreatBoundary()
     {
-        var rate = BmsEngineRules.RateForExRank(BmsLayoutVariant.Bme7K, 75);
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 1, rate, false);
+        var rate = BmsJudgementRules.For(BmsLayout.GetModes(BmsLayoutVariant.Bme7K).Judgement).RateForExRank(75);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 1, rate, false);
         Assert.That(table.HitAt(11.25), Is.EqualTo(HitResult.Perfect));
         Assert.That(table.HitAt(11.251), Is.EqualTo(HitResult.Great));
     }
@@ -49,8 +49,8 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestDoublePlayScratchColumnsUseScratchRows()
     {
-        var p1 = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7KDouble, column: 0, rank: 3, tail: false);
-        var p2 = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7KDouble, column: 15, rank: 3, tail: false);
+        var p1 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7KDouble, column: 0, rank: 3, tail: false);
+        var p2 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7KDouble, column: 15, rank: 3, tail: false);
 
         Assert.That(p1.HitAt(230), Is.EqualTo(HitResult.Ok));
         Assert.That(p2.HitAt(230), Is.EqualTo(HitResult.Ok));
@@ -65,8 +65,8 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestFiveKeysAndSevenKeysUseDifferentGoodWidths()
     {
-        var fiveKey = BmsEngineRules.GetTiming(BmsLayoutVariant.Bms5K, column: 1, rank: 3, tail: false);
-        var sevenKey = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 3, tail: false);
+        var fiveKey = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bms5K, column: 1, rank: 3, tail: false);
+        var sevenKey = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 3, tail: false);
 
         Assert.That(fiveKey.HitAt(100), Is.EqualTo(HitResult.Good));
         Assert.That(fiveKey.HitAt(101), Is.EqualTo(HitResult.Ok));
@@ -77,8 +77,8 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestLongNoteTailUsesTailRows()
     {
-        var normalTail = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 3, tail: true);
-        var scratchTail = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 0, rank: 3, tail: true);
+        var normalTail = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 3, tail: true);
+        var scratchTail = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 0, rank: 3, tail: true);
 
         Assert.That(normalTail.HitAt(220), Is.EqualTo(HitResult.Ok));
         Assert.That(normalTail.HitAt(221), Is.EqualTo(HitResult.Ok));
@@ -93,21 +93,21 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestPms9k2pUsesPmsProfile()
     {
-        var pms9k2p = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K2P, column: 1, rank: 0, tail: false);
+        var pms9k2p = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K2P, column: 1, rank: 0, tail: false);
         Assert.That(pms9k2p.HitAt(10), Is.EqualTo(HitResult.Perfect));
     }
 
     [Test]
     public void TestPms9kDoubleUsesPmsProfile()
     {
-        var pms9kD = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9KDouble, column: 1, rank: 0, tail: false);
+        var pms9kD = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9KDouble, column: 1, rank: 0, tail: false);
         Assert.That(pms9kD.HitAt(10), Is.EqualTo(HitResult.Perfect));
     }
 
     [Test]
     public void TestPms9kUsesPmsProfile()
     {
-        var pms9k = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 0, tail: false);
+        var pms9k = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 0, tail: false);
         // PMS PGREAT fixed at 20 -> offset 10 is Perfect
         Assert.That(pms9k.HitAt(10), Is.EqualTo(HitResult.Perfect));
     }
@@ -115,8 +115,8 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestPmsBadAndPoorUseFixedRows()
     {
-        var rank0 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 0, tail: false);
-        var rank4 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 4, tail: false);
+        var rank0 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 0, tail: false);
+        var rank4 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 4, tail: false);
 
         // BAD: (-183, 183) fixed, not rank-scaled
         Assert.That(rank0.HitAt(183), Is.EqualTo(HitResult.Ok));
@@ -135,20 +135,20 @@ public class BmsJudgementProfileTest
     public void TestPmsGreatAndGoodScaleWithPmsRankRates()
     {
         // Rank 0 (pms rate=0.33): GREAT=(-16.5,16.5), GOOD=(-38.61,38.61)
-        var rank0 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 0, tail: false);
+        var rank0 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 0, tail: false);
         // Offset 22 > PGREAT(20) but within GOOD(38.61)
         Assert.That(rank0.HitAt(22), Is.EqualTo(HitResult.Good));
         Assert.That(rank0.HitAt(-22), Is.EqualTo(HitResult.Good));
 
         // Rank 2 (pms rate=0.70): PGREAT=20, GREAT=(-35,35), GOOD=(-81.9,81.9)
-        var rank2 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 2, tail: false);
+        var rank2 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 2, tail: false);
         Assert.That(rank2.HitAt(21), Is.EqualTo(HitResult.Great));
         Assert.That(rank2.HitAt(-21), Is.EqualTo(HitResult.Great));
         Assert.That(rank2.HitAt(36), Is.EqualTo(HitResult.Good));
         Assert.That(rank2.HitAt(-36), Is.EqualTo(HitResult.Good));
 
         // Rank 4 (pms rate=1.33): PGREAT=20, GREAT=(-66.5,66.5), GOOD=(-155.61,155.61)
-        var rank4 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 4, tail: false);
+        var rank4 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 4, tail: false);
         Assert.That(rank4.HitAt(30), Is.EqualTo(HitResult.Great));
         Assert.That(rank4.HitAt(-30), Is.EqualTo(HitResult.Great));
         Assert.That(rank4.HitAt(100), Is.EqualTo(HitResult.Good));
@@ -158,9 +158,9 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestPmsPerfectFixedAt20RegardlessOfRank()
     {
-        var rank0 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 0, tail: false);
-        var rank2 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 2, tail: false);
-        var rank4 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 4, tail: false);
+        var rank0 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 0, tail: false);
+        var rank2 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 2, tail: false);
+        var rank4 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 4, tail: false);
 
         Assert.That(rank0.HitAt(20), Is.EqualTo(HitResult.Perfect));
         Assert.That(rank0.HitAt(-20), Is.EqualTo(HitResult.Perfect));
@@ -173,8 +173,8 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestPmsScratchUsesSameWindowsAsNormal()
     {
-        var normal = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 5, rank: 2, tail: false);
-        var scratch = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 0, rank: 2, tail: false);
+        var normal = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 5, rank: 2, tail: false);
+        var scratch = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 0, rank: 2, tail: false);
 
         Assert.That(scratch.HitAt(21), Is.EqualTo(HitResult.Great));
         Assert.That(normal.HitAt(21), Is.EqualTo(HitResult.Great));
@@ -186,8 +186,8 @@ public class BmsJudgementProfileTest
     public void TestPmsTailPerfectIsFixed()
     {
         // PMS fixes PGREAT for both heads and tails.
-        var rank0 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 0, rank: 0, tail: true);
-        var rank4 = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 0, rank: 4, tail: true);
+        var rank0 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 0, rank: 0, tail: true);
+        var rank4 = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 0, rank: 4, tail: true);
 
         // Both ranks retain the 120ms tail PGREAT window.
         Assert.That(rank0.HitAt(50), Is.EqualTo(HitResult.Perfect));
@@ -199,7 +199,7 @@ public class BmsJudgementProfileTest
     public void TestPmsTailUsesCorrectValues()
     {
         // Rank 2: PGREAT=120, GREAT clamped to 120, GOOD=151.9, BAD=283.
-        var tail = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 2, tail: true);
+        var tail = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 2, tail: true);
 
         Assert.That(tail.HitAt(120), Is.EqualTo(HitResult.Perfect));
         Assert.That(tail.HitAt(121), Is.EqualTo(HitResult.Good));
@@ -211,8 +211,8 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestPmsUsesDifferentWindowsThanSevenKeys()
     {
-        var pms = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 2, tail: false);
-        var seven = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 2, tail: false);
+        var pms = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, column: 1, rank: 2, tail: false);
+        var seven = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 2, tail: false);
 
         // PMS GOOD = 81.9 < 100, 7K GOOD = 112.5 >= 100
         Assert.That(pms.HitAt(100), Is.EqualTo(HitResult.Ok));
@@ -222,7 +222,7 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestSevenKeysRankScalingUsesBeatorajaNormalRows()
     {
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 2, tail: false);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 1, rank: 2, tail: false);
 
         Assert.That(table.HitAt(-15), Is.EqualTo(HitResult.Perfect));
         Assert.That(table.HitAt(-45), Is.EqualTo(HitResult.Great));
@@ -240,7 +240,7 @@ public class BmsJudgementProfileTest
     [Test]
     public void TestSevenKeysScratchUsesScratchRows()
     {
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, column: 0, rank: 3, tail: false);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, column: 0, rank: 3, tail: false);
 
         Assert.That(table.HitAt(30), Is.EqualTo(HitResult.Perfect));
         Assert.That(table.HitAt(70), Is.EqualTo(HitResult.Great));
@@ -260,7 +260,7 @@ public class BmsJudgementProfileTest
     public void TestRankMultiplicationTruncatesToMicroseconds(double offset, HitResult expected)
     {
         // JudgeProperty at 9cddf911 casts microsecond windows to long: 20000 * 1.3580245 = 27160.49.
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bme7K, 1, 1.3580245, false);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bme7K, 1, 1.3580245, false);
         Assert.That(table.HitAt(offset), Is.EqualTo(expected));
     }
 
@@ -274,7 +274,7 @@ public class BmsJudgementProfileTest
     [TestCase(4, 283.001, HitResult.None)]
     public void TestPmsTailFixedAndClampedBoundaries(int rank, double offset, HitResult expected)
     {
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Popn9K, 1, rank, true);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Popn9K, 1, rank, true);
         Assert.That(table.HitAt(offset), Is.EqualTo(expected));
     }
 
@@ -285,7 +285,7 @@ public class BmsJudgementProfileTest
     public void TestFiveKeyScratchTailGoodCannotBeNarrowerThanGreat(double offset, HitResult expected)
     {
         // JudgeProperty's unusual 5K scratch tail GOOD row is clamped to GREAT at rank 2.
-        var table = BmsEngineRules.GetTiming(BmsLayoutVariant.Bms5K, 0, 2, true);
+        var table = BmsTestJudgements.GetTiming(BmsLayoutVariant.Bms5K, 0, 2, true);
         Assert.That(table.HitAt(offset), Is.EqualTo(expected));
     }
 }

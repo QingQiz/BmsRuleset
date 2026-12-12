@@ -120,7 +120,7 @@ internal sealed partial class BmsJudgementBridge : IBmsJudgementOutput
         if (drawable is not DrawableBmsHitObject || result.HitObject is not BmsHitObject note || note is BmsLandmine)
             return;
 
-        if (column.Judgements.Profile.ShowHitEffect(result.Type))
+        if (column.Judgements.Compiled.Profile.ShowHitEffect(result.Type))
             column.TriggerHitExplosion(note is BmsLongNote ? BmsHitLightStyle.Hold : BmsHitLightStyle.Note);
     }
 
@@ -225,16 +225,9 @@ internal sealed partial class BmsJudgementBridge : IBmsJudgementOutput
         => playfield.ApplyEngineResult(frame.EngineResult!);
 
     public void ApplyNonConsumingResult(BmsHitObject note, HitResult result, in BmsFrameContext frame)
-        => playfield.RegisterNonConsumingJudgement(result, note.StartTime, note.Column, frame);
+        => playfield.RegisterNonConsumingJudgement(result, note.StartTime, frame);
 
-    public void PlayKeySound(BmsHitObject note, KeySound sound)
-    {
-        if (!playfield.IsRebuildingReplay)
-            column.KeySound.PlayKeySound(note, sound);
-    }
+    public void PlayKeySound(BmsHitObject note, KeySound sound) => column.KeySound.PlayKeySound(note, sound);
 
-    public void PlayLandmineSample(BmsLandmine note)
-    {
-        if (!playfield.IsRebuildingReplay) column.DetonateLandmine(note);
-    }
+    public void PlayLandmineSample(BmsLandmine note) => column.DetonateLandmine(note);
 }

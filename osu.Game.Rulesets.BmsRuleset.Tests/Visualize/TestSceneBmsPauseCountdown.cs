@@ -29,7 +29,7 @@ public partial class TestSceneBmsPauseCountdown : BmsPlayerTestScene
     private BmsLongNoteMode mode;
     private BmsInputManager input = null!;
     private BmsLongNote note => (BmsLongNote)Playfield.Beatmap.HitObjects[0];
-    private BmsColumn column => (BmsColumn)Playfield.Stage.Columns[1];
+    private BmsColumn column => Playfield.Stage.Columns[1];
     private BmsScoreProcessor score => (BmsScoreProcessor)Player.ScoreProcessor;
     private BmsHealthProcessor health => (BmsHealthProcessor)Player.HealthProcessor;
 
@@ -39,7 +39,7 @@ public partial class TestSceneBmsPauseCountdown : BmsPlayerTestScene
     {
         var beatmap = new BmsBeatmap
         {
-            LayoutVariant = BmsLayoutVariant.Bme7K, TotalColumns = 8, Rank = 2, Total = 240,
+            LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2, Total = 240,
             LockedLongNoteMode = mode,
             HitObjects = [new BmsLongNote { Kind = mode.ToNoteKind(), StartTime = 3000, Duration = 1000, Column = 1 }, new BmsNote { StartTime = 30000, Column = 2 }],
         };

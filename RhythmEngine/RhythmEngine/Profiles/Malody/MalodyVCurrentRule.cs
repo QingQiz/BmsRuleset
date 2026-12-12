@@ -71,7 +71,7 @@ internal sealed record MalodyVTiming(TimingWindows Windows, long GoodWindow, lon
 /// <param name="timing">V 6.7.22 grading windows and expiry offsets.</param>
 /// <param name="hold">Whether the rule is for a hold. False selects a single press judgement.</param>
 /// <param name="judgeAtEnd">Whether to emit and score a separate tail judgement for holds.</param>
-internal sealed class MalodyVCurrentRule(MalodyVTiming timing, bool hold, bool judgeAtEnd) : INoteRule, INoteTiming
+internal sealed class MalodyVCurrentRule(MalodyVTiming timing, bool hold, bool judgeAtEnd) : INoteTiming
 {
     /// <summary>Host-facing head window and expiry metadata, with a retrigger boundary at the charted tail for holds.</summary>
     public NoteTiming Timing { get; } = new(timing.Windows, timing.GoodWindow, HeadRetriggerDeadline: hold ? 0 : null);

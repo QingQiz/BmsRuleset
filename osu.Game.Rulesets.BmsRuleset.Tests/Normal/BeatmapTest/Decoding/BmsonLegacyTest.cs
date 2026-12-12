@@ -50,7 +50,7 @@ public class BmsonLegacyTest
         if (explicitVersion)
             bytes = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace("{\"info\"", "{\"version\":\"0.21\",\"info\""));
         var result = BmsonParser.Parse(bytes);
-        Assert.That(result.TotalColumns, Is.EqualTo(12));
+        Assert.That(BmsLayout.GetTotalColumns(result.LayoutVariant), Is.EqualTo(12));
         Assert.That(result.HitObjects[0].Column, Is.EqualTo(11));
         Assert.That(result.HitObjects[0].StartTime, Is.EqualTo(500));
         Assert.That(result.HitObjects[0].Duration, Is.EqualTo(500));

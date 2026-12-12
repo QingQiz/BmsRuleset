@@ -83,7 +83,7 @@ internal sealed class BmsRecordingJudgementOutput : IBmsJudgementOutput
     public void ApplyNonConsumingResult(BmsHitObject note, HitResult result, in BmsFrameContext frame)
     {
         NonConsumingJudgement?.Invoke(note.StartTime, note.Column, result);
-        if (BmsGameplayProfile.INSTANCE.EventKind(frame.EngineResult!.Event) == GameplayEventKind.NonConsumingHit)
+        if (BmsProfiles.EventKind(frame.EngineResult!.Event) == GameplayEventKind.NonConsumingHit)
         {
             NonConsumingResults++;
             Feedback?.Invoke($"bad:{note.StartTime}:{note.Column}");
