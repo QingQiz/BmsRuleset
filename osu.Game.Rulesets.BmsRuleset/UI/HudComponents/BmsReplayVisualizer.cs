@@ -31,6 +31,13 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
 {
     private const float judgement_line = 0.25f;
 
+    /// <summary>
+    /// Restricts the timeline to replay playback. Disabled by default so existing skins also show live play.
+    /// </summary>
+    [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerReplayOnly), nameof(BmsStrings.ReplayVisualizerReplayOnlyDescription),
+        SettingControlType = typeof(BmsSkinFormCheckBox))]
+    public BindableBool ReplayOnly { get; } = new();
+
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ReplayVisualizerTimeRange), nameof(BmsStrings.ReplayVisualizerTimeRangeDescription),
         SettingControlType = typeof(BmsSkinFormSlider<float>))]
     public BindableNumber<float> TimeRange { get; } = new BindableFloat(4)
@@ -80,6 +87,9 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
     private GeometryState? preparedGeometry;
 
     internal PlotLayer Plot { get; }
+
+    public override bool IsPresent => base.IsPresent &&
+        (!ReplayOnly.Value || drawableRuleset?.ReplayScore != null || SkinEditor?.State.Value == Visibility.Visible);
 
     public BmsReplayVisualizer()
     {
@@ -137,7 +147,7 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
         if (inputController != null)
         {
             inputController.Triggers.CollectionChanged += triggersChanged;
-            bindTriggers();
+            ReplayOnly.BindValueChanged(_ => bindTriggers(), true);
         }
     }
 
@@ -149,6 +159,9 @@ public sealed partial class BmsReplayVisualizer : BmsHudComponent
             subscription.Dispose();
         subscriptions.Clear();
         liveInputs.Clear();
+
+        if (ReplayOnly.Value)
+            return;
 
         var actionTriggers = inputController!.Triggers.SelectMany<InputTrigger, KeyCounterActionTrigger<BmsAction>>(trigger => trigger switch
         {

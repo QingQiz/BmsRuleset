@@ -63,6 +63,8 @@ public class BmsReplayVisualizerTest
             Size = new Vector2(300, 450),
             Position = new Vector2(24, 40),
         };
+        Assert.That(visualizer.ReplayOnly.Value, Is.False);
+        visualizer.ReplayOnly.Value = true;
         visualizer.TimeRange.Value = 6;
         visualizer.ShowNotes.Value = false;
         visualizer.ShowInputs.Value = false;
@@ -74,6 +76,7 @@ public class BmsReplayVisualizerTest
             Assert.That(SerialisedDrawableInfo.GetAllAvailableDrawables(new BmsRuleset().RulesetInfo), Does.Contain(typeof(BmsReplayVisualizer)));
             Assert.That(restored.Size, Is.EqualTo(visualizer.Size));
             Assert.That(restored.Position, Is.EqualTo(visualizer.Position));
+            Assert.That(restored.ReplayOnly.Value, Is.True);
             Assert.That(restored.TimeRange.Value, Is.EqualTo(6));
             Assert.That(restored.ShowNotes.Value, Is.False);
             Assert.That(restored.ShowInputs.Value, Is.False);

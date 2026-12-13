@@ -12,6 +12,8 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="layout" xml:space="preserve"><value>Layout</value></data>
+  <data name="replay_visualizer_replay_only" xml:space="preserve"><value>Show only in replays</value></data>
+  <data name="replay_visualizer_replay_only_description" xml:space="preserve"><value>Show the timeline during replay playback and when previewing the skin in the editor.</value></data>
   <data name="replay_visualizer_time_range" xml:space="preserve"><value>Visible time range (seconds)</value></data>
   <data name="replay_visualizer_time_range_description" xml:space="preserve"><value>Time shown by the scrolling note and input timeline.</value></data>
   <data name="replay_visualizer_show_notes" xml:space="preserve"><value>Show notes</value></data>

@@ -88,9 +88,11 @@ public partial class TestSceneBmsReplayVisualizer : BmsPlayerTestScene
             Anchor = Anchor.Centre,
             Origin = Anchor.Centre,
             Size = new Vector2(360, 480),
+            ReplayOnly = { Value = true },
             Colour = ColourInfo.GradientHorizontal(Colour4.Cyan, Colour4.White),
         }));
         AddUntilStep("visualizer loaded", () => visualizer.IsLoaded);
+        AddAssert("replay-only HUD visible during playback", () => visualizer.IsPresent);
 
         seek(3200);
         BmsReplayVisualizer.PlotRectangle[] snapshot = [];
@@ -301,6 +303,10 @@ public partial class TestSceneBmsReplayVisualizer : BmsPlayerTestScene
             Colour = ColourInfo.GradientHorizontal(Colour4.Cyan, Colour4.White),
         }));
         AddUntilStep("HUD loaded", () => visualizer.IsLoaded && Player.HUDOverlay.ChildrenOfType<BmsKeyCounterDisplay>().Any(display => display.IsLoaded));
+        AddStep("show only in replays", () => visualizer.ReplayOnly.Value = true);
+        AddAssert("HUD hidden during live play", () => !visualizer.IsPresent);
+        AddStep("restore live display", () => visualizer.ReplayOnly.Value = false);
+        AddAssert("HUD visible again", () => visualizer.IsPresent);
 
         AddStep("press both directions and release one at a time", () =>
         {

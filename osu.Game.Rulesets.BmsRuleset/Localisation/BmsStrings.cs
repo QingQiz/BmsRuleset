@@ -263,6 +263,10 @@ public static class BmsStrings
 
     public static LocalisableString PracticeEndLine => get("practice_end_line");
 
+    public static LocalisableString ReplayVisualizerReplayOnly => get("replay_visualizer_replay_only");
+
+    public static LocalisableString ReplayVisualizerReplayOnlyDescription => get("replay_visualizer_replay_only_description");
+
     public static LocalisableString ReplayVisualizerTimeRange => get("replay_visualizer_time_range");
 
     public static LocalisableString ReplayVisualizerTimeRangeDescription => get("replay_visualizer_time_range_description");

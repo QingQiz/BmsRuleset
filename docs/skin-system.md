@@ -277,6 +277,7 @@ notes or inputs without a corresponding judgement are white.
 
 | Setting | Range / effect | Default |
 |---------|----------------|---------|
+| Show only in replays | Show the timeline only when watching a replay | Off |
 | Visible time range (seconds) | 1–10 seconds across the component's height | 4 seconds |
 | Show notes | Notes and their connections to key presses | On |
 | Show key presses | Input rectangles and their connections to notes | On |
