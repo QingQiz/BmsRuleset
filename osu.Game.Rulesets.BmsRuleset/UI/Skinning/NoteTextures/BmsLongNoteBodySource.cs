@@ -57,23 +57,24 @@ public static class BmsLongNoteBodySource
         BmsLongNoteBodyTextureCache rawSliceCache)
     {
         var custom = (skin as BmsEmbeddedSkinSource)?.StageSkin?.GetImage(BmsStageImage.HoldBody, lookup.ColumnIndex);
-        var candidates = custom == null
-            ? BmsLegacyTextureResolver.HoldBodyImageCandidates(skin, lookup)
-            : new[] { custom }.Concat(BmsLegacyTextureResolver.HoldBodyImageCandidates(skin, lookup));
+        var candidates = BmsLegacyTextureResolver.HoldBodyImageCandidates(skin, lookup)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => new BmsSkinImageFiles.Selection(name!, BmsSkinImageFiles.ImageKind.Legacy));
+        if (!string.IsNullOrEmpty(custom))
+            candidates = candidates.Prepend(BmsSkinImageFiles.Parse(custom));
 
-        foreach (var candidate in candidates.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct())
+        foreach (var candidate in candidates.Distinct())
         {
-            // Try raw bytes before normal GetTextures(). This is the critical Argon/ultra-tall path:
-            // normal texture stores may apply maximum-dimension scaling before the renderer sees the
-            // image, which compresses rounded endpoints and makes LN bodies look flattened.
-            var rawSlices = getRawBodySlices(skin, candidate!, renderer, rawSliceCache);
+            // Decode tall stills before the texture store can downscale them. An explicit animation
+            // must never take a same-named still from a different skin as its body.
+            if (candidate.Kind != BmsSkinImageFiles.ImageKind.Animation)
+            {
+                var slices = getRawBodySlices(skin, candidate.Name, renderer, rawSliceCache);
+                if (slices.Length > 0)
+                    return new BmsLongNoteBodyTextureSet(slices, BmsLongNoteBodyTextureKind.SpatialSlices);
+            }
 
-            if (rawSlices.Length > 0)
-                return new BmsLongNoteBodyTextureSet(rawSlices, BmsLongNoteBodyTextureKind.SpatialSlices);
-
-            // If no raw ultra-tall image exists, use normal legacy animation lookup. For classic skins
-            // suffixes like -0..5 are hold-animation frames, not spatial body segments.
-            var frames = skin.GetTextures(candidate!, WrapMode.ClampToEdge, WrapMode.ClampToEdge, true, "-", null, out _)
+            var frames = candidate.GetTextures(skin, WrapMode.ClampToEdge)
                 .Where(t => t.DisplayWidth > 0 && t.DisplayHeight > 0)
                 .ToArray();
 

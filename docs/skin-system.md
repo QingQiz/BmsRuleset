@@ -241,6 +241,16 @@ built-in skin images. Drag new images into the editor to add them to the current
   <img src="images/skin-component-judgement.jpg" width="800" alt="Judgement selected in the skin editor, with resize handles and the Show E-POOR setting">
 </p>
 
+### Conditional Display
+
+Add `BmsConditionalDisplay` from the BMS toolbox in the skin editor. Choose a lane, judgement range, timing
+and image for each independent display. For example, select Key 3, GREAT, At or below and fast to highlight
+early hits graded GREAT or worse on the third key.
+
+Still images appear for 200 ms. Select the first frame of a sequence such as `fast-0.png`, `fast-1.png` to
+play it once at 60 FPS. Each trigger restarts playback. To alternate fast and slow images in the same position,
+enable **Hide on the next non-matching judgement in the selected lane** on both displays.
+
 ### Hit Error Meter
 
 Shows Fast on the left, Slow on the right, and 0 ms in the centre. Colours mark judgement windows; grey marks

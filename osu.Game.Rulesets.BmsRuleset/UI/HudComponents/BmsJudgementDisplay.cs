@@ -169,8 +169,9 @@ public sealed partial class BmsJudgementDisplay : BmsHudComponent
             activeSkin.SetSources(parentSkin, BmsEmbeddedSkinFallbackFactory.Create(parentSkin.AllSources, beatmap, host.Renderer));
     }
 
-    private void showJudgement(HitResult result)
+    private void showJudgement(BmsDisplayedJudgement judgement)
     {
+        var result = judgement.Result;
         if (!ShowEmptyPoor.Value && profile.TimingKindFor(result) == ResultTimingKind.EmptyInput)
             return;
 
@@ -209,7 +210,7 @@ public sealed partial class BmsJudgementDisplay : BmsHudComponent
             var skins = Dependencies.Get<SkinManager>();
             var display = (BmsJudgementDisplay)SettingSourceObject;
             // Preserve saved choices even when their source files have been removed.
-            return new BmsSkinEditorControls.ImageDropdown(item => string.IsNullOrEmpty(item) ? BmsStrings.JudgementDisplayDefaultImage : item)
+            return new BmsSkinEditorControls.Dropdown<string>(item => string.IsNullOrEmpty(item) ? BmsStrings.JudgementDisplayDefaultImage : item)
             {
                 Caption = LabelText,
                 HintText = TooltipText,

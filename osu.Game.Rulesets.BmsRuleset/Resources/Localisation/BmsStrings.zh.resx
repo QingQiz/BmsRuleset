@@ -151,6 +151,20 @@
   <data name="hit_error_meter_background_opacity_description" xml:space="preserve"><value>调整误差条黑色背景的不透明度。</value></data>
   <data name="hit_error_meter_colour_bar_height" xml:space="preserve"><value>横轴高度</value></data>
   <data name="hit_error_meter_colour_bar_height_description" xml:space="preserve"><value>调整彩色判定区域的高度，设为 0 可隐藏判定区域。</value></data>
+  <data name="skin_image_sequence" xml:space="preserve"><value>{0}（序列帧）</value></data>
+  <data name="conditional_display" xml:space="preserve"><value>条件触发显示</value></data>
+  <data name="conditional_lane" xml:space="preserve"><value>轨道</value></data>
+  <data name="conditional_any_lane" xml:space="preserve"><value>任意轨道</value></data>
+  <data name="conditional_any_grade" xml:space="preserve"><value>任意判定</value></data>
+  <data name="conditional_range" xml:space="preserve"><value>判定范围</value></data>
+  <data name="conditional_exact" xml:space="preserve"><value>仅该判定</value></data>
+  <data name="conditional_at_or_below" xml:space="preserve"><value>及以下</value></data>
+  <data name="conditional_at_or_above" xml:space="preserve"><value>及以上</value></data>
+  <data name="conditional_direction" xml:space="preserve"><value>判定方向</value></data>
+  <data name="conditional_any_direction" xml:space="preserve"><value>不限</value></data>
+  <data name="conditional_image" xml:space="preserve"><value>显示素材</value></data>
+  <data name="conditional_no_image" xml:space="preserve"><value>未选择素材</value></data>
+  <data name="conditional_hide_on_mismatch" xml:space="preserve"><value>所选轨道下次判定不匹配时隐藏</value></data>
   <data name="judgement_display_show_empty_poor" xml:space="preserve"><value>显示空打</value></data>
   <data name="judgement_display_show_empty_poor_description" xml:space="preserve"><value>在判定 HUD 中显示空打判定。</value></data>
   <data name="judgement_display_image" xml:space="preserve"><value>{0} / {1} 判定图片</value></data>

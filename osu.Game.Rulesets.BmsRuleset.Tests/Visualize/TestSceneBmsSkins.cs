@@ -562,6 +562,9 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
         const string note_image = "stage-editor-note.png";
         const string embedded_note = "mania-note1@2x.png";
         const string animation_name = "mania-hit300g";
+        const string animation_key = "animation:" + animation_name;
+        const string note_key = "file:" + note_image;
+        const string embedded_key = "file:" + embedded_note;
         const string animation_first_frame = animation_name + "-0@2x.png";
         const string animation_second_frame = animation_name + "-1@2x.png";
         var barColour = Colour4.FromHex("B44FC57F");
@@ -749,10 +752,10 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
         AddStep("choose an animation from the judgement line picker", () =>
         {
             var picker = stageEditor.ChildrenOfType<FormDropdown<string>>().Single(control => control.Caption.Equals(BmsStrings.StageHitTarget));
-            Assert.That(picker.Items, Does.Contain(animation_name));
-            Assert.That(picker.Items, Does.Not.Contain(animation_first_frame));
-            Assert.That(picker.Items, Does.Not.Contain(animation_second_frame));
-            picker.Current.Value = animation_name;
+            Assert.That(picker.Items, Does.Contain(animation_key));
+            Assert.That(picker.Items, Does.Not.Contain("file:" + animation_first_frame));
+            Assert.That(picker.Items, Does.Not.Contain("file:" + animation_second_frame));
+            picker.Current.Value = animation_key;
         });
         AddUntilStep("the chosen judgement line plays both frames", () =>
             Playfield.Stage.ChildrenOfType<LegacyBmsHitTarget>().Single().Target is TextureAnimation { FrameCount: 2 });
@@ -770,19 +773,19 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
         AddStep("select a lane image and scroll to its picker", () =>
         {
             var note = notePicker();
-            Assert.That(note.Items, Does.Contain(note_image));
-            Assert.That(note.Items, Does.Contain(embedded_note));
-            note.Current.Value = embedded_note;
+            Assert.That(note.Items, Does.Contain(note_key));
+            Assert.That(note.Items, Does.Contain(embedded_key));
+            note.Current.Value = embedded_key;
             var skin = Playfield.GameplaySkin;
             var lookup = new BmsSkinComponentLookup(BmsSkinComponents.Note, layout_variant, 0);
             using var drawable = ((IBmsGameplaySkinDrawableSource)skin).GetDrawableFactory(lookup)!.Create();
             Assert.That(((Sprite)drawable!).Texture, Is.SameAs(skin.GetTexture(embedded_note, WrapMode.ClampToEdge, WrapMode.ClampToEdge)));
-            note.Current.Value = note_image;
+            note.Current.Value = note_key;
             settingsScroll.ScrollTo(note, false);
         });
         AddStep("click apply on the lane image", () => click(applyToAll(notePicker())));
         AddUntilStep("all lanes use the chosen image", () =>
-            Enumerable.Range(0, 8).All(i => stageEditor.Current.Value[(int)layout_variant].GetImage(BmsStageImage.Note, i) == note_image));
+            Enumerable.Range(0, 8).All(i => stageEditor.Current.Value[(int)layout_variant].GetImage(BmsStageImage.Note, i) == note_key));
         AddStep("open the lane image menu from the chevron", () => click(notePicker().ChildrenOfType<SpriteIcon>()
             .Single(icon => icon.Icon.Equals(FontAwesome.Solid.ChevronDown))));
         AddUntilStep("the image menu opens", () => noteMenu().State == MenuState.Open);
@@ -796,7 +799,7 @@ public partial class TestSceneBmsSkins : BmsPlayerTestScene
         {
             var saved = stageEditor.Current.Value[(int)layout_variant];
             Assert.That(saved.GetImage(BmsStageImage.Note, 0), Is.Null);
-            Assert.That(saved.GetImage(BmsStageImage.Note, 1), Is.EqualTo(note_image));
+            Assert.That(saved.GetImage(BmsStageImage.Note, 1), Is.EqualTo(note_key));
             Assert.That(saved.GetImage(BmsStageImage.Key, 0), Is.Null);
             click(applyToAll(notePicker()));
         });

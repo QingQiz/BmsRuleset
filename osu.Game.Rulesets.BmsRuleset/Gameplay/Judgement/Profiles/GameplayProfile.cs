@@ -76,6 +76,8 @@ internal abstract class GameplayProfile(ResultRules results, HitResultMap judgem
 
     internal HitResult HitResultFor(ResultId? result) => judgements.SlotFor(result);
 
+    internal bool HasJudgement(HitResult result) => judgements.Stored.ContainsKey(result);
+
     // HitEvent stores a framework grade and an offset, including for passive results.
     // Interpret that historical representation using the profile that produced it.
     internal virtual ResultTimingKind TimingKindFor(HitResult result)

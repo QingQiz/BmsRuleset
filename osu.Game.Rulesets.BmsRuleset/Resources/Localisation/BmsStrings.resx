@@ -151,6 +151,20 @@
   <data name="hit_error_meter_background_opacity_description" xml:space="preserve"><value>Adjusts the opacity of the hit error meter's black background.</value></data>
   <data name="hit_error_meter_colour_bar_height" xml:space="preserve"><value>Colour bar height</value></data>
   <data name="hit_error_meter_colour_bar_height_description" xml:space="preserve"><value>Adjusts the height of the coloured judgement area. Set to 0 to hide it.</value></data>
+  <data name="skin_image_sequence" xml:space="preserve"><value>{0} (animation)</value></data>
+  <data name="conditional_display" xml:space="preserve"><value>Conditional display</value></data>
+  <data name="conditional_lane" xml:space="preserve"><value>Lane</value></data>
+  <data name="conditional_any_lane" xml:space="preserve"><value>Any lane</value></data>
+  <data name="conditional_any_grade" xml:space="preserve"><value>Any judgement</value></data>
+  <data name="conditional_range" xml:space="preserve"><value>Judgement range</value></data>
+  <data name="conditional_exact" xml:space="preserve"><value>Exact match</value></data>
+  <data name="conditional_at_or_below" xml:space="preserve"><value>At or below</value></data>
+  <data name="conditional_at_or_above" xml:space="preserve"><value>At or above</value></data>
+  <data name="conditional_direction" xml:space="preserve"><value>Timing direction</value></data>
+  <data name="conditional_any_direction" xml:space="preserve"><value>Any timing</value></data>
+  <data name="conditional_image" xml:space="preserve"><value>Display image</value></data>
+  <data name="conditional_no_image" xml:space="preserve"><value>No image selected</value></data>
+  <data name="conditional_hide_on_mismatch" xml:space="preserve"><value>Hide on the next non-matching judgement in the selected lane</value></data>
   <data name="judgement_display_show_empty_poor" xml:space="preserve"><value>Show empty inputs</value></data>
   <data name="judgement_display_show_empty_poor_description" xml:space="preserve"><value>Shows empty-input judgements in the judgement HUD.</value></data>
   <data name="judgement_display_image" xml:space="preserve"><value>{0} / {1} image</value></data>

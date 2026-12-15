@@ -123,7 +123,7 @@ public partial class BmsBgaPoorLayerTest
             applyResult(0, HitResult.Perfect);
 
         // Column display events arrive before the host applies the score result.
-        ruleset.GameplayEvents.RaiseJudgementDisplayed(result);
+        ruleset.GameplayEvents.RaiseJudgementDisplayed(new BmsDisplayedJudgement(result, 1, BmsTimingDirection.None));
         Assert.That(layer(BmsBgaLayer.Poor).Alpha, Is.Zero);
 
         applyResult(1, result);

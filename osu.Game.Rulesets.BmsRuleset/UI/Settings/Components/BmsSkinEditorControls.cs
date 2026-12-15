@@ -14,6 +14,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
+using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Embedded;
 using osuTK;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Settings.Components;
@@ -130,7 +131,26 @@ internal static partial class BmsSkinEditorControls
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_InternalChildren")]
     private static extern IReadOnlyList<Drawable> getInternalChildren(CompositeDrawable drawable);
 
-    internal sealed partial class ImageDropdown(Func<string, LocalisableString> name) : FormDropdown<string>
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ChangeInternalChildDepth")]
+    private static extern void changeInternalChildDepth(CompositeDrawable parent, Drawable child, float depth);
+
+    internal static FormDropdown<string> CreateImageDropdown(IReadOnlyDictionary<string, string> files, string selected, LocalisableString caption, LocalisableString defaultLabel)
+        => new Dropdown<string>(key =>
+        {
+            if (string.IsNullOrEmpty(key))
+                return defaultLabel;
+            var selection = BmsSkinImageFiles.Parse(key);
+            var name = files.GetValueOrDefault(key, selection.Name);
+            return selection.Kind == BmsSkinImageFiles.ImageKind.Animation ? BmsStrings.SkinImageSequence(name) : name;
+        })
+        {
+            Caption = caption,
+            AlwaysShowSearchBar = true,
+            // Keep the saved selection editable even if the current skin no longer contains the file.
+            Items = files.Keys.Prepend(string.Empty).Append(selected).Distinct(StringComparer.Ordinal),
+        };
+
+    internal sealed partial class Dropdown<T>(Func<T, LocalisableString> name) : FormDropdown<T>
     {
         protected override void LoadComplete()
         {
@@ -140,9 +160,6 @@ internal static partial class BmsSkinEditorControls
             changeInternalChildDepth(Header, getInternalChildren(Header)[^1], 1);
         }
 
-        protected override LocalisableString GenerateItemText(string item) => name(item);
-
-        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ChangeInternalChildDepth")]
-        private static extern void changeInternalChildDepth(CompositeDrawable parent, Drawable child, float depth);
+        protected override LocalisableString GenerateItemText(T item) => name(item);
     }
 }

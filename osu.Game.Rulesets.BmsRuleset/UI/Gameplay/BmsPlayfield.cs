@@ -1,5 +1,6 @@
 using System.Linq;
 using System;
+using RhythmEngine.Profiles.Common;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Primitives;
@@ -499,19 +500,18 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
 
     private void onNewResult(DrawableHitObject drawableHitObject, JudgementResult result)
     {
-        if (result is BmsJudgementResult { SuppressPenalty: true })
-            return;
-        if (drawableHitObject is not DrawableBmsHitObject)
+        if (drawableHitObject is not DrawableBmsHitObject || result is not BmsJudgementResult { SuppressPenalty: false, EngineResult: { } engineResult })
             return;
 
-        requestJudgementDisplay(result.Type);
+        requestJudgementDisplay(result.Type, engineResult.Event);
     }
 
     internal void RegisterNonConsumingJudgement(HitResult type, double expectedTime, in BmsFrameContext frame)
     {
-        scoreProcessor?.RegisterNonConsumingJudgement(type, frame.SimulationTime, expectedTime, frame.EngineResult!);
-        ApplyEngineResult(frame.EngineResult!);
-        requestJudgementDisplay(type);
+        var engineResult = frame.EngineResult!;
+        scoreProcessor?.RegisterNonConsumingJudgement(type, frame.SimulationTime, expectedTime, engineResult);
+        ApplyEngineResult(engineResult);
+        requestJudgementDisplay(type, engineResult.Event);
     }
 
     internal void ApplyEngineResult(RhythmEngine.Core.JudgementResult result)
@@ -520,16 +520,25 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         healthProcessor?.ApplyEngineTick(result);
     }
 
-    private void requestJudgementDisplay(HitResult result)
+    private void requestJudgementDisplay(HitResult result, RhythmEngine.Core.JudgementEvent judgement)
     {
         if (IsRebuildingReplay) return;
         if (result is HitResult.IgnoreMiss or HitResult.IgnoreHit)
             return;
 
-        if (Judgements.Compiled.Profile.TimingKindFor(result) == ResultTimingKind.Untimed)
+        var profile = Judgements.Compiled.Profile;
+        if (profile.TimingKindFor(result) == ResultTimingKind.Untimed)
             textEventController.TriggerMistake(gameplayEvents.RaiseText);
 
-        gameplayEvents.RaiseJudgementDisplayed(result);
+        // The engine chooses the offset for combined holds. Settlement time can instead reflect a release grace or timeout.
+        var offset = judgement.Part != NoteParts.MINE && profile.CountsForFastSlow(result) ? judgement.Offset : null;
+        var direction = offset switch
+        {
+            < 0 => BmsTimingDirection.Fast,
+            > 0 => BmsTimingDirection.Slow,
+            _ => BmsTimingDirection.None,
+        };
+        gameplayEvents.RaiseJudgementDisplayed(new BmsDisplayedJudgement(result, judgement.Lane, direction));
     }
 
     /// <summary>
@@ -551,7 +560,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
         }
 
         if (!suppressPenalty)
-            requestJudgementDisplay(endpoint.Result);
+            requestJudgementDisplay(endpoint.Result, engineResult.Event);
     }
 
     #endregion

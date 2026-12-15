@@ -19,6 +19,7 @@ using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay.Drawables;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Components;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Configuration;
+using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Embedded;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Legacy;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.NoteTextures;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Runtime;
@@ -519,6 +520,24 @@ public class BmsSkinningHelperTest
         Assert.That(resolved, Is.Not.Null);
         Assert.That(resolved!.Value.Kind, Is.EqualTo(BmsLongNoteBodyTextureKind.SpatialSlices));
         Assert.That(resolved.Value.Textures.Select(t => t.Height), Is.EqualTo([683, 683, 684]));
+    }
+
+    [TestCase("file:body.png", BmsLongNoteBodyTextureKind.SpatialSlices)]
+    [TestCase("animation:body", BmsLongNoteBodyTextureKind.AnimationFrames)]
+    [TestCase("body", BmsLongNoteBodyTextureKind.SpatialSlices)]
+    public void TestStageHoldBodySelectionPreservesLegacyLookup(string selection, BmsLongNoteBodyTextureKind expected)
+    {
+        var still = new TestRawSkin(renderer, new Dictionary<string, byte[]> { ["body.png"] = createPng(2, 2050) });
+        var sequence = new TestSkin(renderer) { TextureSizes = { ["body-0"] = (2, 10), ["body-1"] = (2, 11) } };
+        var style = new BmsStageStyle();
+        style.SetImage(BmsStageImage.HoldBody, 1, selection);
+        using var source = new BmsEmbeddedSkinSource { StageSkin = new BmsStageSkin(() => style) };
+        source.SetSources(new TestSkinSource(still, sequence), null);
+        using var cache = new BmsLongNoteBodySource.BmsLongNoteBodyTextureCache();
+        var lookup = new BmsSkinComponentLookup(BmsSkinComponents.HoldNoteBody, BmsLayoutVariant.Bme7K, 1);
+
+        var resolved = BmsLongNoteBodySource.Resolve(source, lookup, renderer, cache);
+        Assert.That(resolved?.Kind, Is.EqualTo(expected));
     }
 
     [Test]

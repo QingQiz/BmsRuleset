@@ -872,6 +872,34 @@ public static class BmsStrings
 
     public static LocalisableString HitErrorMeterColourBarHeightDescription => get("hit_error_meter_colour_bar_height_description");
 
+    public static LocalisableString SkinImageSequence(string firstFrame) => get("skin_image_sequence", firstFrame);
+
+    public static LocalisableString ConditionalDisplay => get("conditional_display");
+
+    public static LocalisableString ConditionalLane => get("conditional_lane");
+
+    public static LocalisableString ConditionalAnyLane => get("conditional_any_lane");
+
+    public static LocalisableString ConditionalAnyGrade => get("conditional_any_grade");
+
+    public static LocalisableString ConditionalRange => get("conditional_range");
+
+    public static LocalisableString ConditionalExact => get("conditional_exact");
+
+    public static LocalisableString ConditionalAtOrBelow => get("conditional_at_or_below");
+
+    public static LocalisableString ConditionalAtOrAbove => get("conditional_at_or_above");
+
+    public static LocalisableString ConditionalDirection => get("conditional_direction");
+
+    public static LocalisableString ConditionalAnyDirection => get("conditional_any_direction");
+
+    public static LocalisableString ConditionalImage => get("conditional_image");
+
+    public static LocalisableString ConditionalNoImage => get("conditional_no_image");
+
+    public static LocalisableString ConditionalHideOnMismatch => get("conditional_hide_on_mismatch");
+
     public static LocalisableString JudgementDisplayShowEmptyPoor => get("judgement_display_show_empty_poor");
 
     public static LocalisableString JudgementDisplayShowEmptyPoorDescription => get("judgement_display_show_empty_poor_description");

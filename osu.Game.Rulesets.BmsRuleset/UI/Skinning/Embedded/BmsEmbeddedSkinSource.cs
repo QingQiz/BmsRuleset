@@ -215,7 +215,7 @@ public sealed class BmsEmbeddedSkinSource : ISkinSource, IDisposable, IBmsGamepl
         if (string.IsNullOrEmpty(imageName) && widthOverride == null)
             return null;
 
-        var textures = imageName == null ? [] : this.GetTextures(imageName, WrapMode.ClampToEdge, WrapMode.ClampToEdge, true, "-", null, out _);
+        var textures = imageName == null ? [] : BmsSkinImageFiles.Parse(imageName).GetTextures(this, WrapMode.ClampToEdge);
         if (textures.Length == 0)
         {
             if (widthOverride == null)

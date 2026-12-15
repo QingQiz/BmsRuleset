@@ -339,13 +339,8 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
         imageName.BindValueChanged(change => updateStyle(currentStyle => currentStyle.SetImage(slot, selectedColumn, change.NewValue)));
         var original = baseImageName(slot, selectedColumn);
         var defaultLabel = original == null ? BmsStrings.StageUseSkin : BmsStrings.StageUseSkinImage(original);
-        var control = new BmsSkinEditorControls.ImageDropdown(name => string.IsNullOrEmpty(name) ? defaultLabel : files.GetValueOrDefault(name, name))
-        {
-            Caption = label,
-            AlwaysShowSearchBar = true,
-            Items = files.Keys.Prepend(string.Empty).Append(imageName.Value).Distinct(StringComparer.Ordinal),
-            Current = imageName,
-        };
+        var control = BmsSkinEditorControls.CreateImageDropdown(files, imageName.Value, label, defaultLabel);
+        control.Current = imageName;
         var count = BmsLayout.GetTotalColumns(layout);
         if (selectedColumn == null || count == 1)
             return control.WithCaptionActions(colours);
@@ -387,7 +382,7 @@ internal sealed partial class BmsStageEditor : FillFlowContainer, IHasCurrentVal
         return baseConfig<string>(lookup, component)?.Value;
     }
 
-    private IReadOnlyDictionary<string, string> imageFiles() => BmsSkinImageFiles.StageChoices(skins, stage.GameplaySkin);
+    private IReadOnlyDictionary<string, string> imageFiles() => BmsSkinImageFiles.AnimationChoices(skins, stage.GameplaySkin);
 
     private FormSliderBar<float> slider(LocalisableString caption, float defaultValue, float? value, float min, float max, Action<BmsStageStyle, float?> apply)
     {

@@ -71,7 +71,7 @@ internal sealed partial class LegacyBmsHitExplosion : CompositeDrawable
         var image = lookup.IsLongNote ? BmsStageImage.HoldLight : BmsStageImage.HitLight;
         if ((skin as BmsEmbeddedSkinSource)?.StageSkin?.GetImage(image, lookup.ColumnIndex) is { Length: > 0 } custom)
         {
-            setTextures(skin.GetTextures(custom, default, default, true, "-", null, out _));
+            setTextures(BmsSkinImageFiles.Parse(custom).GetTextures(skin, default));
             if (hitExplosion != null)
                 hitExplosion.Colour = Color4.White;
         }

@@ -1,6 +1,5 @@
 using System;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Textures;
 using osu.Game.Skinning;
 using osu.Game.Rulesets.BmsRuleset.UI.Skinning.Embedded;
 
@@ -39,6 +38,6 @@ internal sealed class BmsStageSkin(Func<BmsStageStyle> getStyle)
     internal static Drawable? GetDrawable(ISkinSource skin, BmsStageImage image, int? column = null)
     {
         var name = (skin as BmsEmbeddedSkinSource)?.StageSkin?.GetImage(image, column);
-        return string.IsNullOrEmpty(name) ? null : skin.GetAnimation(name, WrapMode.ClampToEdge, WrapMode.ClampToEdge, true, true);
+        return string.IsNullOrEmpty(name) ? null : BmsSkinImageFiles.Parse(name).CreateDrawable(skin, looping: true);
     }
 }
