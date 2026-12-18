@@ -23,6 +23,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.IO;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
+using osu.Game.Rulesets.BmsRuleset.UI;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.BmsRuleset.UI.Icons;
 using osu.Game.Rulesets.BmsRuleset.UI.Result;
@@ -71,6 +72,7 @@ public partial class BmsRuleset : Ruleset
         BmsEditorPatcher.InstallOnce();
         BmsReplayPatcher.InstallOnce();
         BmsSongSelectEntryPatcher.InstallOnce();
+        BmsSeasonalLightingPatcher.InstallOnce();
         BmsSkinEditorPatcher.InstallOnce();
         BmsBeatmapNotificationPatcher.InstallOnce();
         BmsResultsScreenEntryPatcher.InstallOnce();
