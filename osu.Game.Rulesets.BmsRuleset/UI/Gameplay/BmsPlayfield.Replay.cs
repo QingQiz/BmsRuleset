@@ -70,11 +70,11 @@ public sealed partial class BmsPlayfield
                         column.JudgementBridge.PrepareReplayResults();
                 }
 
-                BmsReplaySimulation.AdvanceTo(Beatmap, replay, mods, Judgements, time, currentTime =>
+                BmsReplaySimulation.AdvanceTo(Beatmap, new BmsReplayInput(replay, orderedFrames), mods, Judgements, time, currentTime =>
                 {
                     manualClock.CurrentTime = currentTime;
                     clock.ProcessFrame();
-                }, resume: resume, orderedFrames: orderedFrames);
+                }, resume: resume);
             }
             finally
             {

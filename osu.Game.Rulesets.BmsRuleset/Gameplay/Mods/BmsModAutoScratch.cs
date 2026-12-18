@@ -6,6 +6,8 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
@@ -19,7 +21,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 
 public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHitObject>, IApplicableToScoreSelection, IBmsActionProducer
 {
-    private static readonly BmsAction[] scratch_actions = [BmsAction.Scratch, BmsAction.ScratchReverse, BmsAction.P2Scratch, BmsAction.P2ScratchReverse];
+    /// <summary>Actions controlled by this layout's scratch lanes, in bit order for the generated frames.</summary>
+    private readonly List<BmsAction> scratchActions = [];
     private (double Time, uint Actions)[] frames = [];
     private int nextFrame;
     private uint pressedActions;
@@ -28,20 +31,14 @@ public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHi
     private double lastTime = double.NegativeInfinity;
     private BmsInputManager input = null!;
 
-    private bool usesRecordedInputs => input.ReplayInputHandler != null;
-
     void IBmsActionProducer.UpdateActions(double time)
     {
-        if (!usesRecordedInputs)
+        // Playback already contains the generated actions at their actual delivery times.
+        if (input.ReplayInputHandler == null)
             UpdateActions(time);
     }
 
-    bool IBmsActionProducer.AllowPhysicalAction(BmsAction action) => !isScratch(action);
-
-    bool IBmsActionProducer.AllowReplayAction(BmsAction action) => usesRecordedInputs || !isScratch(action);
-
-    private static bool isScratch(BmsAction action)
-        => action is BmsAction.Scratch or BmsAction.ScratchReverse or BmsAction.P2Scratch or BmsAction.P2ScratchReverse;
+    bool IBmsActionProducer.AllowPhysicalAction(BmsAction action) => !scratchActions.Contains(action);
 
     public override string Name => BmsStrings.ModAutoScratchName.ToString();
 
@@ -67,11 +64,29 @@ public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHi
     {
         press = onPress;
         release = onRelease;
+
+        // 24K pitch bends use ordinary keyboard actions that remain playable in generic layouts.
+        scratchActions.Clear();
+        for (var column = 0; column < beatmap.TotalColumns; column++)
+        {
+            if (!BmsLayout.IsScratchColumn(column, compiled.Layout))
+                continue;
+
+            var primary = BmsKeyBindingConfiguration.ActionForColumn(compiled.Layout, column)!.Value;
+            scratchActions.Add(primary);
+            if (BmsKeyBindingConfiguration.ReverseScratchAction(primary) is { } reverse)
+                scratchActions.Add(reverse);
+        }
+
         var schedule = new List<(double Time, uint Actions)>();
         var actions = 0u;
-        foreach (var point in new BmsAutoGenerator(beatmap, compiled, scratchOnly: true).GenerateActionPoints())
+        foreach (var point in new BmsAutoGenerator(beatmap, compiled).GenerateActionPoints())
         {
-            var direction = 1u << Array.IndexOf(scratch_actions, point.Action);
+            var index = scratchActions.IndexOf(point.Action);
+            if (index < 0)
+                continue;
+
+            var direction = 1u << index;
             actions = point.Press ? actions | direction : actions & ~direction;
             // Adjacent holds need a release and a new press even at the same timestamp.
             schedule.Add((point.Time, actions));
@@ -114,8 +129,8 @@ public partial class BmsModAutoScratch : Mod, IApplicableToDrawableRuleset<BmsHi
             var released = pressedActions & ~targetActions;
             var index = BitOperations.TrailingZeroCount(released != 0 ? released : targetActions & ~pressedActions);
             pressedActions ^= 1u << index;
-            if (released != 0) release(scratch_actions[index]);
-            else press(scratch_actions[index]);
+            if (released != 0) release(scratchActions[index]);
+            else press(scratchActions[index]);
         }
     }
 }

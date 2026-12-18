@@ -64,7 +64,22 @@ public sealed class JudgementSession
     /// <summary>Current progress, clear or failure as evaluated by the health policy.</summary>
     public SessionOutcome Outcome => OutcomeAt(CurrentTime, out _);
 
-    private bool completedAt(long? time) => configuration.IsComplete?.Invoke(new SessionCompletionContext(time, remainingNotes == 0, Score, chart.ScorePlan)) ?? remainingNotes == 0;
+    private bool completedAt(long? time)
+        => (configuration.EarliestCompletionTime is not { } end || time >= end)
+           && (configuration.IsComplete?.Invoke(Score, chart.ScorePlan) ?? remainingNotes == 0);
+
+    /// <summary>Next song-clock target in microseconds for passive settlement, or null when no further advance is needed or scheduled.</summary>
+    internal long? NextCompletionStep
+    {
+        get
+        {
+            // A single advance to the gate already dispatches all intervening timers in order.
+            if (configuration.EarliestCompletionTime is { } end && (CurrentTime == null || CurrentTime < end))
+                return end;
+
+            return !Completed && timers.TryPeek(out _, out var next) ? next.Time : null;
+        }
+    }
 
     internal SessionOutcome OutcomeAt(long? time, out bool completed)
     {

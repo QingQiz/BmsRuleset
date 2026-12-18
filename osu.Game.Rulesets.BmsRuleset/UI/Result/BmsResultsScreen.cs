@@ -117,7 +117,7 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
         };
     }
 
-    protected virtual BmsStatisticsPanel CreateStatisticsPanel() => new();
+    protected virtual BmsStatisticsPanel CreateStatisticsPanel() => new(allowSimulation: AllowWatchingReplay);
 
     protected override void LoadComplete()
     {

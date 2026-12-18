@@ -26,7 +26,7 @@ using osu.Game.Rulesets.BmsRuleset.UI.Icons;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 
-public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IApplicableAfterBeatmapConversion, IApplicableToScoreSelection, IRequiresStandardLongNotes
+public partial class BmsModManiaProfile : Mod, IGameplayProfileMod, IApplicableAfterBeatmapConversion, IApplicableToScoreSelection, IRequiresStandardLongNotes
 {
     private const float default_difficulty = 8;
 
@@ -56,6 +56,12 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.ManiaUseLazer), nameof(BmsStrings.ManiaUseLazerDescription))]
     public BindableBool UseLazer { get; } = new(true);
+
+    LocalisableString IGameplayProfileMod.GetProfileSummary(IBeatmapInfo beatmapInfo)
+        => BmsStrings.ManiaProfileSummary(UseLazer.Value ? BmsStrings.ManiaLazer : BmsStrings.ManiaStable, resolveOd(beatmapInfo, OverallDifficulty.Value));
+
+    private static float resolveOd(IBeatmapInfo beatmapInfo, float? configured = null)
+        => configured ?? (beatmapInfo is { Ruleset.OnlineID: 3 } ? beatmapInfo.Difficulty.OverallDifficulty : default_difficulty);
 
     [SettingSource(null, SettingControlType = typeof(BmsHiddenSetting<bool>))]
     public BindableBool ClassicHitWindows { get; } = new();
@@ -186,22 +192,19 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
             (ManiaResults.HOLD_TICK, HitResult.LargeTickHit), (ManiaResults.COMBO_BREAK, HitResult.ComboBreak),
         ], (ManiaResults.HOLD_BREAK, HitResult.ComboBreak));
 
-        private static float originalOd(IBeatmapInfo beatmapInfo)
-            => beatmapInfo is { Ruleset.OnlineID: 3 } ? beatmapInfo.Difficulty.OverallDifficulty : default_difficulty;
-
         private static float originalHp(IBeatmapInfo beatmapInfo)
             => beatmapInfo is { Ruleset.OnlineID: 3 } ? beatmapInfo.Difficulty.DrainRate : default_difficulty;
 
         internal override void AdjustDisplayDifficulty(IBeatmapInfo beatmapInfo, BeatmapDifficulty difficulty)
         {
-            difficulty.OverallDifficulty = overallDifficulty ?? originalOd(beatmapInfo);
+            difficulty.OverallDifficulty = resolveOd(beatmapInfo, overallDifficulty);
             difficulty.DrainRate = drainRate ?? originalHp(beatmapInfo);
         }
 
         internal override IEnumerable<RulesetBeatmapAttribute> BeatmapAttributes(IBeatmapInfo beatmapInfo, IReadOnlyCollection<Mod> mods, BeatmapDifficulty adjustedDifficulty)
         {
             yield return new RulesetBeatmapAttribute(BmsStrings.DifficultyAttributeLabel("od"), BmsStrings.DifficultyAttributeAcronym("od").ToString(),
-                originalOd(beatmapInfo), adjustedDifficulty.OverallDifficulty, 10)
+                resolveOd(beatmapInfo), adjustedDifficulty.OverallDifficulty, 10)
             {
                 Description = BmsStrings.ManiaOverallDifficultyDescription,
                 AdditionalMetrics = ManiaProfiles.CreateHitWindows(new ManiaOptions(adjustedDifficulty.OverallDifficulty, ClassicHitWindows: classicHitWindows), !useLazer).Entries
@@ -216,13 +219,13 @@ public partial class BmsModManiaProfile : Mod, IApplicableToGameplayProfile, IAp
         }
 
         internal override double RatingWindowFor(BmsBeatmap beatmap)
-            => ManiaProfiles.CreateHitWindows(new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), ClassicHitWindows: classicHitWindows), !useLazer)
+            => ManiaProfiles.CreateHitWindows(new ManiaOptions(resolveOd(beatmap.BeatmapInfo, overallDifficulty), ClassicHitWindows: classicHitWindows), !useLazer)
                 .Entries.Single(window => window.Result == ManiaResults.GREAT).Late / 1000.0;
 
         internal override CompiledProfile Compile(BmsHitObject[] objects, KeyChart source, BmsBeatmap beatmap,
                                                   Func<IEnumerable<KeySoundMarker>> collectKeySoundMarkers)
         {
-            var options = new ManiaOptions(overallDifficulty ?? originalOd(beatmap.BeatmapInfo), drainRate ?? originalHp(beatmap.BeatmapInfo), ClockRate: clockRate, ClassicHitWindows: classicHitWindows, FrameJudgements: useLazer);
+            var options = new ManiaOptions(resolveOd(beatmap.BeatmapInfo, overallDifficulty), drainRate ?? originalHp(beatmap.BeatmapInfo), ClockRate: clockRate, ClassicHitWindows: classicHitWindows, FrameJudgements: useLazer);
             return useLazer ? ManiaProfiles.CreateLazer(source, options) : ManiaProfiles.CreateStable(source, options);
         }
 

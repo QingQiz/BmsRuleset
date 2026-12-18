@@ -100,7 +100,7 @@ internal static class BmsTestJudgements
             Time.FromMilliseconds(time), Time.FromMilliseconds(expected), Time.FromMilliseconds(time - expected));
         var configuration = processor.EngineChart.Configuration.Score;
         var state = configuration.Reduce(processor.EngineScore, new ScoreContext(judgement, null, chartFor(note).ScorePlan));
-        processor.RegisterNonConsumingJudgement(result, time, expected, new EngineResult(judgement, state, new HealthState()));
+        processor.RegisterNonConsumingJudgement(result, expected, new BmsFrameContext(time, 1) { EngineResult = new EngineResult(judgement, state, new HealthState()) });
     }
 
     internal static void ApplyTestEmptyPoor(this BmsScoreProcessor processor, double time = 0)

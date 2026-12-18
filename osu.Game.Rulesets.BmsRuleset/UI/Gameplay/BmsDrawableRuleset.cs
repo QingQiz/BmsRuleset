@@ -225,7 +225,7 @@ public partial class BmsDrawableRuleset : DrawableRuleset<BmsHitObject>
         updateJudgementAlgorithm();
 
         Overlays.Add(StageHudController);
-        ((BmsInputManager)KeyBindingInputManager).ConfigureInputMods(Mods);
+        ((BmsInputManager)KeyBindingInputManager).Configure((BmsPlayfield)Playfield, Mods);
 
         // Sample playback follows the gameplay clock to load PCM samples before their first use.
         FrameStableComponents.Add(SamplePlayback);

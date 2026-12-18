@@ -28,6 +28,9 @@ public sealed class GameplaySession : IGameplaySession
     public long? Time => session.CurrentTime;
 
     /// <inheritdoc />
+    public long? NextCompletionStep => session.NextCompletionStep;
+
+    /// <inheritdoc />
     public SessionFrame Current => frame([], [], true);
 
     public GameplaySession(Chart chart, SessionConfiguration configuration)

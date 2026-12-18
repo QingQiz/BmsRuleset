@@ -102,8 +102,22 @@ public class BmsModAutoGauge : Mod, IApplicableToHealthProcessor, IApplicableToS
         if (processor == null || !processor.TryGetTarget(out var live) || live.Model is not BmsGaugeController gauge)
             return;
 
-        // Normal is represented by AG alone, so an earlier live-population attribution must be removed.
-        var mod = BmsModGauge.CreateForType(gauge.WorstGaugeType);
+        applyResult(score, gauge.WorstGaugeType);
+    }
+
+    internal static void ApplyReplayResult(ScoreInfo score, BmsGaugeSnapshot? ending)
+    {
+        if (ending == null || !score.Mods.Any(mod => mod is BmsModAutoGauge))
+            return;
+
+        var index = ending.Gauges.GetResultLayerIndex(ending.Health);
+        applyResult(score, (BmsGaugeType)ending.Gauges.Layers[index].Type);
+    }
+
+    private static void applyResult(ScoreInfo score, BmsGaugeType type)
+    {
+        // Normal is represented by AG alone, so an earlier attribution must be removed.
+        var mod = BmsModGauge.CreateForType(type);
         var selection = score.Mods.Where(m => m is not BmsModGauge);
         score.Mods = mod == null ? [.. selection] : [.. selection, mod];
     }

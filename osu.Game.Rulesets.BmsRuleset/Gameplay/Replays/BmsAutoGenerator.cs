@@ -4,7 +4,6 @@ using System.Linq;
 using RhythmEngine.Core;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
-using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
@@ -17,18 +16,16 @@ namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 public class BmsAutoGenerator : AutoGenerator<BmsReplayFrame>
 {
     private readonly BmsEngineChart compiled;
-    private readonly bool scratchOnly;
 
-    public BmsAutoGenerator(BmsBeatmap beatmap, IReadOnlyList<Mod>? mods = null, bool scratchOnly = false)
-        : this(beatmap, new BmsEngineChart(beatmap, GameplayProfile.FromMods(mods ?? [])), scratchOnly)
+    public BmsAutoGenerator(BmsBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
+        : this(beatmap, new BmsEngineChart(beatmap, GameplayProfile.FromMods(mods ?? [])))
     {
     }
 
-    internal BmsAutoGenerator(BmsBeatmap beatmap, BmsEngineChart compiled, bool scratchOnly = false)
+    internal BmsAutoGenerator(BmsBeatmap beatmap, BmsEngineChart compiled)
         : base(beatmap)
     {
         this.compiled = compiled;
-        this.scratchOnly = scratchOnly;
     }
 
     internal readonly record struct ActionPoint(double Time, BmsAction Action, bool Press);
@@ -64,7 +61,7 @@ public class BmsAutoGenerator : AutoGenerator<BmsReplayFrame>
             var action = BmsKeyBindingConfiguration.ActionForColumn(beatmap.LayoutVariant, input.Lane);
             if (input.Control == 1 && action is { } primary)
                 action = BmsKeyBindingConfiguration.ReverseScratchAction(primary);
-            if (action is { } mapped && (!scratchOnly || BmsLayout.IsScratchColumn(input.Lane, beatmap.LayoutVariant)))
+            if (action is { } mapped)
                 yield return new ActionPoint(input.Time, mapped, input.Pressed);
         }
     }

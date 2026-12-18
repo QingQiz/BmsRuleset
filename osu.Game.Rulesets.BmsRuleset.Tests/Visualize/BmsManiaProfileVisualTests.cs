@@ -168,6 +168,7 @@ public partial class TestSceneBmsLandmineKeyboardInput
             [
                 (3000, new KeyboardKeyInput([new(Key.Z, true)])), (3300, new KeyboardKeyInput([new(Key.Z, false)])),
                 (3500, new KeyboardKeyInput([new(Key.Z, true)])), (5000, new KeyboardKeyInput([new(Key.Z, false)])),
+                (5600, new KeyboardKeyInput([new(Key.Z, true)])),
             ]);
             typeof(CustomInputManager).GetMethod("AddHandler", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(inputManager, [keyboard]);
@@ -181,11 +182,35 @@ public partial class TestSceneBmsLandmineKeyboardInput
 
         AddAssert("input recorder contains actual key transitions", () => Player.Score.Replay.Frames.Count > 4);
 
-        foreach (var time in new[] { 4000d, 3200, 0 })
+        foreach (var time in new[] { 4000d, 3200d })
         {
             moveTo(time);
             AddAssert("rewind restores score, health and profile counters", state, () => Is.EqualTo(snapshots[time]));
             AddStep("no replay handler is attached", assertNoReplay);
+        }
+
+        // The keyboard has already sent its releases. A restored hold should follow it once the clock resumes.
+        moveTo(3400);
+        AddAssert("resuming follows the actual released key", () => Playfield.Judgements.GetPressedDirections(1), () => Is.Zero);
+        moveTo(0);
+        AddAssert("returning before the press resets state", state, () => Is.EqualTo(snapshots[0]));
+        moveTo(5500);
+        AddStep("abandoned presses stay out of the archive", assertArchivedResults);
+        moveTo(5600);
+        moveTo(2999);
+        moveTo(3000);
+        AddAssert("resuming follows the still-held key", () => Playfield.Judgements.GetPressedDirections(1), () => Is.EqualTo(1));
+        moveTo(5000);
+        AddStep("release after replaying the hold", () => new KeyboardKeyInput(Key.Z, false).Apply(inputManager.CurrentState, inputManager));
+        moveTo(5500);
+        AddStep("archive includes the resumed hold", assertArchivedResults);
+
+        void assertArchivedResults()
+        {
+            var archived = BmsTestReplayArchive.RoundTrip(Player.Score);
+            var replayed = BmsReplaySimulation.Run(Playfield.Beatmap, archived.Replay, archived.ScoreInfo);
+            var live = (BmsScoreProcessor)Player.ScoreProcessor;
+            Assert.That(replayed.Judgements.Select(e => e.Result), Is.EqualTo(live.JudgementEvents.Select(e => e.Result)));
         }
 
         void moveTo(double time)

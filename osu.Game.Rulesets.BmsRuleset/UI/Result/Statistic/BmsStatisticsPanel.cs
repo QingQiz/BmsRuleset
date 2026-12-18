@@ -11,6 +11,7 @@ using osu.Framework.Input.Events;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics.Containers;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.Scoring;
@@ -33,6 +34,10 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
 
     private readonly Container content;
     private readonly Container? overview;
+    private readonly BmsResultColumns original;
+    private readonly bool allowSimulation;
+    private BmsResultProfileSelector? profileSelector;
+    private BmsResultColumns? preview;
     private CancellationTokenSource? loadCancellation;
     private BmsResultStatisticsGrid? statistics;
     private double? chartsVisibleSince;
@@ -45,10 +50,11 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
     [Resolved]
     private ScoreManager scores { get; set; } = null!;
 
-    internal BmsStatisticsPanel(bool showOverview = true)
+    internal BmsStatisticsPanel(bool showOverview = true, bool allowSimulation = false)
     {
+        this.allowSimulation = allowSimulation;
         content = new Container { Name = "Result statistics content", RelativeSizeAxes = Axes.Both };
-        InternalChild = new BmsResultColumns(
+        InternalChild = original = new BmsResultColumns(
             showOverview ? overview = new Container { RelativeSizeAxes = Axes.Both } : null,
             content);
     }
@@ -59,7 +65,13 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
     protected virtual Task<Score> LoadReplayAsync(ScoreInfo score, CancellationToken cancellationToken) =>
         BmsReplayPatcher.LoadScoreAsync(scores, score, cancellationToken);
 
-    protected virtual BmsResultOverview CreateOverview(ScoreInfo score) => new(score);
+    protected virtual BmsResultOverview CreateOverview(ScoreInfo score)
+    {
+        if (allowSimulation)
+            profileSelector = new BmsResultProfileSelector(score, score);
+
+        return new BmsResultOverview(score, selector: profileSelector);
+    }
 
     protected virtual bool RecreateOverviewOnScoreChange => true;
 
@@ -67,20 +79,92 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
     {
         var replay = await LoadReplayAsync(score, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        var workingBeatmap = Beatmaps.GetWorkingBeatmap(score.BeatmapInfo);
         return await Task.Run(() =>
         {
-            var mods = replay.ScoreInfo.Mods;
-
-            var playableBeatmap = workingBeatmap.GetPlayableBeatmap(score.Ruleset, mods, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            return BmsResultStatisticsData.Load(replay.ScoreInfo, playableBeatmap, replay.Replay, cancellationToken);
+            var workingBeatmap = Beatmaps.GetWorkingBeatmap(score.BeatmapInfo);
+            var playable = workingBeatmap.GetPlayableBeatmap(score.Ruleset, replay.ScoreInfo.Mods, cancellationToken);
+            return BmsResultStatisticsData.Load(replay.ScoreInfo, playable, replay.Replay, cancellationToken);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void selectProfile(BmsResultProfileSelector sender, IGameplayProfileMod? target, BmsReplaySource source)
+    {
+        CancelLoading();
+        if (sender.IsOriginal(target))
+        {
+            restoreOriginal();
+            return;
+        }
+
+        loadCancellation = new CancellationTokenSource();
+        _ = simulateAsync(sender, target, source, loadCancellation.Token);
+    }
+
+    private async Task simulateAsync(BmsResultProfileSelector sender, IGameplayProfileMod? target, BmsReplaySource source, CancellationToken token)
+    {
+        try
+        {
+            var (score, data) = await Task.Run(() =>
+            {
+                var beatmap = Beatmaps.GetWorkingBeatmap(source.Score.BeatmapInfo);
+                return BmsResultStatisticsData.Simulate(beatmap, source, target, token);
+            }, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            Schedule(() =>
+            {
+                if (token.IsCancellationRequested)
+                    return;
+
+                var selector = new BmsResultProfileSelector(Score.Value!, score) { Selected = sender.Selected };
+                var grid = new BmsResultStatisticsGrid(GameplayProfile.FromMods(score.Mods));
+                grid.SetData(data);
+                var columns = new BmsResultColumns(new BmsResultOverview(score, selector: selector), grid);
+                LoadComponentAsync(columns, loaded =>
+                {
+                    // Keep the original charts and filters intact for an immediate return to the saved result.
+                    if (preview != null)
+                        RemoveInternal(preview, true);
+                    else
+                    {
+                        if (overview?.Child is BmsResultOverview saved)
+                            saved.AccuracyCircle?.FinishIntro();
+                        original.Hide();
+                    }
+
+                    AddInternal(preview = loaded);
+                }, token);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            BmsLogger.Error(exception, "Failed to simulate BMS replay with another profile.");
+            Schedule(() =>
+            {
+                if (!token.IsCancellationRequested)
+                    sender.SetReady(failed: true);
+            });
+        }
+    }
+
+    private void restoreOriginal()
+    {
+        if (preview == null)
+            return;
+
+        RemoveInternal(preview, true);
+        preview = null;
+        original.Show();
+        profileSelector!.SetReady();
     }
 
     private void populate(ValueChangedEvent<ScoreInfo?> change)
     {
         CancelLoading();
+        restoreOriginal();
+        profileSelector = null;
         content.Clear();
         statistics = null;
 
@@ -121,6 +205,12 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
                 if (data != null)
                 {
                     statistics!.SetData(data);
+                    if (profileSelector != null && data.ReplaySource is { } source)
+                    {
+                        profileSelector.Selected = (sender, target) => selectProfile(sender, target, source);
+                        profileSelector.SetReady();
+                    }
+
                     StatisticsLoaded?.Invoke(data.HitEvents);
                 }
                 else

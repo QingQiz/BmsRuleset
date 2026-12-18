@@ -17,11 +17,15 @@ public readonly record struct ReplayInputFrame(double Time, ImmutableArray<Input
 /// <param name="resumeTime">Previously delivered cursor in milliseconds, or null for a fresh attempt. A cursor's idle step has already run.</param>
 public sealed class ReplaySimulation(IEnumerable<ReplayInputFrame> frames, double startTime, ReplayCadence? cadence, bool complete, double? resumeTime = null)
 {
-    /// <summary>The observer receives the unrounded song time in milliseconds and historical deltas, including a separate terminal settlement.</summary>
-    public void AdvanceTo(IGameplaySession session, double targetTime, Action<double, SessionFrame> observe,
+    /// <summary>
+    /// Simulates through the target song time in milliseconds, including terminal settlement at the end of a recording.
+    /// A null target rejudges a full play under the session's rules, letting held inputs and timers settle naturally after the last batch.
+    /// The observer receives the unrounded time in milliseconds and each historical delta.
+    /// </summary>
+    public void AdvanceTo(IGameplaySession session, double? targetTime, Action<double, SessionFrame> observe,
                           CancellationToken cancellationToken = default)
     {
-        if (!double.IsFinite(targetTime) || (resumeTime is { } cursor && (!double.IsFinite(cursor) || cursor > targetTime)))
+        if ((targetTime.HasValue && !double.IsFinite(targetTime.Value)) || (resumeTime is { } cursor && (!double.IsFinite(cursor) || cursor > targetTime)))
             throw new ArgumentOutOfRangeException(nameof(targetTime));
         if (!double.IsFinite(startTime))
             throw new ArgumentOutOfRangeException(nameof(startTime));
@@ -31,7 +35,8 @@ public sealed class ReplaySimulation(IEnumerable<ReplayInputFrame> frames, doubl
         cancellationToken.ThrowIfCancellationRequested();
         using var iterator = frames.GetEnumerator();
         var available = iterator.MoveNext();
-        var time = resumeTime ?? Math.Min(targetTime, cadence?.StartTime ?? startTime);
+        var limit = targetTime ?? double.PositiveInfinity;
+        var time = resumeTime ?? Math.Min(limit, cadence?.StartTime ?? startTime);
         var idle = cadence?.NextIdleTimeAfter(resumeTime ?? double.NegativeInfinity) ?? double.PositiveInfinity;
         var inputs = new List<InputEvent>();
 
@@ -64,15 +69,33 @@ public sealed class ReplaySimulation(IEnumerable<ReplayInputFrame> frames, doubl
                     throw new ArgumentOutOfRangeException(nameof(cadence), "The replay interval cannot advance this clock.");
             }
 
+            if (!available && targetTime == null)
+            {
+                // Keep the original cadence and its clock checks for frame-based profiles.
+                if (cadence.HasValue && session.NextCompletionStep.HasValue)
+                {
+                    time = idle;
+                    continue;
+                }
+
+                while (session.NextCompletionStep is { } pending)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    observe(Time.ToMilliseconds(pending), session.AdvanceFrame(pending));
+                }
+
+                return;
+            }
+
             // A recording may end with an active hold, well before the end of the song.
             if (complete && delivered && !available)
                 observe(time, session.EndAt(tick));
 
             var next = available ? iterator.Current.Time : double.PositiveInfinity;
-            if (time == targetTime && next > time)
+            if (time == limit && next > time)
                 return;
 
-            time = Math.Min(Math.Min(next, idle), targetTime);
+            time = Math.Min(Math.Min(next, idle), limit);
         }
     }
 }

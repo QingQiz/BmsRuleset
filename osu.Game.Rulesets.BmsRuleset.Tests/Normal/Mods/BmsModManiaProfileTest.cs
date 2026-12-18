@@ -130,6 +130,8 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             {
                 Assert.That(mod.UseLazer.Value, Is.True);
                 Assert.That(adjusted.OverallDifficulty, Is.EqualTo(expectedOd).Within(0.0001));
+                Assert.That(((IGameplayProfileMod)mod).GetProfileSummary(source.BeatmapInfo).ToString(),
+                    Is.EqualTo(BmsStrings.ManiaProfileSummary(BmsStrings.ManiaLazer, (float)expectedOd).ToString()));
                 Assert.That(adjusted.DrainRate, Is.EqualTo(expectedHp).Within(0.0001));
                 Assert.That(chart.TimingFor(chart.Objects[0]).HeadWindows.Entries, Is.EqualTo(expectedTiming.HeadWindows.Entries));
                 Assert.That(mod.OverallDifficulty.Value, Is.EqualTo(od));

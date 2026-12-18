@@ -52,6 +52,9 @@ public interface IGameplaySession
     /// <summary>Processed song time in microseconds, or null before the first advance.</summary>
     long? Time { get; }
 
+    /// <summary>Next passive completion step in microseconds, or null if complete or no further step is scheduled. Frame-based sessions still require their idle cadence.</summary>
+    long? NextCompletionStep { get; }
+
     /// <summary>Full presentation snapshot at the current time with an empty transition list.</summary>
     SessionFrame Current { get; }
 

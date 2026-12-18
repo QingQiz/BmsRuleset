@@ -47,7 +47,7 @@ internal sealed class BmsProcessorJudgementOutput(BmsScoreProcessor score, BmsHe
     public void ApplyNonConsumingResult(BmsHitObject note, HitResult result, in BmsFrameContext frame)
     {
         var engineResult = frame.EngineResult!;
-        score.RegisterNonConsumingJudgement(result, frame.SimulationTime, note.StartTime, engineResult);
+        score.RegisterNonConsumingJudgement(result, note.StartTime, frame);
         health.ApplyEngineTick(engineResult);
         recordGauge(frame.SimulationTime);
     }

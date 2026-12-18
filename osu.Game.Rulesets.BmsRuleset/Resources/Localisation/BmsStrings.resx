@@ -30,6 +30,21 @@
   <data name="result_timing_release" xml:space="preserve"><value>Toggle release timings</value></data>
   <data name="result_statistics_require_replay" xml:space="preserve"><value>Watch the replay to view detailed statistics.</value></data>
   <data name="result_statistics_unavailable" xml:space="preserve"><value>Statistics could not be loaded.</value></data>
+  <data name="result_profile_bms" xml:space="preserve"><value>BMS</value></data>
+  <data name="result_simulate" xml:space="preserve"><value>Simulate replay</value></data>
+  <data name="result_original" xml:space="preserve"><value>Original score</value></data>
+  <data name="result_restore" xml:space="preserve"><value>Restore original score</value></data>
+  <data name="result_simulated_profile" xml:space="preserve"><value>Simulated · {0}</value></data>
+  <data name="result_simulated_score" xml:space="preserve"><value>Simulated score</value></data>
+  <data name="result_simulating" xml:space="preserve"><value>Simulating…</value></data>
+  <data name="result_simulation_requires_replay" xml:space="preserve"><value>A complete replay is required to simulate other profiles.</value></data>
+  <data name="result_simulation_failed" xml:space="preserve"><value>Simulation failed. Choose a profile to try again.</value></data>
+  <data name="lr2_beta3" xml:space="preserve"><value>LR2 beta3</value></data>
+  <data name="lr2_oraja" xml:space="preserve"><value>LR2oraja</value></data>
+  <data name="mania_lazer" xml:space="preserve"><value>lazer</value></data>
+  <data name="mania_stable" xml:space="preserve"><value>stable</value></data>
+  <data name="mania_profile_summary" xml:space="preserve"><value>{0} · {1} {2:0.##}</value></data>
+  <data name="malody_profile_summary" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="result_performance" xml:space="preserve"><value>Performance</value></data>
   <data name="result_accuracy" xml:space="preserve"><value>ACCURACY</value></data>
   <data name="result_combo" xml:space="preserve"><value>COMBO</value></data>

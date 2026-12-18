@@ -176,7 +176,7 @@ public static class MalodyProfile
             },
             Configuration = preset.Configuration with
             {
-                IsComplete = ProfileSupport.CompleteAfter(source.EndTime),
+                EarliestCompletionTime = source.EndTime,
                 KeySounds = KeySoundPolicy.FirstOf(KeySoundPolicies.JudgedPress(), KeySoundPolicies.HoldPress(),
                     KeySoundPolicies.PassedOrFirst(preset.Chart, markers)),
             },

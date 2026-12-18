@@ -29,7 +29,6 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 
 internal partial class BmsResultComparisonPopover : OsuPopover
 {
-    private static readonly HitResult[] results = [HitResult.Perfect, HitResult.Great, HitResult.Good, HitResult.Ok, HitResult.Meh, HitResult.Miss];
     private readonly ScoreInfo score;
     private readonly Container comparison;
     private CancellationTokenSource? cancellation;
@@ -182,10 +181,11 @@ internal partial class BmsResultComparisonPopover : OsuPopover
         };
 
         // All judgement counts must share a denominator so lengths remain comparable across categories and scores.
+        var results = profile.DisplayJudgements.ToArray();
         var judgementMaximum = results.Max(result => Math.Max(score.Statistics.GetValueOrDefault(result), best.Statistics.GetValueOrDefault(result)));
         foreach (var result in results)
         {
-            // Missing historical statistics are unknown, rather than six zero-count judgements.
+            // Keep missing historical statistics distinct from a recorded zero.
             int? currentCount = score.Statistics.Count > 0 ? score.Statistics.GetValueOrDefault(result) : null;
             int? bestCount = best.Statistics.Count > 0 ? best.Statistics.GetValueOrDefault(result) : null;
             rows.Add(new BmsResultComparisonRow(profile.JudgementLabel(result), currentCount, bestCount,

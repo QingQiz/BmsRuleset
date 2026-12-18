@@ -42,11 +42,10 @@ public static class Lr2Beta3Profile
 
         var layer = new BmsGaugeLayer(BmsGauge.Normal, CreateGaugeProfile(Lr2Beta3Gauge.Normal));
         var health = BmsGaugeHealth.Create(source, layer, total, source.Notes.Length, family, fullGaugeOpportunities);
-        return compile(source, rank, gameplay_descriptor, health, ProfileSupport.CompleteAfter(source.EndTime));
+        return compile(source, rank, gameplay_descriptor, health, source.EndTime);
     }
 
-    private static CompiledProfile compile(KeyChart source, BmsRank rank, ProfileDescriptor profile, HealthConfiguration health,
-                                           Func<SessionCompletionContext, bool>? isComplete)
+    private static CompiledProfile compile(KeyChart source, BmsRank rank, ProfileDescriptor profile, HealthConfiguration health, long? earliestCompletionTime)
     {
         var tap = new Lr2Beta3NoteRule(GetTiming(rank, false));
         var hold = new Lr2Beta3NoteRule(GetTiming(rank, true));
@@ -78,8 +77,9 @@ public static class Lr2Beta3Profile
                 .. shared, .. context.Candidates.Where(c => !c.Shared && (shared.IsEmpty || Math.Abs(c.Offset) <= 200_000))
                     .OrderBy(c => c.Priority).ThenBy(c => c.StartTime).ThenBy(c => c.NoteIndex).Take(1),
             ];
-        }, isComplete)
+        })
         {
+            EarliestCompletionTime = earliestCompletionTime,
             KeySounds = KeySoundPolicies.Lr2,
             Autoplay = static (compiled, _) => Autoplay.PlanByLane(compiled, Autoplay.JudgementTimes,
                 static note => note.EndTime > note.StartTime, static (_, tail, _) => tail),

@@ -383,6 +383,36 @@ public static class BmsStrings
 
     public static LocalisableString ResultStatisticsUnavailable => get("result_statistics_unavailable");
 
+    public static LocalisableString ResultProfileBms => get("result_profile_bms");
+
+    public static LocalisableString ResultSimulate => get("result_simulate");
+
+    public static LocalisableString ResultOriginal => get("result_original");
+
+    public static LocalisableString ResultRestore => get("result_restore");
+
+    public static LocalisableString ResultSimulatedProfile(LocalisableString name) => get("result_simulated_profile", name);
+
+    public static LocalisableString ResultSimulatedScore => get("result_simulated_score");
+
+    public static LocalisableString ResultSimulating => get("result_simulating");
+
+    public static LocalisableString ResultSimulationRequiresReplay => get("result_simulation_requires_replay");
+
+    public static LocalisableString ResultSimulationFailed => get("result_simulation_failed");
+
+    public static LocalisableString Lr2Beta3 => get("lr2_beta3");
+
+    public static LocalisableString Lr2Oraja => get("lr2_oraja");
+
+    public static LocalisableString ManiaLazer => get("mania_lazer");
+
+    public static LocalisableString ManiaStable => get("mania_stable");
+
+    public static LocalisableString ManiaProfileSummary(LocalisableString client, float od) => get("mania_profile_summary", client, DifficultyAttributeAcronym("od"), od);
+
+    public static LocalisableString MalodyProfileSummary(LocalisableString client, LocalisableString judge) => get("malody_profile_summary", client, judge);
+
     public static LocalisableString ResultPerformance => get("result_performance");
 
     public static LocalisableString ResultAccuracy => get("result_accuracy");

@@ -23,6 +23,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Randomisation;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
@@ -62,7 +63,7 @@ public class BmsReplaySimulationTest
         var engine = new BmsJudgementEngine(score.EngineChart, _ => output, health.CreateEngineHealth, publish);
         var replay = createReplay(new BmsReplayFrame(1000, BmsAction.Key1), new BmsReplayFrame(1010),
             new BmsReplayFrame(2030, BmsAction.Key2), new BmsReplayFrame(3000));
-        BmsReplaySimulation.AdvanceTo(beatmap, replay, mods, engine, 3000, null);
+        BmsReplaySimulation.AdvanceTo(beatmap, new BmsReplayInput(replay), mods, engine, 3000, null);
         var saved = new ScoreInfo { Ruleset = new BmsRuleset().RulesetInfo, Mods = mods };
         score.PopulateScore(saved);
         var profile = GameplayProfile.FromMods(saved.Mods);
@@ -348,8 +349,8 @@ public class BmsReplaySimulationTest
 
         engine.QueueInput(firstFrame.Time, first.Column, true, false);
         engine.ProcessFrame(new BmsFrameContext(firstFrame.Time, 1), 0);
-        BmsReplaySimulation.AdvanceTo(beatmap, replay, mods, engine, 1500, _ => { },
-            resume: new BmsReplayPosition(firstFrame.Time, firstFrame), orderedFrames: handler.OrderedCompleteFrames);
+        BmsReplaySimulation.AdvanceTo(beatmap, new BmsReplayInput(replay, handler.OrderedCompleteFrames), mods, engine, 1500, null,
+            resume: new BmsReplayPosition(firstFrame.Time, firstFrame));
 
         Assert.That(output.MainResults, Is.EqualTo(2));
         Assert.That(output.GetMainResult(second).Type, Is.EqualTo(HitResult.Perfect));
@@ -458,6 +459,138 @@ public class BmsReplaySimulationTest
         Assert.That(source.TotalScore, Is.EqualTo(123456));
         Assert.That(source.MaxCombo, Is.EqualTo(17));
         Assert.That(source.Statistics[HitResult.Great], Is.EqualTo(42));
+    }
+
+    [Test]
+    public void ProfilePreviewRestoresNativeChartAndPreservesOriginalSettings()
+    {
+        var ruleset = new BmsRuleset().RulesetInfo;
+        var decoded = BmsBeatmapDecoder.DecodeBytes("#BPM 120\n#LNMODE 2\n#00151:0101\n#00211:01"u8.ToArray());
+        decoded.BeatmapInfo.Ruleset = ruleset;
+        var working = new TestWorkingBeatmap(decoded);
+        var original = new BmsModLr2 { UseOriginal = { Value = true } };
+        var rate = new BmsModDoubleTime { SpeedChange = { Value = 1.2 } };
+        var replay = new Score
+        {
+            ScoreInfo = new ScoreInfo(decoded.BeatmapInfo, ruleset) { Mods = [original, rate] },
+            Replay = createReplay(new BmsReplayFrame(2000, BmsAction.Key1), new BmsReplayFrame(3000),
+                new BmsReplayFrame(4000, BmsAction.Key1), new BmsReplayFrame(4500)),
+        };
+        var (preview, data) = BmsResultStatisticsData.Simulate(working, loadSource(working, replay), null, CancellationToken.None);
+        Assert.That(preview.Mods.Single(), Is.TypeOf<BmsModDoubleTime>().And.Not.SameAs(rate));
+        Assert.That(((BmsModDoubleTime)preview.Mods.Single()).SpeedChange.Value, Is.EqualTo(1.2).Within(1e-6));
+        Assert.That(preview.MaximumStatistics[HitResult.Perfect], Is.EqualTo(3));
+        Assert.That(preview.Statistics[HitResult.Perfect], Is.EqualTo(3));
+        Assert.That(preview.HitEvents.Select(hit => hit.Result), Is.EqualTo([HitResult.Perfect, HitResult.Perfect, HitResult.Perfect]));
+        Assert.That(data.HitEvents.Select(hit => hit.TimeOffset), Is.EqualTo([0d, 0d, 0d]));
+        Assert.That(replay.ScoreInfo.Mods, Is.EqualTo(new Mod[] { original, rate }));
+        Assert.That(original.UseOriginal.Value, Is.True);
+    }
+
+    [Test]
+    public void ProfilePreviewUsesFailedOutcomeAndRecalculatesAutoGaugeTier()
+    {
+        var ruleset = new BmsRuleset().RulesetInfo;
+        var decoded = BmsBeatmapDecoder.DecodeBytes("#BPM 120\n#00111:0101010101010101010101010101010101010101010101010101010101010101"u8.ToArray());
+        decoded.BeatmapInfo.Ruleset = ruleset;
+        var replay = new Score
+        {
+            ScoreInfo = new ScoreInfo(decoded.BeatmapInfo, ruleset)
+            {
+                Mods = [new BmsModLr2 { UseOriginal = { Value = true } }, new BmsModAutoGauge(), new BmsModEasyGauge()],
+                Passed = false,
+                Rank = ScoreRank.F,
+            },
+            Replay = createReplay(new BmsReplayFrame(0), new BmsReplayFrame(5000)),
+        };
+        var working = new TestWorkingBeatmap(decoded);
+        var (preview, _) = BmsResultStatisticsData.Simulate(working, loadSource(working, replay), null, CancellationToken.None);
+        Assert.That(preview.Passed, Is.False);
+        Assert.That(preview.Rank, Is.EqualTo(ScoreRank.F));
+        Assert.That(preview.Statistics[HitResult.Meh], Is.EqualTo(32));
+        Assert.That(preview.Mods.OfType<BmsModGauge>().Single(), Is.TypeOf<BmsModAssistEasyGauge>());
+        Assert.That(replay.ScoreInfo.Mods.OfType<BmsModGauge>().Single(), Is.TypeOf<BmsModEasyGauge>());
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ProfilePreviewOnlySettlesPastRecordingEndForFinishedCharts(bool finished)
+    {
+        var ruleset = new BmsRuleset().RulesetInfo;
+        var decoded = BmsBeatmapDecoder.DecodeBytes("#PLAYER 1\n#BPM 120\n#00111:01010101\n#003D1:0A"u8.ToArray());
+        decoded.BeatmapInfo.Ruleset = ruleset;
+        var working = new TestWorkingBeatmap(decoded);
+        // Mania removes the trailing mine. A persisted score also defaults to Passed even for an aborted attempt.
+        var replay = new Score
+        {
+            ScoreInfo = new ScoreInfo(decoded.BeatmapInfo, ruleset) { Mods = [new BmsModManiaProfile()], Rank = finished ? ScoreRank.X : ScoreRank.F },
+            Replay = createReplay(new BmsReplayFrame(2000, BmsAction.Key1), new BmsReplayFrame(2050)),
+        };
+        if (finished)
+        {
+            for (var time = 2500; time <= 3500; time += 500)
+            {
+                replay.Replay.Frames.Add(new BmsReplayFrame(time, BmsAction.Key1));
+                replay.Replay.Frames.Add(new BmsReplayFrame(time + 50));
+            }
+        }
+
+        replay.Replay.Frames.Add(new BmsReplayFrame(finished ? 4550 : 2150));
+        var source = loadSource(working, replay);
+        var (preview, _) = BmsResultStatisticsData.Simulate(working, source, null, default);
+        Assert.That(preview.Passed, Is.EqualTo(finished));
+        Assert.That(preview.Rank, Is.EqualTo(finished ? ScoreRank.X : ScoreRank.F));
+        Assert.That(preview.MaximumStatistics[HitResult.Perfect], Is.EqualTo(4));
+        Assert.That(preview.Statistics[HitResult.Perfect], Is.EqualTo(finished ? 4 : 1));
+        Assert.That(preview.Statistics.GetValueOrDefault(HitResult.Meh), Is.Zero);
+    }
+
+    [Test]
+    public void ProfilePreviewRejectsAnEmptyConversion()
+    {
+        var ruleset = new BmsRuleset().RulesetInfo;
+        var decoded = BmsBeatmapDecoder.DecodeBytes("#PLAYER 1\n#BPM 120\n#001D1:0A"u8.ToArray());
+        decoded.BeatmapInfo.Ruleset = ruleset;
+        var working = new TestWorkingBeatmap(decoded);
+        var replay = new Score
+        {
+            ScoreInfo = new ScoreInfo(decoded.BeatmapInfo, ruleset),
+            Replay = createReplay(new BmsReplayFrame(0), new BmsReplayFrame(3000)),
+        };
+        var source = loadSource(working, replay);
+        Assert.Throws<InvalidOperationException>(() => BmsResultStatisticsData.Simulate(working, source, new BmsModManiaProfile(), default));
+    }
+
+    [Test]
+    public void ProfilePreviewUsesRecordedBranchAndLaneMappingForEachTarget()
+    {
+        var ruleset = new BmsRuleset().RulesetInfo;
+        var decoded = BmsBeatmapDecoder.DecodeBytes("#BPM 120\n#RANDOM 2\n#IF 1\n#00111:01\n#ENDIF\n#IF 2\n#00112:0101\n#00215:01\n#ENDIF\n#ENDRANDOM"u8.ToArray());
+        decoded.BeatmapInfo.Ruleset = ruleset;
+        var working = new TestWorkingBeatmap(decoded);
+        var branch = new BmsModBranchReplay { Decisions = { Value = "2:2" } };
+        var random = new BmsModLaneRandom { Seed = { Value = 413 } };
+        var score = new ScoreInfo(decoded.BeatmapInfo, ruleset) { Mods = [branch, random, new BmsModHardGauge()] };
+        var playable = (BmsBeatmap)working.GetPlayableBeatmap(ruleset, score.Mods);
+        var replay = new BmsAutoGenerator(playable, score.Mods).Generate();
+        replay.Frames.Add(new BmsReplayFrame(5000));
+        var source = BmsResultStatisticsData.Load(score, playable, replay, default)!.ReplaySource!;
+
+        var (mania, _) = BmsResultStatisticsData.Simulate(working, source, new BmsModManiaProfile(), default);
+        var (lr2, _) = BmsResultStatisticsData.Simulate(working, source, new BmsModLr2(), default);
+        Assert.That(mania.Statistics[HitResult.Perfect], Is.EqualTo(3));
+        Assert.That(mania.Mods.OfType<BmsModHardGauge>(), Is.Empty);
+        Assert.That(lr2.Statistics[HitResult.Perfect], Is.EqualTo(3));
+        Assert.That(lr2.Mods.OfType<BmsModHardGauge>(), Has.Exactly(1).Items);
+        Assert.That(lr2.Mods.OfType<BmsModBranchReplay>().Single().Decisions.Value, Is.EqualTo("2:2"));
+        Assert.That(lr2.Mods.OfType<BmsModLaneRandom>().Single().Seed.Value, Is.EqualTo(413));
+    }
+
+    private static BmsReplaySource loadSource(TestWorkingBeatmap working, Score replay)
+    {
+        var score = replay.ScoreInfo;
+        var playable = working.GetPlayableBeatmap(score.Ruleset, score.Mods);
+        return BmsResultStatisticsData.Load(score, playable, replay.Replay, default)!.ReplaySource!;
     }
 
     [Test]

@@ -7,6 +7,7 @@ using RhythmEngine.Hosting;
 using RhythmEngine.Profiles.Common;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
+using osu.Game.Rulesets.BmsRuleset.IO.Input;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 
@@ -69,6 +70,15 @@ internal sealed class BmsJudgementEngine
     internal void QueueInput(double time, int column, bool down, bool reverseScratch)
         => pendingInputs.Add(new InputEvent(Time.FromMilliseconds(time), column, down, reverseScratch ? 1 : 0));
 
+    internal bool QueueAction(double time, BmsAction action, bool down)
+    {
+        if (BmsKeyBindingConfiguration.ActionToColumn(action, Compiled.Layout) is not { } column)
+            return false;
+
+        QueueInput(time, column, down, BmsKeyBindingConfiguration.IsReverseScratch(action));
+        return true;
+    }
+
     internal void ProcessFrame(in BmsFrameContext frame, double elapsed, BmsJudgementAlgorithm? algorithm = BmsJudgementAlgorithm.Combo)
     {
         if (processing) throw new InvalidOperationException("Result observers cannot recursively process a frame.");
@@ -104,7 +114,7 @@ internal sealed class BmsJudgementEngine
         publishFrame(ended, frame, null);
     }
 
-    internal void AdvanceReplay(ReplaySimulation replay, double targetTime, BmsJudgementAlgorithm algorithm,
+    internal void AdvanceReplay(ReplaySimulation replay, double? targetTime, BmsJudgementAlgorithm algorithm,
                                 Func<double, BmsFrameContext> frameAt, CancellationToken cancellationToken)
     {
         if (processing) throw new InvalidOperationException("Result observers cannot recursively process a frame.");

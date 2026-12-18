@@ -9,6 +9,21 @@
   <data name="mania_use_lazer_description" xml:space="preserve"><value>关闭后使用 stable 规则。</value></data>
   <data name="result_statistics_require_replay" xml:space="preserve"><value>观看回放后可查看详细统计。</value></data>
   <data name="result_statistics_unavailable" xml:space="preserve"><value>无法加载统计数据。</value></data>
+  <data name="result_profile_bms" xml:space="preserve"><value>BMS</value></data>
+  <data name="result_simulate" xml:space="preserve"><value>用回放模拟判定</value></data>
+  <data name="result_original" xml:space="preserve"><value>原始成绩</value></data>
+  <data name="result_restore" xml:space="preserve"><value>恢复原始成绩</value></data>
+  <data name="result_simulated_profile" xml:space="preserve"><value>模拟 · {0}</value></data>
+  <data name="result_simulated_score" xml:space="preserve"><value>模拟成绩</value></data>
+  <data name="result_simulating" xml:space="preserve"><value>模拟中…</value></data>
+  <data name="result_simulation_requires_replay" xml:space="preserve"><value>需要完整回放才能模拟其他判定规则。</value></data>
+  <data name="result_simulation_failed" xml:space="preserve"><value>模拟失败，请重新选择判定规则。</value></data>
+  <data name="lr2_beta3" xml:space="preserve"><value>LR2 beta3</value></data>
+  <data name="lr2_oraja" xml:space="preserve"><value>LR2oraja</value></data>
+  <data name="mania_lazer" xml:space="preserve"><value>lazer</value></data>
+  <data name="mania_stable" xml:space="preserve"><value>stable</value></data>
+  <data name="mania_profile_summary" xml:space="preserve"><value>{0} · {1} {2:0.##}</value></data>
+  <data name="malody_profile_summary" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="result_performance" xml:space="preserve"><value>成绩</value></data>
   <data name="result_accuracy" xml:space="preserve"><value>准确率</value></data>
   <data name="result_combo" xml:space="preserve"><value>连击</value></data>

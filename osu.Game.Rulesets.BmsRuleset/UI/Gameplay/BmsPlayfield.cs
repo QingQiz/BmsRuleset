@@ -244,32 +244,13 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
                 return true;
         }
 
-        var column = BmsKeyBindingConfiguration.ActionToColumn(e.Action, LayoutVariant);
-
-        if (column == null || column.Value >= TotalColumns)
-            return false;
-
-        Judgements.QueueInput(Time.Current, column.Value, true, BmsKeyBindingConfiguration.IsReverseScratch(e.Action));
-        return true;
+        return Judgements.QueueAction(Time.Current, e.Action, true);
     }
 
     public void OnReleased(KeyBindingReleaseEvent<BmsAction> e)
     {
-        if (restoringReplayInput) return;
-
-        switch (e.Action)
-        {
-            case BmsAction.IncreaseScrollSpeed:
-            case BmsAction.DecreaseScrollSpeed:
-                return;
-        }
-
-        var column = BmsKeyBindingConfiguration.ActionToColumn(e.Action, LayoutVariant);
-
-        if (column == null || column.Value >= TotalColumns)
-            return;
-
-        Judgements.QueueInput(Time.Current, column.Value, false, BmsKeyBindingConfiguration.IsReverseScratch(e.Action));
+        if (!restoringReplayInput)
+            Judgements.QueueAction(Time.Current, e.Action, false);
     }
 
     private void processJudgementFrame()
@@ -509,7 +490,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
     internal void RegisterNonConsumingJudgement(HitResult type, double expectedTime, in BmsFrameContext frame)
     {
         var engineResult = frame.EngineResult!;
-        scoreProcessor?.RegisterNonConsumingJudgement(type, frame.SimulationTime, expectedTime, engineResult);
+        scoreProcessor?.RegisterNonConsumingJudgement(type, expectedTime, frame);
         ApplyEngineResult(engineResult);
         requestJudgementDisplay(type, engineResult.Event);
     }

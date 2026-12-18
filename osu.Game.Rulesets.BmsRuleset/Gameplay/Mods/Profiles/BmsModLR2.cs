@@ -18,7 +18,7 @@ using osu.Game.Rulesets.Mods;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 
-public partial class BmsModLr2 : Mod, IApplicableToGameplayProfile,
+public partial class BmsModLr2 : Mod, IGameplayProfileMod,
                          IApplicableAfterBeatmapConversion, IApplicableToScoreSelection,
                          IApplicableToDifficulty, IScoreSelectionRule, IRequiresStandardLongNotes
 {
@@ -34,6 +34,9 @@ public partial class BmsModLr2 : Mod, IApplicableToGameplayProfile,
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.Lr2UseOriginal), nameof(BmsStrings.Lr2UseOriginalDescription))]
     public BindableBool UseOriginal { get; } = new();
+
+    LocalisableString IGameplayProfileMod.GetProfileSummary(IBeatmapInfo beatmapInfo)
+        => UseOriginal.Value ? BmsStrings.Lr2Beta3 : BmsStrings.Lr2Oraja;
 
     public override Type[] IncompatibleMods => UseOriginal.Value
         ? [typeof(BmsModChargeNote), typeof(BmsModHellChargeNote), typeof(BmsModNoBad), typeof(BmsModNoGood), typeof(BmsModNoGreat),

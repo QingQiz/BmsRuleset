@@ -5,6 +5,7 @@ using NUnit.Framework;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
@@ -103,15 +104,35 @@ public class BmsAutoScratchActionsTest
     [TestCase(BmsLayoutVariant.Bme7KDouble, 15, BmsAction.P2Scratch)]
     [TestCase(BmsLayoutVariant.Bme7K2P, 0, BmsAction.Scratch)]
     [TestCase(BmsLayoutVariant.Bms5KDouble, 11, BmsAction.P2Scratch)]
-    public void OnlyScratchColumnsProduceActions(BmsLayoutVariant layout, int secondScratch, BmsAction expected)
+    [TestCase(BmsLayoutVariant.Keyboard24K, 24, BmsAction.KeyboardKey25)]
+    [TestCase(BmsLayoutVariant.Keyboard24K, 25, BmsAction.KeyboardKey26)]
+    [TestCase(BmsLayoutVariant.Keyboard24KDouble, 50, BmsAction.KeyboardKey51)]
+    [TestCase(BmsLayoutVariant.Keyboard24KDouble, 51, BmsAction.KeyboardKey52)]
+    public void OnlyScratchColumnsProduceActions(BmsLayoutVariant layout, int column, BmsAction expected)
     {
         var producer = create([
-            new BmsNote { StartTime = 1000, Column = secondScratch },
+            new BmsNote { StartTime = 1000, Column = column },
             new BmsNote { StartTime = 1000, Column = 1 },
-            new BmsLandmine { StartTime = 1200, Column = secondScratch },
+            new BmsLandmine { StartTime = 1200, Column = column },
         ], layout: layout);
+        var input = (IBmsActionProducer)producer.Mod;
+        Assert.That(input.AllowPhysicalAction(expected), Is.False);
+        Assert.That(input.AllowPhysicalAction(BmsKeyBindingConfiguration.ActionForColumn(layout, 1)!.Value), Is.True);
         Assert.That(drain(producer, 1000), Is.EqualTo(new[] { new ActionChange(expected, true) }));
         Assert.That(drain(producer, 2000), Is.EqualTo(new[] { new ActionChange(expected, false) }));
+    }
+
+    [TestCase(26)]
+    [TestCase(52)]
+    [TestCase(64)]
+    public void GenericKeyboardKeepsPhysicalPitchBendKeys(int keys)
+    {
+        var columns = new[] { 24, 25, 50, 51 }.Where(column => column < keys).ToArray();
+        var producer = create([.. columns.Select(column => new BmsNote { StartTime = 1000, Column = column })],
+            layout: BmsLayout.GenericLayout(keys));
+        var input = (IBmsActionProducer)producer.Mod;
+        Assert.That(columns.All(column => input.AllowPhysicalAction(BmsAction.KeyboardKey1 + column)), Is.True);
+        Assert.That(drain(producer, 2000), Is.Empty);
     }
 
     [TestCase(BmsLayoutVariant.Popn9K)]

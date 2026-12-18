@@ -57,7 +57,7 @@ public enum BmsMalodyJudge
     Expert = MalodyJudge.Expert,
 }
 
-public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IApplicableAfterBeatmapConversion, IApplicableToDifficulty,
+public sealed class BmsModMalodyProfile : Mod, IGameplayProfileMod, IApplicableAfterBeatmapConversion, IApplicableToDifficulty,
                                             IApplicableToScoreSelection, IScoreSelectionRule, IRequiresStandardLongNotes
 {
     public override string Name => BmsStrings.ModMalodyProfileName.ToString();
@@ -75,6 +75,9 @@ public sealed class BmsModMalodyProfile : Mod, IApplicableToGameplayProfile, IAp
 
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.MalodyJudge), nameof(BmsStrings.MalodyJudgeDescription))]
     public Bindable<BmsMalodyJudge> Judge { get; } = new(BmsMalodyJudge.Climber);
+
+    LocalisableString IGameplayProfileMod.GetProfileSummary(IBeatmapInfo beatmapInfo)
+        => BmsStrings.MalodyProfileSummary(Client.Value.GetLocalisableDescription(), Judge.Value.GetLocalisableDescription());
 
     public override Type[] IncompatibleMods =>
     [

@@ -129,14 +129,18 @@ public record HealthConfiguration(
 /// <param name="Score">Initial score, score reducer and chart score calculation.</param>
 /// <param name="Health">Initial health, health reducer and outcome rule.</param>
 /// <param name="SelectCandidates">Chooses the notes that receive an input and the order in which they receive it.</param>
-/// <param name="IsComplete">Optional profile-specific completion rule. Null completes the session when all notes have retired.</param>
 public sealed record SessionConfiguration(
     string ProfileId,
     ScoreConfiguration Score,
     HealthConfiguration Health,
-    Func<InputArbitrationContext, ImmutableArray<InputCandidate>> SelectCandidates,
-    Func<SessionCompletionContext, bool>? IsComplete = null)
+    Func<InputArbitrationContext, ImmutableArray<InputCandidate>> SelectCandidates)
 {
+    /// <summary>Earliest completion time in song-clock microseconds, or null for a session with no time gate.</summary>
+    internal long? EarliestCompletionTime { get; init; }
+
+    /// <summary>Completion rule evaluated once the time gate is met. When null, all notes must have retired.</summary>
+    internal Func<ScoreState, ScorePlan, bool>? IsComplete { get; init; }
+
     /// <summary>Optional policy for gameplay sample dispatch and per-lane sample memory.</summary>
     public KeySoundPolicy? KeySounds { get; init; }
 
@@ -152,9 +156,3 @@ public sealed record SessionConfiguration(
     /// <summary>Optional lane retirement policy. The hit supplies a cutoff in microseconds or null, and the rule settles each earlier note.</summary>
     internal (Func<NoteUpdate, long?> BoundaryAfterHit, Func<NoteContext, NoteUpdate> Retire)? Retirement { get; init; }
 }
-
-/// <param name="Time">Time being evaluated in song-clock microseconds, or null before the first advance.</param>
-/// <param name="NotesRetired">Whether every note has completed its judgement lifecycle.</param>
-/// <param name="Score">Score state at evaluation time.</param>
-/// <param name="Plan">Full chart scoring plan.</param>
-public readonly record struct SessionCompletionContext(long? Time, bool NotesRetired, ScoreState Score, ScorePlan Plan);

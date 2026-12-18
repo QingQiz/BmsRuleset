@@ -134,9 +134,9 @@ public static class ManiaProfiles
         var health = createHealth(options.DrainRate, stable, ManiaHealthCalibration.ComputeRecoveryMultiplier(source, options.DrainRate, options.DrainStartTime, !stable));
         var descriptor = stable ? stable_descriptor : lazer_descriptor;
         return new CompiledProfile(chart, new SessionConfiguration(descriptor.Id, score, health, context =>
-                !stable && context.State.Held == context.State.PreviouslyHeld ? [] : ProfileSupport.Oldest(context),
-            ProfileSupport.CompleteAfter(source.EndTime))
+            !stable && context.State.Held == context.State.PreviouslyHeld ? [] : ProfileSupport.Oldest(context))
         {
+            EarliestCompletionTime = source.EndTime,
             KeySounds = stable ? KeySoundPolicies.ManiaStable : KeySoundPolicies.ManiaLazer,
             Autoplay = stable ? planStableAutoplay : static (compiled, times) =>
                 Autoplay.PlanInSourceOrder(compiled, times, static rule => ((OrderedNoteRule)rule).Inner),

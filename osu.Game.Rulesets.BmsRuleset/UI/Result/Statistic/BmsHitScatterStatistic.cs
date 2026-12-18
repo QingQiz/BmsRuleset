@@ -122,7 +122,7 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
             },
         };
 
-        foreach (var result in BmsRuleset.STATIC_VALID_HIT_RESULTS)
+        foreach (var result in profile.DisplayJudgements)
         {
             children.Add(new FillFlowContainer
             {

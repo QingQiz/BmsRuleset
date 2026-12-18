@@ -80,6 +80,8 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
     private readonly double accuracyD;
     private bool withFlair;
 
+    internal bool SkipIntro { get; init; }
+
     internal BmsAccuracyCircle(ScoreInfo score)
     {
         this.score = score;
@@ -96,7 +98,7 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
     [BackgroundDependencyLoader]
     private void load()
     {
-        withFlair = resultsScreen?.ShouldPlayFlair == true;
+        withFlair = !SkipIntro && resultsScreen?.ShouldPlayFlair == true;
         InternalChildren =
         [
             new CircularProgress
@@ -288,6 +290,17 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
                 }
             }
         }
+
+        if (SkipIntro)
+            FinishTransforms(true);
+    }
+
+    internal void FinishIntro()
+    {
+        // A hidden result stops updating. Pending sounds would otherwise all play on the first frame after restoring it.
+        Scheduler.CancelDelayedTasks();
+        isTicking = false;
+        FinishTransforms(true);
     }
 
     protected override void Update()

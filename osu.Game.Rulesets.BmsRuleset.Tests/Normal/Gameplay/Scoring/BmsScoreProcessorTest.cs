@@ -7,6 +7,7 @@ using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Events;
@@ -401,6 +402,25 @@ public partial class BmsScoreProcessorTest
             Assert.That(score.HitEvents.Single().HitObject.StartTime, Is.EqualTo(600));
             Assert.That(score.HitEvents.Single().TimeOffset, Is.EqualTo(-400));
         });
+    }
+
+    [TestCase(600, HitResult.Miss)]
+    [TestCase(850, HitResult.Ok)]
+    public void NonConsumingInputKeepsRateAndSongOffsetInPlayAndReplay(double time, HitResult result)
+    {
+        var beatmap = completionBeatmap(new BmsNote { StartTime = 1000, Column = 1 });
+        beatmap.LayoutVariant = BmsLayoutVariant.Popn9K;
+        beatmap.Rank = 2;
+        using var play = new CompletionPlay(beatmap, selectedMods: [new BmsModDoubleTime()]);
+        play.Engine.QueueInput(time, 1, true, false);
+        play.Engine.ProcessFrame(new BmsFrameContext(time, 1.5), 0);
+        play.Processor.PopulateScore(play.Score.ScoreInfo);
+
+        play.Score.Replay.Frames.Add(new BmsReplayFrame(time, BmsAction.PmsKey2));
+        var replay = BmsReplaySimulation.Run(beatmap, play.Score.Replay, play.Score.ScoreInfo);
+        var projected = BmsJudgementEventProjection.Project(replay.Judgements, 0);
+        foreach (var hit in new[] { play.Score.ScoreInfo.HitEvents.Single(), projected.Timing.Single() })
+            Assert.That((hit.Result, hit.GameplayRate, hit.TimeOffset), Is.EqualTo((result, (double?)1.5, time - 1000)));
     }
 
     [Test]

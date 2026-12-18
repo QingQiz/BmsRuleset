@@ -29,7 +29,9 @@ using osu.Game.Overlays;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Icons;
@@ -42,6 +44,7 @@ using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.Footer;
+using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Ranking;
 using osu.Game.Tests.Visual;
 using osuTK;
@@ -129,7 +132,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             return screen.BottomPanel.ScreenSpaceDrawQuad.AlmostEquals(expectedBounds);
         });
         AddStep("record result layout", () => originalBounds = screen.ChildrenOfType<Drawable>()
-            .Where(drawable => drawable is BmsResultOverview or BmsGaugeHistoryGraph or BmsTimelineStatistic
+            .Where(drawable => drawable is BmsResultOverview or BmsResultProfileSelector or BmsGaugeHistoryGraph or BmsTimelineStatistic
                 or BmsHitScatterStatistic or BmsHitOffsetStatistic || drawable == screen.BottomPanel || drawable == backButton)
             .ToDictionary(drawable => drawable, drawable => drawable.ScreenSpaceDrawQuad));
 
@@ -208,6 +211,50 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         AddUntilStep("hit events released on exit", () => score.HitEvents, () => Is.Empty);
     }
 
+    [Test]
+    public void TestOriginalManiaInBmsPreview()
+    {
+        PopoverContainer popovers = null!;
+        BmsResultProfileSelector selector = null!;
+        AddStep("preview BMS from an osu!mania score", () =>
+        {
+            var saved = createScore();
+            saved.Mods = [new BmsModNoMine(), new BmsModManiaProfile { OverallDifficulty = { Value = 6.3f } }];
+            var preview = new ScoreInfo(saved.BeatmapInfo, saved.Ruleset) { Mods = [new BmsModNoMine()] };
+            selector = new BmsResultProfileSelector(saved, preview);
+            Child = popovers = new PopoverContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                Child = new BmsResultModDisplay(preview, selector: selector)
+                {
+                    Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.None, Size = new Vector2(340, 24),
+                },
+            };
+        });
+        AddUntilStep("short caption fits tightly beside the mods", () =>
+        {
+            var label = selector.ChildrenOfType<OsuSpriteText>().Single();
+            var mods = popovers.ChildrenOfType<ModDisplay>().Single().ScreenSpaceDrawQuad.AABBFloat;
+            var button = selector.ScreenSpaceDrawQuad.AABBFloat;
+            return label.Text.ToString() == BmsStrings.ResultSimulatedProfile(BmsStrings.ResultProfileBms).ToString()
+                   && selector.DrawWidth - label.DrawWidth < 60
+                   && button.Left > mods.Right && button.Left - mods.Right < button.Height;
+        });
+        AddStep("open selector", () =>
+        {
+            InputManager.MoveMouseTo(selector);
+            InputManager.Click(MouseButton.Left);
+        });
+        AddUntilStep("original has only its name and original score marker", () =>
+        {
+            var original = popovers.CurrentPopover?.ChildrenOfType<OsuAnimatedButton>()
+                .SingleOrDefault(row => row.ChildrenOfType<SpriteText>().Any(t => t.Text.Equals(BmsStrings.ResultOriginal)));
+            return original != null && string.IsNullOrEmpty(original.TooltipText.ToString())
+                                    && original.ChildrenOfType<SpriteText>().Select(t => t.Text.ToString())
+                                        .SequenceEqual([BmsStrings.ModManiaProfileName.ToString(), BmsStrings.ResultOriginal.ToString()]);
+        });
+    }
+
     [TestCase(1280, 720)]
     [TestCase(1024, 600)]
     [TestCase(1600, 900)]
@@ -224,7 +271,12 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 Scale = new Vector2(Math.Min(Content.DrawWidth / width, Content.DrawHeight / height)),
             };
             Child = stack;
-            stack.Push(screen = new TestBmsSoloResultsScreen(createScore()));
+            var score = createScore();
+            score.Mods =
+            [
+                .. score.Mods, new BmsModNoMine(), new BmsModMirror(), new BmsModConstant(), new BmsModBackgroundKeysound(),
+            ];
+            stack.Push(screen = new TestBmsSoloResultsScreen(score));
         });
         AddUntilStep("all charts loaded automatically", () => screen.IsLoaded
                                                               && screen.ChildrenOfType<BmsHitOffsetStatistic>().Any()
@@ -234,6 +286,15 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         AddAssert("native score list absent", () => screen.ChildrenOfType<ScorePanelList>(), () => Is.Empty);
         AddAssert("solo header uses the local difficulty icon", () => screen.ChildrenOfType<BmsResultModDisplay>().Single()
             .ChildrenOfType<BmsResultDifficultyIcon>().Single(icon => icon.ShowTooltip).ChildrenOfType<BmsRulesetIcon>().Any());
+        AddAssert("long mod list leaves room for the profile button", () =>
+        {
+            var overview = screen.ChildrenOfType<BmsResultOverview>().Single();
+            var mods = overview.ChildrenOfType<ModDisplay>().Single().ScreenSpaceDrawQuad.AABBFloat;
+            var button = overview.ChildrenOfType<BmsResultProfileSelector>().Single().ScreenSpaceDrawQuad.AABBFloat;
+            var bounds = overview.ScreenSpaceDrawQuad.AABBFloat;
+            return mods.Right < button.Left && button.Right <= bounds.Right && Math.Abs(button.Centre.Y - mods.Centre.Y) < 1
+                   && button.Height >= 20 * bounds.Width / overview.DrawWidth;
+        });
         AddAssert("rank text fits inside rating circle", () =>
         {
             var circle = screen.ChildrenOfType<BmsResultOverview>().Single().ChildrenOfType<BmsAccuracyCircle>().Single();
@@ -541,6 +602,13 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             stack.Push(screen = new BmsResultsScreen(score));
         });
         AddUntilStep("summary visible without replay", () => screen.ChildrenOfType<BmsResultJudgementRow>().Count() == 6);
+        AddUntilStep("statistics replaced with replay prompt", () => screen.ChildrenOfType<BmsStatisticsPanel>().Single()
+            .ChildrenOfType<ReplayDownloadButton>().Any());
+        AddAssert("simulation requires a replay", () =>
+        {
+            var selector = screen.ChildrenOfType<BmsResultProfileSelector>().Single();
+            return !selector.Enabled.Value && selector.TooltipText.Equals(BmsStrings.ResultSimulationRequiresReplay);
+        });
         AddAssert("all progress bars remain valid", () => screen.ChildrenOfType<BmsResultBar>().All(bar => double.IsFinite(bar.Proportion)
                                                                                                            && bar.Proportion >= 0 && bar.Proportion <= 1));
         AddAssert("empty score bars stay empty", () => !empty || screen.ChildrenOfType<BmsResultBar>().All(bar => bar.Proportion == 0));
@@ -728,18 +796,12 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                && Math.Abs(markerCentreY - expectedY) < 0.5f;
     }
 
-    private partial class TestBmsSoloResultsScreen : BmsResultsScreen
+    private partial class TestBmsSoloResultsScreen(ScoreInfo score) : BmsResultsScreen(score)
     {
-        public TestBmsSoloResultsScreen(ScoreInfo score)
-            : base(score)
-        {
-            AllowWatchingReplay = false;
-        }
-
-        protected override BmsStatisticsPanel CreateStatisticsPanel() => new TestStatisticsPanel();
+        protected override BmsStatisticsPanel CreateStatisticsPanel() => new TestStatisticsPanel(AllowWatchingReplay);
     }
 
-    private partial class TestStatisticsPanel : BmsStatisticsPanel
+    private partial class TestStatisticsPanel(bool allowSimulation) : BmsStatisticsPanel(allowSimulation: allowSimulation)
     {
         protected override Task<BmsResultStatisticsData> LoadStatisticsAsync(ScoreInfo score, CancellationToken cancellationToken)
         {

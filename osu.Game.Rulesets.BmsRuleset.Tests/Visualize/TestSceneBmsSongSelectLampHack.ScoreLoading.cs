@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,22 +9,33 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Localisation;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterface;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
+using osu.Game.Rulesets.BmsRuleset.IO.Import;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
+using osu.Game.Rulesets.BmsRuleset.Localisation;
+using osu.Game.Rulesets.BmsRuleset.UI.Result;
+using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Components;
-using osu.Game.Graphics.Cursor;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play.Leaderboards;
+using osu.Game.Screens.Ranking;
 using osuTK;
 using osuTK.Input;
 
@@ -106,6 +119,166 @@ public partial class TestSceneBmsSongSelectLampHack
             && InputManager.Time.Current > clickTime.Value + 3 * BmsSongSelect.REVEAL_BACKGROUND_DELAY);
         AddAssert("space beside score blocks background preview", () => !((IProvideCursor)songSelect).ProvidingUserCursor);
         AddStep("release empty space beside score", () => InputManager.ReleaseButton(MouseButton.Left));
+    }
+
+    [Test]
+    public void TestReplayProfilePreview()
+    {
+        var directory = string.Empty;
+        Task work = null!;
+        Score saved = null!;
+        BmsResultsScreen screen = null!;
+        PopoverContainer popovers = null!;
+
+        AddStep("import solo chart", () =>
+        {
+            directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"profile-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "profile.bms"), """
+                #PLAYER 1
+                #TITLE Replay profile
+                #ARTIST Test
+                #BPM 120
+                #PLAYLEVEL 1
+                #00111:01
+                #00251:0101
+                """);
+            work = new BmsFileImporter(Realm, LocalStorage).Import(directory);
+        });
+        AddUntilStep("chart imported", () => work.IsCompleted);
+        AddStep("archive a hard gauge play", () =>
+        {
+            work.GetAwaiter().GetResult();
+            var chart = Realm.Run(r => r.All<BeatmapInfo>().AsEnumerable().Single(b => b.Metadata.Source == directory).Detach());
+            Beatmap.Value = beatmaps.GetWorkingBeatmap(chart);
+            var info = createScore(chart, ScoreRank.X, stats((HitResult.Perfect, 2)), new BmsModHardGauge());
+            info.MaxCombo = 2;
+            info.MaximumStatistics[HitResult.Perfect] = 2;
+            info.TotalScore = info.TotalScoreWithoutMods = 1_000_000;
+            saved = new Score
+            {
+                ScoreInfo = scoreManager.Import(info)!.Value.Detach(),
+                Replay =
+                {
+                    Frames =
+                    [
+                        new BmsReplayFrame(2000, BmsAction.Key1), new BmsReplayFrame(2100),
+                        new BmsReplayFrame(4000, BmsAction.Key1), new BmsReplayFrame(5000), new BmsReplayFrame(6000),
+                    ],
+                },
+            };
+            work = BmsReplayPatcher.AttachReplayAsync(scoreManager, Realm, saved);
+        });
+        AddUntilStep("replay saved", () => work.IsCompleted);
+        AddStep("open saved result", () =>
+        {
+            work.GetAwaiter().GetResult();
+            Stack.Push(screen = new BmsResultsScreen(saved.ScoreInfo));
+        });
+        AddUntilStep("complete input enables selector", () => screen.ChildrenOfType<BmsResultProfileSelector>().SingleOrDefault()?.Enabled.Value == true);
+        AddStep("hide original press timings", () =>
+        {
+            popovers = screen.ChildrenOfType<PopoverContainer>().Single();
+            click(visibleColumns().ChildrenOfType<BmsResultTimingFilterButton>().First(b => b.TooltipText.Equals(BmsStrings.ResultTimingPress)));
+        });
+        AddUntilStep("saved chart filtered", () => visibleColumns().ChildrenOfType<BmsResultTimingFilter>().Any(f => !f.ShowPresses));
+        var mania = BmsStrings.ModManiaProfileName;
+        selectProfile(mania);
+        AddUntilStep("mania replay scores both endpoints", () =>
+        {
+            var preview = visibleColumns().ChildrenOfType<BmsResultOverview>().Single().Score;
+            return preview.Mods.Any(m => m is BmsModManiaProfile)
+                   && preview.Statistics[HitResult.Perfect] == 3 && preview.HitEvents.Count == 3
+                   && preview.GetMaximumAchievableCombo() == 3 && preview.MaxCombo == 3
+                   && preview.Accuracy == 1 && preview.TotalScoreWithoutMods == 1_000_000 && preview.Rank == ScoreRank.X;
+        });
+        AddAssert("preview has its own charts and no comparison", () =>
+        {
+            var preview = visibleColumns();
+            return preview.ChildrenOfType<SpriteText>().Any(t => t.Text.Equals(BmsStrings.ResultSimulatedScore))
+                   && preview.ChildrenOfType<BmsResultProfileSelector>().Single().ChildrenOfType<SpriteText>()
+                       .Any(t => t.Text.ToString() == BmsStrings.ResultSimulatedProfile(mania).ToString())
+                   && preview.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Any()
+                   && preview.ChildrenOfType<BmsResultTimingFilter>().All(f => f.ShowPresses)
+                   && !preview.ChildrenOfType<BmsResultComparisonButton>().Any();
+        });
+        AddAssert("replay button targets saved score", () => screen.BottomPanel.ChildrenOfType<ReplayDownloadButton>().Single().Score.Value?.ID,
+            () => Is.EqualTo(saved.ScoreInfo.ID));
+        selectProfile(BmsStrings.ModMalodyProfileName);
+        AddUntilStep("Malody preview loaded", () => visibleColumns().ChildrenOfType<BmsResultOverview>().Single().Score.Mods.Any(m => m is BmsModMalodyProfile));
+        AddStep("Malody counts hold ticks", () =>
+        {
+            var columns = visibleColumns();
+            var preview = columns.ChildrenOfType<BmsResultOverview>().Single().Score;
+            Assert.That(preview.Mods.Any(m => m is BmsModHardGauge), Is.False);
+            Assert.That(preview.Statistics[HitResult.Perfect], Is.EqualTo(2));
+            // Classic processes the release at 5000 ms before the simultaneous tenth tick.
+            Assert.That(preview.Statistics[HitResult.LargeTickHit], Is.EqualTo(9));
+            Assert.That(preview.MaxCombo, Is.EqualTo(11));
+            Assert.That(preview.GetMaximumAchievableCombo(), Is.EqualTo(12));
+            Assert.That(columns.ChildrenOfType<BmsResultJudgementRow>().Select(row => row.Result),
+                Is.EqualTo(new[] { HitResult.Perfect, HitResult.Great, HitResult.Good, HitResult.Miss }));
+            Assert.That(columns.ChildrenOfType<SpriteText>().Any(t => t.Text.Equals(BmsStrings.MalodyUnscored)), Is.False);
+        });
+        selectProfile(BmsStrings.ModLr2Name);
+        AddUntilStep("LR2 reuses original compatible gauge", () =>
+        {
+            var preview = visibleColumns().ChildrenOfType<BmsResultOverview>().Single().Score;
+            return preview.Mods.Any(m => m is BmsModLr2)
+                   && preview.Mods.Any(m => m is BmsModHardGauge)
+                   && preview.GetMaximumAchievableCombo() == 2;
+        });
+        selectProfile(BmsStrings.ResultProfileBms);
+        AddUntilStep("original entry restores saved result and filter", savedResultVisible);
+        selectProfile(mania);
+        AddUntilStep("restore button available", () => visibleColumns().ChildrenOfType<IconButton>().Any(b => b.TooltipText.Equals(BmsStrings.ResultRestore)));
+        AddStep("restore with cross", () => click(visibleColumns().ChildrenOfType<IconButton>().Single(b => b.TooltipText.Equals(BmsStrings.ResultRestore))));
+        AddUntilStep("cross restores saved result and filter", savedResultVisible);
+        AddAssert("one unchanged saved score", () =>
+            saved.ScoreInfo.Mods.Single() is BmsModHardGauge
+            && saved.ScoreInfo.Statistics[HitResult.Perfect] == 2 && saved.ScoreInfo.MaxCombo == 2
+            && Realm.Run(r => r.All<ScoreInfo>().Count(s => !s.DeletePending)) == 1);
+        selectProfile(mania, exitImmediately: true);
+        AddUntilStep("can exit during preview load", () => Stack.CurrentScreen != screen);
+
+        BmsResultColumns visibleColumns() => screen.ChildrenOfType<BmsResultColumns>().Single(c => c.IsPresent);
+
+        bool savedResultVisible()
+        {
+            var columns = visibleColumns();
+            var score = columns.ChildrenOfType<BmsResultOverview>().Single().Score;
+            return score.ID == saved.ScoreInfo.ID && score.MaxCombo == 2
+                   && columns.ChildrenOfType<BmsResultProfileSelector>().Single().Enabled.Value
+                   && columns.ChildrenOfType<BmsResultComparisonButton>().Any()
+                   && columns.ChildrenOfType<BmsResultTimingFilter>().Any(f => !f.ShowPresses);
+        }
+
+        void click(Drawable target)
+        {
+            InputManager.MoveMouseTo(target);
+            InputManager.Click(MouseButton.Left);
+        }
+
+        void selectProfile(LocalisableString name, bool exitImmediately = false)
+        {
+            AddStep("open profile choices", () => click(visibleColumns().ChildrenOfType<BmsResultProfileSelector>().Single()));
+            AddUntilStep($"{name} is available", () => popovers.CurrentPopover?.ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == name.ToString()) == true);
+            AddStep($"choose {name}", () =>
+            {
+                var menu = popovers.CurrentPopover!;
+                var option = menu.ChildrenOfType<SpriteText>().Single(t => t.Text.ToString() == name.ToString());
+                if (name.Equals(mania))
+                {
+                    var detail = menu.ChildrenOfType<SpriteText>().Single(t => t.Text.ToString() == BmsStrings.ManiaProfileSummary(BmsStrings.ManiaLazer, 8).ToString());
+                    Assert.That(detail.ScreenSpaceDrawQuad.AABBFloat.Left, Is.GreaterThan(option.ScreenSpaceDrawQuad.AABBFloat.Right));
+                    Assert.That(detail.ScreenSpaceDrawQuad.Centre.Y, Is.EqualTo(option.ScreenSpaceDrawQuad.Centre.Y).Within(1));
+                }
+
+                click(option);
+                if (exitImmediately)
+                    screen.Exit();
+            });
+        }
     }
 
     [Test]

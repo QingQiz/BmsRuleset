@@ -14,20 +14,23 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 
 internal partial class BmsResultOverview : CompositeDrawable
 {
-    private static readonly HitResult[] results = [HitResult.Perfect, HitResult.Great, HitResult.Good, HitResult.Ok, HitResult.Meh, HitResult.Miss];
     private readonly GridContainer layout;
     private readonly Container scoreContent;
     private readonly Container accuracyComboContent;
     private readonly Container timingContent;
     private readonly Container judgementsContent;
-    private readonly BmsResultSoloHeader? soloHeader;
+    private readonly GridContainer? soloHeader;
     private readonly bool showComparison;
+    private readonly bool simulated;
     private Vector2 lastLayoutSize;
 
     internal ScoreInfo Score { get; private set; } = null!;
 
-    internal BmsResultOverview(ScoreInfo score, Drawable? header = null, bool showComparison = true)
+    internal BmsAccuracyCircle? AccuracyCircle { get; private set; }
+
+    internal BmsResultOverview(ScoreInfo score, Drawable? header = null, bool showComparison = true, BmsResultProfileSelector? selector = null)
     {
+        simulated = selector?.IsSimulation == true;
         this.showComparison = showComparison;
         RelativeSizeAxes = Axes.Both;
         InternalChild = layout = new GridContainer
@@ -37,7 +40,7 @@ internal partial class BmsResultOverview : CompositeDrawable
             {
                 new Drawable[]
                 {
-                    header == null ? soloHeader = new BmsResultSoloHeader(score) : new BmsResultSection(header),
+                    header == null ? soloHeader = createSoloHeader(score, selector) : new BmsResultSection(header),
                 },
                 new Drawable[] { new BmsResultSection(scoreContent = new Container { RelativeSizeAxes = Axes.Both }) },
                 new Drawable[] { new BmsResultSection(accuracyComboContent = new Container { RelativeSizeAxes = Axes.Both }) },
@@ -48,11 +51,47 @@ internal partial class BmsResultOverview : CompositeDrawable
         SetScore(score);
     }
 
+    private GridContainer createSoloHeader(ScoreInfo score, BmsResultProfileSelector? selector)
+    {
+        var banner = new Container
+        {
+            Name = "Result beatmap card",
+            RelativeSizeAxes = Axes.Both,
+            Padding = new MarginPadding(4),
+            Child = new BmsResultBeatmapBanner(score.BeatmapInfo!),
+        };
+        var rank = new DrawSizePreservingFillContainer
+        {
+            // Include the outer badges without reserving extra square margins.
+            TargetDrawSize = new Vector2(300, 260),
+            Child = AccuracyCircle = new BmsAccuracyCircle(score)
+            {
+                SkipIntro = simulated,
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Size = new Vector2(230),
+            },
+        };
+        var rating = new BmsResultSection(new GridContainer
+        {
+            RelativeSizeAxes = Axes.Both,
+            RowDimensions = [new Dimension(), new Dimension(GridSizeMode.Absolute, 24)],
+            Content = new Drawable[][] { [rank], [new BmsResultModDisplay(score, selector: selector)] },
+        });
+        return new GridContainer
+        {
+            RelativeSizeAxes = Axes.Both,
+            RowDimensions = [new Dimension(GridSizeMode.Absolute, 102), new Dimension()],
+            Content = new Drawable[][] { [banner], [rating] },
+        };
+    }
+
     internal void SetScore(ScoreInfo score, IReadOnlyList<HitEvent>? hitEvents = null)
     {
         Score = score;
         var profile = GameplayProfile.FromMods(score.Mods);
         var maximum = profile.StoredMaximumScore(score);
+        var results = profile.DisplayJudgements.ToArray();
         var totalJudgements = results.Sum(result => score.Statistics.GetValueOrDefault(result));
         scoreContent.Child = createScore(profile.ScoreLabel, profile.StoredScore(score), maximum);
         accuracyComboContent.Child = new GridContainer
@@ -74,7 +113,7 @@ internal partial class BmsResultOverview : CompositeDrawable
                 new BmsResultJudgementRow(profile, result, score.Statistics.GetValueOrDefault(result), totalJudgements),
             }).ToArray(),
         };
-        // Course and practice statistics cannot be compared against full-chart solo scores.
+        // Only the original solo result has a historical comparison. Keep the heading in the same place while previewing.
         judgementsContent.Child = soloHeader == null || !showComparison
             ? judgements
             : new GridContainer
@@ -84,19 +123,17 @@ internal partial class BmsResultOverview : CompositeDrawable
                 Content = new Drawable[][]
                 {
                     [
-                        new Container
+                        new GridContainer
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Children =
-                            [
-                                new Container
-                                {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Padding = new MarginPadding { Right = 36 },
-                                    Child = new BmsResultFittedText(BmsStrings.ResultJudgements, 16),
-                                },
-                                new BmsResultComparisonButton(score) { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight },
-                            ],
+                            ColumnDimensions = [new Dimension(), new Dimension(GridSizeMode.Absolute, 28)],
+                            Content = new Drawable?[][]
+                            {
+                                [
+                                    new BmsResultFittedText(BmsStrings.ResultJudgements, 16),
+                                    simulated ? null : new BmsResultComparisonButton(score),
+                                ],
+                            },
                         },
                     ],
                     [judgements],
@@ -129,7 +166,7 @@ internal partial class BmsResultOverview : CompositeDrawable
         ];
     }
 
-    private static Drawable createScore(LocalisableString label, double? score, double? maximum) => new GridContainer
+    private Drawable createScore(LocalisableString label, double? score, double? maximum) => new GridContainer
     {
         Name = "Result score",
         RelativeSizeAxes = Axes.Both,
@@ -163,7 +200,8 @@ internal partial class BmsResultOverview : CompositeDrawable
                                 {
                                     new Drawable[]
                                     {
-                                        new BmsResultFittedText(BmsStrings.ResultPerformance, 18, Anchor.TopRight, useFullGlyphHeight: false),
+                                        new BmsResultFittedText(simulated ? BmsStrings.ResultSimulatedScore : BmsStrings.ResultPerformance,
+                                            18, Anchor.TopRight, useFullGlyphHeight: false),
                                     },
                                     new Drawable[] { new BmsResultTextGroup(maximum.HasValue
                                         ? [(label, 28), (BmsStrings.ResultMaximum(maximum.Value), 18)]

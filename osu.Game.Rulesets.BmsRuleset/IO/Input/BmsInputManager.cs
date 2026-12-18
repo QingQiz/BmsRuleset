@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Input.Bindings;
-using osu.Framework.Input.StateChanges.Events;
 using osu.Game.Input.Bindings;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
+using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.UI;
 using osu.Game.Screens.Play.HUD;
-using static osu.Game.Input.Handlers.ReplayInputHandler;
 
 namespace osu.Game.Rulesets.BmsRuleset.IO.Input;
 
@@ -18,9 +18,11 @@ public partial class BmsInputManager(RulesetInfo ruleset, int variant)
     : RulesetInputManager<BmsAction>(ruleset, variant, SimultaneousBindingMode.Unique), ICanAttachHUDPieces
 {
     private IBmsActionProducer[] actionProducers = [];
+    private BmsPlayfield playfield = null!;
 
-    internal void ConfigureInputMods(IReadOnlyList<Mod> mods)
+    internal void Configure(BmsPlayfield playfield, IReadOnlyList<Mod> mods)
     {
+        this.playfield = playfield;
         actionProducers = mods.OfType<IBmsActionProducer>().ToArray();
     }
 
@@ -50,29 +52,12 @@ public partial class BmsInputManager(RulesetInfo ruleset, int variant)
 
     protected override void Update()
     {
+        if (Recorder is BmsReplayRecorder recorder)
+            recorder.ResumeAfterRewind(playfield.Judgements);
+
         base.Update();
         foreach (var producer in actionProducers)
             producer.UpdateActions(Time.Current);
-    }
-
-    public override void HandleInputStateChange(InputStateChangeEvent inputStateChange)
-    {
-        if (actionProducers.Length > 0 && inputStateChange is ReplayStateChangeEvent<BmsAction> replay)
-        {
-            foreach (var action in replay.ReleasedActions)
-                if (allowReplayAction(action)) KeyBindingContainer.TriggerReleased(action);
-            foreach (var action in replay.PressedActions)
-                if (allowReplayAction(action)) KeyBindingContainer.TriggerPressed(action);
-            return;
-        }
-        base.HandleInputStateChange(inputStateChange);
-    }
-
-    private bool allowReplayAction(BmsAction action)
-    {
-        foreach (var producer in actionProducers)
-            if (!producer.AllowReplayAction(action)) return false;
-        return true;
     }
 
     private bool allowPhysicalAction(BmsAction action)

@@ -89,11 +89,12 @@ public sealed record BmsJudgementEvent
     /// <summary>Nonempty sequence in endpoint order. The last observation anchors the score.</summary>
     public ImmutableArray<BmsTimingObservation> TimingObservations { get; }
 
-    internal static BmsJudgementEvent FromInput(GameplayEventKind kind, HitResult result, double time, double expected, JudgementEvent judgement)
+    internal static BmsJudgementEvent FromInput(GameplayEventKind kind, HitResult result, double expected, in BmsFrameContext frame)
     {
+        var judgement = frame.EngineResult!.Event;
         var source = kind == GameplayEventKind.NonConsumingHit ? BmsJudgementSourceKind.NonConsumingHit : BmsJudgementSourceKind.EmptyInput;
-        return new BmsJudgementEvent(new BmsJudgementSource(time, judgement.Lane, source), result,
-            [new BmsTimingObservation(BmsTimingObservationKind.Note, expected, time, 1, result) { EngineOffset = judgement.Offset }]);
+        return new BmsJudgementEvent(new BmsJudgementSource(frame.SimulationTime, judgement.Lane, source), result,
+            [new BmsTimingObservation(BmsTimingObservationKind.Note, expected, frame.SimulationTime, frame.GameplayRate, result) { EngineOffset = judgement.Offset }]);
     }
 
     internal static BmsJudgementEvent FromNote(HitObject note, HitResult result, double time, double? rate, JudgementEvent judgement)

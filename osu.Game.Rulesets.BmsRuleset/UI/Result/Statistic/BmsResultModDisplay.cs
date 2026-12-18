@@ -1,3 +1,4 @@
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
@@ -11,23 +12,29 @@ using osuTK;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 
-internal partial class BmsResultModDisplay : BmsResultFittedContainer
+internal partial class BmsResultModDisplay : CompositeDrawable
 {
     private readonly ScoreInfo score;
     private readonly StarRatingDisplay? stars;
+    private readonly FillFlowContainer flow;
+    private readonly BmsResultProfileSelector? selector;
 
-    internal BmsResultModDisplay(ScoreInfo score, bool showStarRating = true)
-        : base(new FillFlowContainer
+    internal BmsResultModDisplay(ScoreInfo score, bool showStarRating = true, BmsResultProfileSelector? selector = null)
+    {
+        this.score = score;
+        this.selector = selector;
+        RelativeSizeAxes = Axes.Both;
+        AddInternal(flow = new FillFlowContainer
         {
             Anchor = Anchor.Centre,
             Origin = Anchor.Centre,
             AutoSizeAxes = Axes.Both,
             Direction = FillDirection.Horizontal,
             Spacing = new Vector2(4, 0),
-        }, Axes.X)
-    {
-        this.score = score;
-        var flow = (FillFlowContainer)InternalChild;
+        });
+        if (selector != null)
+            AddInternal(selector);
+
         var beatmap = score.BeatmapInfo!;
 
         if (showStarRating)
@@ -61,6 +68,20 @@ internal partial class BmsResultModDisplay : BmsResultFittedContainer
                 Scale = new Vector2(0.5f),
             },
         ]);
+    }
+
+    protected override void UpdateAfterChildren()
+    {
+        base.UpdateAfterChildren();
+
+        // Centre the row as one group, shrinking only the badges so the restore button stays easy to hit.
+        const float gap = 8;
+        var reserved = selector == null ? 0 : selector.DrawWidth + gap;
+        var width = Math.Clamp(DrawWidth - reserved, 0, flow.DrawWidth);
+        flow.Scale = new Vector2(width / Math.Max(1, flow.DrawWidth));
+        flow.X = -reserved / 2;
+        if (selector != null)
+            selector.X = (width + gap) / 2;
     }
 
     [BackgroundDependencyLoader]

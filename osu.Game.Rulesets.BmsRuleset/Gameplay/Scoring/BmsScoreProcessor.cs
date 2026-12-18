@@ -110,12 +110,12 @@ public partial class BmsScoreProcessor : ScoreProcessor
 
     public override double AccuracyCutoffFromRank(ScoreRank rank) => profile.AccuracyCutoffFromRank(rank);
 
-    public void RegisterNonConsumingJudgement(HitResult result, double eventTime, double expectedTime, RhythmEngine.Core.JudgementResult engineResult)
+    internal void RegisterNonConsumingJudgement(HitResult result, double expectedTime, in BmsFrameContext frame)
     {
+        var engineResult = frame.EngineResult!;
         ApplyEngineScore(engineResult.Score);
         StatisticsVersion++;
-        var judgement = engineResult.Event;
-        var judgementEvent = BmsJudgementEvent.FromInput(EngineChart.Rules.EventKind(judgement), result, eventTime, expectedTime, judgement);
+        var judgementEvent = BmsJudgementEvent.FromInput(EngineChart.Rules.EventKind(engineResult.Event), result, expectedTime, frame);
         addJudgementEvent(judgementEvent);
         if (!IsRebuildingReplay)
             NonConsumingJudgementRegistered?.Invoke(judgementEvent.TimingObservations[0]);

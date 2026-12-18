@@ -24,10 +24,6 @@ public sealed record ResultValue(double Score, double Accuracy, ComboChange Comb
 
 internal static class ProfileSupport
 {
-    // Capture only the original endpoint: quantised notes can retire before a practice or chart boundary.
-    internal static Func<SessionCompletionContext, bool> CompleteAfter(long endTime)
-        => context => context.NotesRetired && context.Time >= endTime;
-
     internal static TimingWindows Symmetric(params (ResultId Result, double Milliseconds)[] windows)
         => new(windows.Select(w => new TimingWindow(w.Result, -Time.FromMilliseconds(w.Milliseconds), Time.FromMilliseconds(w.Milliseconds))));
 

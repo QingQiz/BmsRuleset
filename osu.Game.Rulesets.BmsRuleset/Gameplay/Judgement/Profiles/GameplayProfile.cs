@@ -78,6 +78,9 @@ internal abstract class GameplayProfile(ResultRules results, HitResultMap judgem
 
     internal bool HasJudgement(HitResult result) => judgements.Stored.ContainsKey(result);
 
+    /// <summary>Supported basic grades in display order, excluding auxiliary results such as hold ticks.</summary>
+    internal IEnumerable<HitResult> DisplayJudgements => BmsRuleset.STATIC_VALID_HIT_RESULTS.Where(HasJudgement);
+
     // HitEvent stores a framework grade and an offset, including for passive results.
     // Interpret that historical representation using the profile that produced it.
     internal virtual ResultTimingKind TimingKindFor(HitResult result)

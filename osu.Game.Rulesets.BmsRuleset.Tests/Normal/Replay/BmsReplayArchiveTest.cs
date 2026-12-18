@@ -10,16 +10,21 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Newtonsoft.Json.Linq;
+using RhythmEngine.Core;
 using RhythmEngine.Profiles.Bms;
 using osu.Framework.IO.Stores;
 using osu.Game.Extensions;
 using osu.Game.Models;
+using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
+using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Configuration;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.IO.Input;
+using osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
@@ -188,6 +193,51 @@ public class BmsReplayArchiveTest
         var restored = BmsTestReplayArchive.RoundTrip(original);
         Assert.That(restored.Replay.Frames, Has.Count.EqualTo(original.Replay.Frames.Count));
         Assert.That(restored.Replay.Frames.Zip(original.Replay.Frames).All(pair => pair.First.IsEquivalentTo(pair.Second)), Is.True);
+    }
+
+    [Test]
+    public void AllLayoutActionsReachTheirOriginalLaneAndDirectionAfterArchiving()
+    {
+        var covered = new HashSet<BmsAction>();
+        foreach (var variant in BmsKeyBindingConfiguration.AvailableVariants)
+        {
+            var beatmap = new BmsBeatmap { LayoutVariant = (BmsLayoutVariant)variant };
+            var held = new List<BmsAction> { BmsAction.IncreaseScrollSpeed, BmsAction.DecreaseScrollSpeed };
+            var presses = new List<InputEvent>();
+            for (var column = 0; column < beatmap.TotalColumns; column++)
+            {
+                var note = new BmsNote { Beatmap = beatmap, Column = column, StartTime = 1000.125 };
+                note.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
+                beatmap.HitObjects.Add(note);
+                var action = BmsKeyBindingConfiguration.ActionForColumn(beatmap.LayoutVariant, column)!.Value;
+                held.Add(action);
+                presses.Add(new InputEvent(1_000_125, column, true));
+                if (BmsKeyBindingConfiguration.ReverseScratchAction(action) is { } reverse)
+                {
+                    held.Add(reverse);
+                    presses.Add(new InputEvent(1_000_125, column, true, 1));
+                }
+            }
+
+            var original = new Score
+            {
+                Replay = { Frames = [new BmsReplayFrame(0), new BmsReplayFrame(1000.125, held.ToArray()), new BmsReplayFrame(1200.875)] },
+            };
+            var restored = BmsTestReplayArchive.RoundTrip(original);
+            var archived = restored.Replay.Frames.Cast<BmsReplayFrame>().Single(frame => frame.Actions.Count > 0);
+            Assert.That(archived.Actions, Is.EqualTo(held), $"Recorded actions in {beatmap.LayoutVariant}");
+            covered.UnionWith(archived.Actions);
+            var output = new BmsRecordingJudgementOutput();
+            var inputs = new List<InputEvent>();
+            var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), _ => output,
+                stateChanged: frame => inputs.AddRange(frame.Inputs.Select(dispatch => dispatch.Input)));
+            BmsReplaySimulation.AdvanceTo(beatmap, new BmsReplayInput(restored.Replay), [], engine, 1200.875, null);
+
+            var releases = presses.Select(input => input with { Time = 1_200_875, Pressed = false });
+            Assert.That(inputs, Is.EqualTo(presses.Concat(releases)), $"Layout {beatmap.LayoutVariant}");
+        }
+
+        Assert.That(covered, Is.EquivalentTo(Enum.GetValues<BmsAction>()));
     }
 
     [TestCase(1, false)]

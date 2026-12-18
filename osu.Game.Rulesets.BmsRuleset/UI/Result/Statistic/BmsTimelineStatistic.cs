@@ -161,7 +161,7 @@ public sealed partial class BmsTimelineStatistic : CompositeDrawable, IBmsResult
 
     private static SubplotData createJudgementSubplot(GameplayProfile profile, IReadOnlyList<HitEvent> hitEvents, double duration)
     {
-        var categories = BmsRuleset.STATIC_VALID_HIT_RESULTS
+        var categories = profile.DisplayJudgements
             .Where(result => profile.TimingKindFor(result) != ResultTimingKind.EmptyInput)
             .OrderByDescending(result => result.GetIndexForOrderedDisplay())
             .ToDictionary(result => result, result => new CategoryData(profile.JudgementLabel(result), profile.JudgementColour(result), new int[bucket_count]));

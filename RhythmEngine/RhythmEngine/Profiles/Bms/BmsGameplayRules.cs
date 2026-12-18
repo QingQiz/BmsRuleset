@@ -45,11 +45,12 @@ public sealed record BmsGameplayRules(BmsJudgementRules Timing, ResultRules Scor
 
         var health = BmsGaugeHealth.Create(source, Gauge, total, chart.ScorePlan.Opportunities.Length, GaugeFamily, fullGaugeOpportunities);
         var lr2 = Timing.UsesLr2Oraja;
-        // A completed score can leave empty-input windows pending after the last slow judgement window.
-        var deadline = Math.Max(source.EndTime, source.Notes.Select(note => note.EndTime).DefaultIfEmpty(0).Max() + slowestWindow);
         var configuration = new SessionConfiguration(descriptor.Id, BmsProfiles.CreateScore(Scoring, Timing.EmptyPoorBreaksCombo), health,
-            Timing.CreateCandidateSelector(chart, BmsSelection.Combo), completeAfterScoring(deadline))
+            Timing.CreateCandidateSelector(chart, BmsSelection.Combo))
         {
+            EarliestCompletionTime = Math.Max(source.EndTime, source.Notes.Select(note => note.EndTime).DefaultIfEmpty(0).Max() + slowestWindow),
+            // Empty-input windows can outlast the final judgement window even after scoring is complete.
+            IsComplete = static (score, plan) => score.JudgedOpportunities == plan.Opportunities.Length,
             KeySounds = lr2 ? KeySoundPolicies.Lr2 : KeySoundPolicies.Beatoraja(chart, collectKeySoundMarkers?.Invoke()),
             Autoplay = static (compiled, times) => Autoplay.PlanInSourceOrder(compiled, times, static rule => rule),
         };
@@ -61,8 +62,4 @@ public sealed record BmsGameplayRules(BmsJudgementRules Timing, ResultRules Scor
             HoldPresentation = lr2 ? BmsProfiles.Lr2HoldPresentation : BmsProfiles.BeatorajaHoldPresentation,
         };
     }
-
-    // Keep the session delegate independent of chart conversion callbacks and their source objects.
-    private static Func<SessionCompletionContext, bool> completeAfterScoring(long deadline)
-        => context => context.Time >= deadline && context.Score.JudgedOpportunities == context.Plan.Opportunities.Length;
 }

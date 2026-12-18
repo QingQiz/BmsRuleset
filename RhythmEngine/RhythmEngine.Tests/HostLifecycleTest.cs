@@ -37,6 +37,53 @@ public class HostLifecycleTest
     }
 
     [Test]
+    public void FullReplaySettlesHeldNotesAndMissesAfterGaugeFailure()
+    {
+        var source = new KeyChart(2,
+        [
+            new KeyNote(1, 0, 1_000_000, 2_000_000, KeyNoteKind.Hold),
+            new KeyNote(2, 1, 1_200_000, 1_200_000, KeyNoteKind.Mine, MineDamage: 100),
+            new KeyNote(3, 1, 2_000_000, 2_000_000),
+        ]);
+        var rules = new BmsGameplayRules(BmsJudgementRules.For(BmsJudgementMode.SevenKey), BmsProfiles.Results,
+            new BmsGaugeLayer(BmsGauge.Hazard, BmsGaugeProfiles.Create(BmsGauge.Hazard)), BmsGaugeProfileFamily.SevenKeys);
+        var profile = rules.Compile(source);
+        var session = new GameplaySession(profile.Chart, profile.Configuration);
+        var replay = new ReplaySimulation([new(1000, [new(1_000_000, 0, true)]), new(1200, [new(1_200_000, 1, true)])], 0, null, true);
+        var frames = new List<SessionFrame>();
+        replay.AdvanceTo(session, null, (_, frame) => frames.Add(frame));
+
+        Assert.That(frames.Single(frame => frame.Time == 1_200_000).Outcome, Is.EqualTo(SessionOutcome.Failed));
+        Assert.That(frames.SelectMany(frame => frame.Events).Select(e => (e.Result, e.Time)), Is.EqualTo(new[]
+        {
+            (BmsResults.PGREAT, 1_000_000L), (BmsResults.MINE_HIT, 1_200_000L),
+            (BmsResults.PGREAT, 2_000_001L), (BmsResults.POOR, 2_210_001L),
+        }));
+        Assert.That(frames[^1].Completed, Is.True);
+        Assert.That(frames[^1].Outcome, Is.EqualTo(SessionOutcome.Failed));
+    }
+
+    [TestCase(true, 2_000_000L)]
+    [TestCase(false, 2_104_000L)]
+    public void FullReplayStopsAtReleaseOrFirstIdleStepPastTheScaledTail(bool release, long expectedTime)
+    {
+        var source = new KeyChart(1, [new KeyNote(1, 0, 1_000_000, 2_000_000, KeyNoteKind.Hold)]);
+        var profile = ManiaProfiles.CreateLazer(source, new ManiaOptions(ClockRate: .5, FrameJudgements: true));
+        var session = new GameplaySession(profile.Chart, profile.Configuration);
+        var cadence = ReplayCadence.Create(profile.Configuration.ReplayFrameInterval, 1000, 1000);
+        ReplayInputFrame[] frames = [new(1000, [new(1_000_000, 0, true)]), new(2000, release ? [new(2_000_000, 0, false)] : [])];
+        var replay = new ReplaySimulation(frames, 1000, cadence, true);
+        var events = new List<JudgementEvent>();
+        replay.AdvanceTo(session, null, (_, frame) => events.AddRange(frame.Events));
+
+        var tail = events.Single(e => e.Part == NoteParts.TAIL);
+        Assert.That(tail.Result, Is.EqualTo(release ? ManiaResults.PERFECT : ManiaResults.MISS));
+        Assert.That(tail.Time, Is.EqualTo(expectedTime));
+        Assert.That(session.Time, Is.EqualTo(expectedTime));
+        Assert.That(session.Current.Completed, Is.True);
+    }
+
+    [Test]
     public void SilentHeadAndRegrabsReachTheSameHostInSourceOrder()
     {
         var session = createStableHold();
