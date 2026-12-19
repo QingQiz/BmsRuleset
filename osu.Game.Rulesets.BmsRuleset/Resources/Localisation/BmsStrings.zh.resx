@@ -14,7 +14,6 @@
   <data name="result_original" xml:space="preserve"><value>原始成绩</value></data>
   <data name="result_restore" xml:space="preserve"><value>恢复原始成绩</value></data>
   <data name="result_simulated_profile" xml:space="preserve"><value>模拟 · {0}</value></data>
-  <data name="result_simulated_score" xml:space="preserve"><value>模拟成绩</value></data>
   <data name="result_simulating" xml:space="preserve"><value>模拟中…</value></data>
   <data name="result_simulation_requires_replay" xml:space="preserve"><value>需要完整回放才能模拟其他判定规则。</value></data>
   <data name="result_simulation_failed" xml:space="preserve"><value>模拟失败，请重新选择判定规则。</value></data>
@@ -24,7 +23,6 @@
   <data name="mania_stable" xml:space="preserve"><value>stable</value></data>
   <data name="mania_profile_summary" xml:space="preserve"><value>{0} · {1} {2:0.##}</value></data>
   <data name="malody_profile_summary" xml:space="preserve"><value>{0} · {1}</value></data>
-  <data name="result_performance" xml:space="preserve"><value>成绩</value></data>
   <data name="result_accuracy" xml:space="preserve"><value>准确率</value></data>
   <data name="result_combo" xml:space="preserve"><value>连击</value></data>
   <data name="result_judgements" xml:space="preserve"><value>判定统计</value></data>
@@ -36,12 +34,14 @@
   <data name="result_comparison_current" xml:space="preserve"><value>本次</value></data>
   <data name="result_comparison_best" xml:space="preserve"><value>历史最佳</value></data>
   <data name="result_comparison_difference" xml:space="preserve"><value>差值</value></data>
-  <data name="result_comparison_difference_value" xml:space="preserve"><value>{0:+0;-0;0}</value></data>
+  <data name="result_signed_number" xml:space="preserve"><value>{0:+0;-0;0}</value></data>
+  <data name="result_offset_tick" xml:space="preserve"><value>{0:+0;-0;0} 毫秒</value></data>
   <data name="result_comparison_percentage_difference" xml:space="preserve"><value>{0:+0.00;-0.00;0.00}%</value></data>
   <data name="result_comparison_date" xml:space="preserve"><value>最佳成绩时间：{0:yyyy-MM-dd HH:mm}</value></data>
   <data name="result_number" xml:space="preserve"><value>{0:0}</value></data>
   <data name="result_maximum" xml:space="preserve"><value>/{0:0}</value></data>
   <data name="result_percentage" xml:space="preserve"><value>{0:0.00%}</value></data>
+  <data name="gauge_axis_percentage" xml:space="preserve"><value>{0:0%}</value></data>
   <data name="result_judgement_perfect" xml:space="preserve"><value>PGREAT</value></data>
   <data name="result_judgement_great" xml:space="preserve"><value>GREAT</value></data>
   <data name="result_judgement_good" xml:space="preserve"><value>GOOD</value></data>
@@ -65,6 +65,7 @@
   <data name="replay_visualizer_background_opacity_description" xml:space="preserve"><value>时间轴背景的不透明程度。</value></data>
   <data name="gauge_history" xml:space="preserve"><value>血量历史</value></data>
   <data name="timeline" xml:space="preserve"><value>时间线</value></data>
+  <data name="timeline_time" xml:space="preserve"><value>{0:0}:{1:00}</value></data>
   <data name="hit_scatter" xml:space="preserve"><value>击打散点图</value></data>
   <data name="hit_offset" xml:space="preserve"><value>击打偏差</value></data>
   <data name="result_timing_press" xml:space="preserve"><value>切换按压时机显示</value></data>

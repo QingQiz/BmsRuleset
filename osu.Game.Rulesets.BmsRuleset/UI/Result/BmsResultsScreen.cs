@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 // Navigation and result controls adapted from osu.Game.Screens.Ranking.ResultsScreen.
 
+using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -65,6 +66,7 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
     [Cached]
     private readonly OverlayColourProvider colourProvider = new(OverlayColourScheme.Aquamarine);
 
+    private PopoverContainer layout = null!;
     private Sample? popInSample;
     private PoolableSkinnableSample? rankApplauseSound;
     private bool skipExitTransition;
@@ -84,37 +86,49 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
         StatisticsPanel.RelativeSizeAxes = Axes.Both;
         StatisticsPanel.Score.BindTo(SelectedScore);
 
-        InternalChild = new BmsFixedScaleContainer
+        InternalChild = layout = new PopoverContainer
         {
-            RelativeSizeAxes = Axes.Both,
-            Child = new PopoverContainer
-            {
-                RelativeSizeAxes = Axes.Both,
-                Child = new GridContainer
+            Children =
+            [
+                ResultsContent = new Container
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    RowDimensions = [new Dimension(), new Dimension(GridSizeMode.Absolute, TwoLayerButton.SIZE_EXTENDED.Y)],
-                    Content = new Drawable[][]
-                    {
-                        [
-                            ResultsContent = new Container
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Masking = true,
-                                Children = [new ScrollAdjustsVolume(), StatisticsPanel],
-                            }
-                        ],
-                        [
-                            BottomPanel = new Container
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Alpha = 0,
-                            }
-                        ],
-                    },
+                    RelativeSizeAxes = Axes.X,
+                    Masking = true,
+                    Children = [new ScrollAdjustsVolume(), StatisticsPanel],
                 },
-            },
+                BottomPanel = new Container
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    Height = TwoLayerButton.HEIGHT,
+                    Alpha = 0,
+                },
+            ],
         };
+    }
+
+    protected override void Update()
+    {
+        base.Update();
+
+        // Follow 40% of the host zoom so the summary still fits at high scales. The live viewport
+        // keeps cards and popovers in sync during the host's scale animation.
+        const float reference_height = 768;
+        var scale = Math.Clamp(float.Lerp(DrawHeight / reference_height, 1, 0.4f), 0.75f, 1.15f);
+
+        // Popovers clamp to the container's bounds. Inset them above the footer while letting
+        // its children and the click-to-dismiss layer use the entire screen.
+        const float inset = 10;
+        var margins = new MarginPadding(inset) { Bottom = inset + BottomPanel.Height / scale };
+        layout.Scale = new Vector2(scale);
+        layout.Position = new Vector2(inset * scale);
+        layout.Size = DrawSize / scale - margins.Total;
+        layout.Padding = -margins;
+        ResultsContent.Height = Math.Max(0, DrawHeight - BottomPanel.Height) / scale;
+
+        // Navigation uses the native button size and hit area at every user-selected scale.
+        BottomPanel.Scale = new Vector2(1 / scale);
+        BottomPanel.Width = DrawWidth;
     }
 
     protected virtual BmsStatisticsPanel CreateStatisticsPanel() => new(allowSimulation: AllowWatchingReplay);
@@ -122,7 +136,11 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
     protected override void LoadComplete()
     {
         base.LoadComplete();
-        BottomPanel.Children = CreateResultControls();
+        BottomPanel.Children =
+        [
+            new Box { RelativeSizeAxes = Axes.Both, Colour = BmsResultColours.PANEL },
+            .. CreateResultControls(),
+        ];
         if (SelectedScore.Value != null)
             StatisticsPanel.Show();
     }
@@ -131,8 +149,8 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
     {
         var buttons = new FillFlowContainer
         {
-            Anchor = Anchor.Centre,
-            Origin = Anchor.Centre,
+            Anchor = Anchor.CentreRight,
+            Origin = Anchor.CentreRight,
             AutoSizeAxes = Axes.Both,
             Spacing = new Vector2(5),
             Direction = FillDirection.Horizontal,
@@ -144,14 +162,14 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
             buttons.Add(new ReplayDownloadButton(SelectedScore.Value)
             {
                 Score = { BindTarget = SelectedScore },
-                Width = 300,
+                Width = 75,
             });
             allowHotkeyRetry = player is ReplayPlayer;
         }
 
         if (player != null && AllowRetry)
         {
-            buttons.Add(new RetryButton { Width = 300 });
+            buttons.Add(new RetryButton { Width = 75 });
             allowHotkeyRetry = true;
         }
 
@@ -179,12 +197,11 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
 
         return
         [
-            new Box { RelativeSizeAxes = Axes.Both, Colour = OsuColour.Gray(0.2f) },
             new Container
             {
                 Name = "Result action buttons",
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Horizontal = BmsCourseResultButton.ExpandedWidth + 10, Vertical = 10 },
+                Padding = new MarginPadding { Left = BmsCourseResultButton.ExpandedWidth + 28, Right = 12, Vertical = 8 },
                 Child = new BmsResultFittedContainer(buttons),
             },
             new BmsCourseResultButton
@@ -298,26 +315,4 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
     }
 
     protected override bool OnScroll(ScrollEvent e) => !e.CurrentState.Keyboard.AltPressed || base.OnScroll(e);
-
-    private partial class BmsFixedScaleContainer : DrawSizePreservingFillContainer
-    {
-        private const float design_scale = 0.8f;
-
-        [Resolved(canBeNull: true)]
-        private OsuGame? game { get; set; }
-
-        internal BmsFixedScaleContainer()
-        {
-            // Preserve the layout authored at 0.8x regardless of the parent's animated UI scale.
-            TargetDrawSize /= design_scale;
-        }
-
-        protected override void Update()
-        {
-            if (game != null)
-                TargetDrawSize = game.ScalingContainerTargetDrawSize / design_scale;
-
-            base.Update();
-        }
-    }
 }

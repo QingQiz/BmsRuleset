@@ -9,7 +9,6 @@ using osu.Framework.Graphics.Rendering.Vertices;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
@@ -17,7 +16,6 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
-using osu.Game.Rulesets.Scoring;
 using osuTK.Graphics;
 using osuTK;
 
@@ -30,8 +28,8 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
     private const float graph_height = 200;
     private const float key_graph_height = 140;
     private const float axis_width = 52;
-    private const float x_axis_height = 28;
-    private const float label_width = 96;
+    private const float x_axis_height = 19;
+    private const float label_width = 108;
     private const float point_padding = 3;
     private const double minimum_offset_range = 150;
     private const double maximum_offset_range = 300;
@@ -55,10 +53,9 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
         TimingFilter = new BmsResultTimingFilter(rebuild);
     }
 
-    internal static ScatterData CreateData(IReadOnlyList<BmsResultTimingPoint> observations, double minimumDuration)
+    internal static ScatterData FromSortedPoints(IReadOnlyList<BmsResultTimingPoint> points, double minimumDuration)
     {
-        var points = observations.OrderBy(point => point.Time).ToArray();
-        var duration = Math.Max(Math.Max(1, minimumDuration), points.Select(point => point.Time).DefaultIfEmpty(0).Max());
+        var duration = Math.Max(Math.Max(1, minimumDuration), points.Count > 0 ? points[^1].Time : 0);
         var offsetRange = calculateOffsetRange(points);
         return new ScatterData(points, duration, offsetRange, offsetTicks(offsetRange), []);
     }
@@ -74,39 +71,34 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
     internal static HitScatterStatistics CombineStatistics(IReadOnlyList<HitScatterStatistics> stages, IReadOnlyList<LocalisableString> keyLabels)
     {
         var durations = stages.Select(stage => stage.Overall.Duration).ToArray();
-
+        var duration = Math.Max(1, durations.Sum());
+        var boundaries = BmsResultStatisticsData.CreateStageBoundaries(durations);
         return new HitScatterStatistics(
-            combineData(stages.Select((stage, index) => (Data: (ScatterData?)stage.Overall, Duration: durations[index])).ToArray()),
+            combine(stage => stage.Overall),
             keyLabels.Select((label, column) => new KeyHitScatterStatistics(label,
-                combineData(stages.Select((stage, index) =>
-                    (stage.Keys.ElementAtOrDefault(column)?.Data, Duration: durations[index])).ToArray()))).ToArray());
-    }
+                combine(stage => stage.Keys.ElementAtOrDefault(column)?.Data))).ToArray());
 
-    private static ScatterData combineData(IReadOnlyList<(ScatterData? Data, double Duration)> stages)
-    {
-        var duration = Math.Max(1, stages.Sum(stage => stage.Duration));
-        var offsetRange = stages.Select(stage => stage.Data?.OffsetRange ?? minimum_offset_range).DefaultIfEmpty(minimum_offset_range).Max();
-        var points = new List<BmsResultTimingPoint>();
-        var boundaries = new List<float>();
-        double elapsed = 0;
-
-        for (var i = 0; i < stages.Count; i++)
+        ScatterData combine(Func<HitScatterStatistics, ScatterData?> select)
         {
-            var stage = stages[i];
-            if (stage.Data != null)
+            var offsetRange = minimum_offset_range;
+            var points = new List<BmsResultTimingPoint>();
+            double elapsed = 0;
+
+            foreach (var stage in stages)
             {
-                points.AddRange(stage.Data.Points.Select(point => point with
+                if (select(stage) is { } data)
                 {
-                    Time = elapsed + point.Time,
-                }));
+                    offsetRange = Math.Max(offsetRange, data.OffsetRange);
+                    foreach (var point in data.Points)
+                        points.Add(point with { Time = elapsed + point.Time });
+                }
+
+                // A missing key still occupies its stage's full span in every row.
+                elapsed += stage.Overall.Duration;
             }
 
-            elapsed += stage.Duration;
-            if (i < stages.Count - 1)
-                boundaries.Add((float)(elapsed / duration));
+            return new ScatterData(points, duration, offsetRange, offsetTicks(offsetRange), boundaries);
         }
-
-        return new ScatterData(points, duration, offsetRange, offsetTicks(offsetRange), boundaries);
     }
 
     private Drawable createLegend(ScatterData data)
@@ -116,7 +108,7 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
             new OsuSpriteText
             {
                 Text = BmsStrings.HitCount(data.Points.Count),
-                Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
+                Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
             },
@@ -143,7 +135,7 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
                     new OsuSpriteText
                     {
                         Text = profile.JudgementLabel(result),
-                        Font = OsuFont.GetFont(size: 11),
+                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
                     },
@@ -193,14 +185,14 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
             new OsuSpriteText
             {
                 Text = label,
-                Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
             },
             new OsuSpriteText
             {
                 Text = BmsStrings.HitCount(data.Points.Count),
                 Colour = Color4.White,
-                Alpha = 0.55f,
-                Font = OsuFont.GetFont(size: 10),
+                Alpha = 0.75f,
+                Font = OsuFont.GetFont(size: 12),
             },
         ],
     };
@@ -254,10 +246,10 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
             RelativePositionAxes = Axes.Y,
             Y = y,
             X = -10,
-            Text = $"{tick:+0;-0;0} ms",
+            Text = BmsStrings.ResultOffsetTick(tick),
             Colour = tick < 0 ? BmsResultColours.FAST : tick > 0 ? BmsResultColours.SLOW : Color4.White,
-            Alpha = tick == 0 ? 0.75f : 0.55f,
-            Font = OsuFont.GetFont(size: 10, weight: tick == 0 ? FontWeight.SemiBold : FontWeight.Regular),
+            Alpha = tick == 0 ? 0.9f : 0.75f,
+            Font = OsuFont.GetFont(size: 12, weight: tick == 0 ? FontWeight.SemiBold : FontWeight.Regular),
         };
     }
 
@@ -286,9 +278,11 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
             Name = "Hit scatter data",
             RelativeSizeAxes = Axes.Both,
             Padding = new MarginPadding(point_padding),
-            Children = createPointDrawables(data),
             Alpha = 0,
         };
+        if (data.Points.Count > 0)
+            points.Child = new ScatterPoints(data, profile);
+
         points.OnLoadComplete += _ => points.FadeIn(450, Easing.OutQuint);
         dataAreaChildren.Add(points);
 
@@ -305,27 +299,10 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
                 new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Children = dataAreaChildren.Concat(data.StageBoundaries.Select(createStageBoundary)).ToArray(),
+                    Children = [.. dataAreaChildren, .. BmsResultStatisticsGrid.CreateStageDividers(data.StageBoundaries)],
                 },
             ],
         };
-    }
-
-    private Drawable[] createPointDrawables(ScatterData data)
-    {
-        if (data.Points.Count == 0)
-            return [];
-
-        // Keep one regular Circle in the tree for visual tooling and existing consumers;
-        // the remaining points are submitted by batched draw nodes.
-        var drawables = new List<Drawable> { createPoint(data, data.Points[0]) };
-
-        // The renderer limits quads by their six indices, not their four vertices.
-        const int max_points_per_batch = IRenderer.MAX_QUADS;
-        for (var start = 1; start < data.Points.Count; start += max_points_per_batch)
-            drawables.Add(new ScatterPointBatch(data, start, Math.Min(start + max_points_per_batch, data.Points.Count), profile));
-
-        return drawables.ToArray();
     }
 
     private static Drawable createGridLine(ScatterData data, double tick)
@@ -335,25 +312,15 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
         return new Box
         {
             RelativeSizeAxes = Axes.X,
-            Height = tick == 0 ? 2 : 1,
+            Height = 1,
             RelativePositionAxes = Axes.Y,
             Anchor = Anchor.TopLeft,
             Origin = Anchor.CentreLeft,
             Y = y,
             Colour = Color4.White,
-            Alpha = tick == 0 ? 0.32f : 0.1f,
+            Alpha = tick == 0 ? 0.2f : 0.1f,
         };
     }
-
-    private static Drawable createStageBoundary(float fraction) => new Box
-    {
-        RelativeSizeAxes = Axes.Y,
-        RelativePositionAxes = Axes.X,
-        X = fraction,
-        Width = 1,
-        Colour = Color4.White,
-        Alpha = 0.18f,
-    };
 
     private static Drawable createTimingDirectionLabel(LocalisableString text, Color4 colour, Anchor anchor) => new OsuSpriteText
     {
@@ -364,18 +331,7 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
         Text = text,
         Colour = colour,
         Alpha = 0.72f,
-        Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
-    };
-
-    private Drawable createPoint(ScatterData data, BmsResultTimingPoint point) => new Circle
-    {
-        Origin = Anchor.Centre,
-        RelativePositionAxes = Axes.Both,
-        X = (float)Math.Clamp(point.Time / data.Duration, 0, 1),
-        Y = yFor(data, point.DisplayOffset(data.OffsetRange)),
-        Size = new Vector2(point.Result == HitResult.Miss ? 5.2f : 4.4f),
-        Colour = profile.JudgementColour(point.Result),
-        Alpha = point.Result == HitResult.Miss ? 0.95f : 0.82f,
+        Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
     };
 
     private static Drawable createXAxis(ScatterData data) => new Container
@@ -389,8 +345,8 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
                 Origin = Anchor.TopLeft,
                 Text = BmsStrings.Start,
                 Colour = Color4.White,
-                Alpha = 0.55f,
-                Font = OsuFont.GetFont(size: 10),
+                Alpha = 0.75f,
+                Font = OsuFont.GetFont(size: 12),
             },
             new OsuSpriteText
             {
@@ -398,104 +354,103 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
                 Origin = Anchor.TopCentre,
                 Text = BmsStrings.Time,
                 Colour = Color4.White,
-                Alpha = 0.55f,
-                Font = OsuFont.GetFont(size: 10, weight: FontWeight.SemiBold),
+                Alpha = 0.75f,
+                Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
             },
             new OsuSpriteText
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
-                Text = formatTime(data.Duration),
+                Text = BmsStrings.TimelineTime(data.Duration / 1000),
                 Colour = Color4.White,
-                Alpha = 0.55f,
-                Font = OsuFont.GetFont(size: 10),
+                Alpha = 0.75f,
+                Font = OsuFont.GetFont(size: 12),
             },
         ],
     };
 
     private static float yFor(ScatterData data, double offset) => (float)Math.Clamp((offset + data.OffsetRange) / (data.OffsetRange * 2), 0, 1);
 
-    private sealed partial class ScatterPointBatch : Drawable
+    internal sealed partial class ScatterPoints : Drawable
     {
         private readonly ScatterData data;
-        private readonly int startIndex;
-        private readonly int endIndex;
-        private Texture texture = null!;
+        private readonly GameplayProfile profile;
         private IShader shader = null!;
 
-        private readonly GameplayProfile profile;
-
-        public ScatterPointBatch(ScatterData data, int startIndex, int endIndex, GameplayProfile profile)
+        internal ScatterPoints(ScatterData data, GameplayProfile profile)
         {
-            this.profile = profile;
             this.data = data;
-            this.startIndex = startIndex;
-            this.endIndex = endIndex;
+            this.profile = profile;
             RelativeSizeAxes = Axes.Both;
         }
 
         [BackgroundDependencyLoader]
-        private void load(IRenderer renderer, ShaderManager shaders)
+        private void load(ShaderManager shaders) => shader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "FastCircle");
+
+        protected override DrawNode CreateDrawNode() => new ScatterDrawNode(this);
+
+        internal sealed class ScatterDrawNode(ScatterPoints source) : DrawNode(source)
         {
-            texture = renderer.WhitePixel;
-            shader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "FastCircle");
-        }
+            private ScatterPoints source => (ScatterPoints)Source;
 
-        protected override DrawNode CreateDrawNode() => new ScatterPointBatchDrawNode(this);
-
-        private sealed class ScatterPointBatchDrawNode(ScatterPointBatch source) : DrawNode(source)
-        {
-            private ScatterPointBatch source => (ScatterPointBatch)Source;
-
-            private Texture texture = null!;
-            private IShader shader = null!;
+            /// <summary>Plot dimensions inside the padding, in local units.</summary>
             private Vector2 drawSize;
+
+            /// <summary>Shared diameter for every visible hit in the plot, in local units.</summary>
+            private float diameter;
+
+            /// <summary>Anti-aliased edge width in local units.</summary>
+            private Vector2 blend;
+
             private IVertexBatch<TexturedVertex2D>? quadBatch;
 
             public override void ApplyState()
             {
                 base.ApplyState();
-                texture = source.texture;
-                shader = source.shader;
                 drawSize = source.DrawSize;
+                if (drawSize.X <= 0 || drawSize.Y <= 0)
+                    return;
+
+                // Size the whole plot together so isolated hits and chords carry the same visual weight.
+                var pixelSize = DrawInfo.MatrixInverse.ExtractScale().X;
+                var spacing = MathF.Sqrt(drawSize.X * drawSize.Y / source.data.Points.Count);
+                diameter = Math.Min(4, Math.Max(2.25f * pixelSize, 1.2f + spacing / 5));
+                blend = new Vector2(Math.Min(pixelSize, diameter * 0.3f));
+            }
+
+            internal RectangleF GetMarkerBounds(BmsResultTimingPoint point)
+            {
+                var position = new Vector2(
+                    Math.Clamp((float)(point.Time / source.data.Duration), 0, 1),
+                    yFor(source.data, point.DisplayOffset(source.data.OffsetRange))) * drawSize;
+                return new RectangleF(position - new Vector2(diameter / 2), new Vector2(diameter));
             }
 
             protected override void Draw(IRenderer renderer)
             {
                 base.Draw(renderer);
 
-                if (source.data.Points.Count <= source.startIndex || !renderer.BindTexture(texture))
+                if (drawSize.X <= 0 || drawSize.Y <= 0 || !renderer.BindTexture(renderer.WhitePixel))
                     return;
 
-                quadBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(source.endIndex - source.startIndex, 2);
-                shader.Bind();
+                var points = source.data.Points;
+                quadBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(Math.Min(points.Count, IRenderer.MAX_QUADS), 2);
+                source.shader.Bind();
                 var vertexAction = quadBatch.AddAction;
+                var drawRectangle = new Vector4(0, 0, diameter, diameter);
 
-                for (var i = source.startIndex; i < source.endIndex; i++)
+                for (var i = 0; i < points.Count; i++)
                 {
-                    var point = source.data.Points[i];
-                    var size = point.Result == HitResult.Miss ? 5.2f : 4.4f;
-                    var x = Math.Clamp((float)(point.Time / source.data.Duration), 0, 1) * drawSize.X;
-                    var y = yFor(source.data, point.DisplayOffset(source.data.OffsetRange)) * drawSize.Y;
-                    var topLeft = new Vector2(x - size / 2, y - size / 2);
-                    var topRight = topLeft + new Vector2(size, 0);
-                    var bottomLeft = topLeft + new Vector2(0, size);
-                    var bottomRight = topLeft + new Vector2(size);
-                    var quad = new Quad(
-                        Vector2Extensions.Transform(topLeft, DrawInfo.Matrix),
-                        Vector2Extensions.Transform(topRight, DrawInfo.Matrix),
-                        Vector2Extensions.Transform(bottomLeft, DrawInfo.Matrix),
-                        Vector2Extensions.Transform(bottomRight, DrawInfo.Matrix));
+                    var point = points[i];
+                    var quad = Quad.FromRectangle(GetMarkerBounds(point)) * DrawInfo.Matrix;
                     var colour = DrawColourInfo.Colour;
                     colour.ApplyChild(ColourInfo.SingleColour(source.profile.JudgementColour(point.Result)));
-                    colour = colour.MultiplyAlpha(point.Result == HitResult.Miss ? 0.95f : 0.82f);
+                    colour = colour.MultiplyAlpha(point.Kind == ResultTimingKind.Timed ? 0.6f : 0.95f);
 
-                    var drawRectangle = new Vector4(0, 0, size, size);
-                    var blend = new Vector2(Math.Min(size, size) / Math.Min(quad.Width, quad.Height));
                     vertexAction(new TexturedVertex2D(renderer)
                     {
                         Position = quad.BottomLeft,
-                        TexturePosition = new Vector2(0, size),
+                        TexturePosition = new Vector2(0, diameter),
                         TextureRect = drawRectangle,
                         BlendRange = blend,
                         Colour = colour.BottomLeft.SRGB,
@@ -503,7 +458,7 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
                     vertexAction(new TexturedVertex2D(renderer)
                     {
                         Position = quad.BottomRight,
-                        TexturePosition = new Vector2(size, size),
+                        TexturePosition = new Vector2(diameter),
                         TextureRect = drawRectangle,
                         BlendRange = blend,
                         Colour = colour.BottomRight.SRGB,
@@ -511,7 +466,7 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
                     vertexAction(new TexturedVertex2D(renderer)
                     {
                         Position = quad.TopRight,
-                        TexturePosition = new Vector2(size, 0),
+                        TexturePosition = new Vector2(diameter, 0),
                         TextureRect = drawRectangle,
                         BlendRange = blend,
                         Colour = colour.TopRight.SRGB,
@@ -526,7 +481,7 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
                     });
                 }
 
-                shader.Unbind();
+                source.shader.Unbind();
             }
 
             protected override void Dispose(bool isDisposing)
@@ -535,13 +490,6 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
                 quadBatch?.Dispose();
             }
         }
-    }
-
-    private static string formatTime(double milliseconds)
-    {
-        var seconds = milliseconds / 1000;
-
-        return seconds < 60 ? $"{seconds:0}s" : $"{Math.Floor(seconds / 60):0}:{seconds % 60:00}";
     }
 
     [BackgroundDependencyLoader]

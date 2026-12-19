@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
@@ -14,7 +13,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking;
 using osuTK;
@@ -28,7 +26,7 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
 
     internal readonly Bindable<ScoreInfo?> Score = new();
 
-    internal Action<IReadOnlyList<HitEvent>>? StatisticsLoaded;
+    internal Action<(int Fast, int Slow)>? TimingLoaded;
 
     protected override bool StartHidden => true;
 
@@ -116,9 +114,8 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
                     return;
 
                 var selector = new BmsResultProfileSelector(Score.Value!, score) { Selected = sender.Selected };
-                var grid = new BmsResultStatisticsGrid(GameplayProfile.FromMods(score.Mods));
-                grid.SetData(data);
-                var columns = new BmsResultColumns(new BmsResultOverview(score, selector: selector), grid);
+                var grid = new BmsResultStatisticsGrid(GameplayProfile.FromMods(score.Mods), data);
+                var columns = new BmsResultColumns(new BmsResultOverview(score, selector: selector, timing: data.Timeline.TimingCounts), grid);
                 LoadComponentAsync(columns, loaded =>
                 {
                     // Keep the original charts and filters intact for an immediate return to the saved result.
@@ -199,11 +196,13 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
                 if (IsDisposed || cancellationToken.IsCancellationRequested)
                     return;
 
-                if (overview?.Child is BmsResultOverview resultOverview)
-                    resultOverview.SetScore(score, data?.HitEvents);
-
                 if (data != null)
                 {
+                    // A late replay only supplies timing. Replacing the comparison button would dismiss its open popover.
+                    var timing = data.Timeline.TimingCounts;
+                    if (overview?.Child is BmsResultOverview resultOverview)
+                        resultOverview.SetTiming(timing);
+
                     statistics!.SetData(data);
                     if (profileSelector != null && data.ReplaySource is { } source)
                     {
@@ -211,7 +210,7 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
                         profileSelector.SetReady();
                     }
 
-                    StatisticsLoaded?.Invoke(data.HitEvents);
+                    TimingLoaded?.Invoke(timing);
                 }
                 else
                     showUnavailable(new FillFlowContainer

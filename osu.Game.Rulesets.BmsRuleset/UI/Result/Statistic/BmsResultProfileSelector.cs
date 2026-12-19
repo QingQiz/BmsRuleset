@@ -170,6 +170,7 @@ internal partial class BmsResultProfileSelector : OsuAnimatedButton, IHasPopover
             : base(false)
         {
             AllowableAnchors = [Anchor.CentreRight, Anchor.BottomCentre, Anchor.TopCentre];
+            Body.Margin = new MarginPadding(18);
             Body.CornerRadius = 12;
             Body.BorderThickness = 1;
             Body.BorderColour = Colour4.White.Opacity(0.08f);

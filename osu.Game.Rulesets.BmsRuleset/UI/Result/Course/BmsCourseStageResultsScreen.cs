@@ -3,7 +3,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Game.Graphics;
@@ -11,6 +11,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
+using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
@@ -52,12 +53,6 @@ internal partial class BmsCourseStageResultsScreen : BmsResultsScreen
         BottomPanel.Name = "Course stage result controls";
         return
         [
-            new Box
-            {
-                RelativeSizeAxes = Axes.Both,
-                Colour = colours.Gray3,
-                Depth = 1,
-            },
             new BmsCourseResultButton
             {
                 Name = "Abandon course button",
@@ -69,11 +64,16 @@ internal partial class BmsCourseStageResultsScreen : BmsResultsScreen
                 HoverColour = colours.Red4,
                 Action = requestAbandon,
             },
-            countdownText = new OsuSpriteText
+            new Container
             {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                Font = OsuFont.Style.Heading2.With(weight: FontWeight.Bold),
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding { Horizontal = BmsCourseResultButton.ExpandedWidth + 8 },
+                Child = new BmsResultFittedContainer(countdownText = new OsuSpriteText
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Font = OsuFont.Style.Heading2.With(weight: FontWeight.Bold),
+                }),
             },
             new BmsCourseResultButton
             {

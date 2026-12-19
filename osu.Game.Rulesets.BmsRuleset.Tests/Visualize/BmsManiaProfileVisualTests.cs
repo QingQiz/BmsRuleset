@@ -443,18 +443,53 @@ public partial class TestSceneBmsResultScreenStatistics
         AddUntilStep("statistics shown automatically", () => this.ChildrenOfType<BmsStatisticsPanel>().Single().State.Value == Visibility.Visible);
         AddAssert("performance statistic is absent", () => !this.ChildrenOfType<PerformanceStatistic>().Any());
         AddUntilStep("new overview loaded", () => screen.ChildrenOfType<BmsResultOverview>().SingleOrDefault()?.IsLoaded == true);
-        AddAssert("score uses selected profile", () => screen.ChildrenOfType<BmsResultFittedText>()
-            .Single(text => text.Name == "Score value").ChildrenOfType<SpriteText>().Single().Text.ToString(), () => Is.EqualTo(mania ? "812345" : "1542"));
+        AddAssert("score uses selected profile", () => screen.ChildrenOfType<BmsResultTextGroup>()
+            .Single(group => group.Name == "Score value").ChildrenOfType<SpriteText>().First().Text.ToString(), () => Is.EqualTo(mania ? "812345" : "1542"));
+        AddAssert("score bar uses the profile's full scale", () => screen.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result score")
+            .ChildrenOfType<BmsResultBar>().Single().Proportion, () => Is.EqualTo(mania ? 0.812345 : 1542d / 1970));
+        AddAssert("accuracy uses the recorded ratio", () => screen.ChildrenOfType<BmsResultBar>()
+            .Single(bar => bar.Name == "Result accuracy progress").Proportion, () => Is.EqualTo(screen.Score!.Accuracy));
         AddAssert("judgement labels use selected profile", () => screen.ChildrenOfType<BmsResultJudgementRow>()
-            .Single(row => row.Result == HitResult.Miss).ChildrenOfType<SpriteText>().Any(text => text.Text.ToString() == (mania ? "MISS" : "E-POOR")));
-        AddAssert("six judgement bars use score counts", () => screen.ChildrenOfType<BmsResultJudgementRow>().Select(row => row.Count),
-            () => Is.EqualTo((int[])[621, 300, 41, 12, 8, 3]));
+            .Last().ChildrenOfType<SpriteText>().First().Text.ToString() == (mania ? "MISS" : "E-POOR"));
+        AddAssert("six judgement rows display the score counts", () => screen.ChildrenOfType<BmsResultJudgementRow>()
+            .Select(row => row.ChildrenOfType<SpriteText>().Last().Text.ToString()), () => Is.EqualTo(new[] { "621", "300", "41", "12", "8", "3" }));
         AddAssert("judgement bar uses count proportion", () => screen.ChildrenOfType<BmsResultJudgementRow>()
-                .Single(row => row.Result == HitResult.Perfect).ChildrenOfType<BmsResultBar>().Single().Proportion,
+                .First().ChildrenOfType<BmsResultBar>().Single().Proportion,
             () => Is.EqualTo(621.0 / 985).Within(0.0001));
         AddAssert("combo bar uses maximum achievable combo", () => screen.ChildrenOfType<BmsResultBar>()
                 .Single(bar => bar.Name == "Result combo progress").Proportion,
             () => Is.EqualTo(653.0 / 985).Within(0.0001));
+    }
+
+    [Test]
+    [Category("ManiaProfile")]
+    public void TestManiaSummaryScoreBar()
+    {
+        BmsResultOverview overview = null!;
+        ScoreInfo first = null!;
+        ScoreInfo summary = null!;
+
+        AddStep("show two completed attempts", () =>
+        {
+            first = createScore();
+            var second = createScore();
+            first.Mods = [new BmsModManiaProfile()];
+            second.Mods = [new BmsModManiaProfile()];
+            first.TotalScoreWithoutMods = first.TotalScore = 800000;
+            second.TotalScoreWithoutMods = second.TotalScore = 600000;
+            var scores = new[] { first, second };
+            summary = BmsScoreAggregation.CreateScore(scores, first.BeatmapInfo!, first.Mods, true);
+            Child = overview = new BmsResultOverview(summary, new Container(), plays: scores);
+        });
+        AddUntilStep("overview loaded", () => overview.IsLoaded);
+        AddAssert("summary uses both maxima", progress, () => Is.EqualTo(0.7));
+        AddStep("select first attempt", () => overview.SetScore(first));
+        AddAssert("one attempt uses one maximum", progress, () => Is.EqualTo(0.8));
+        AddStep("return to summary", () => overview.SetScore(summary));
+        AddAssert("combined maximum restored", progress, () => Is.EqualTo(0.7));
+
+        double progress() => overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result score")
+            .ChildrenOfType<BmsResultBar>().Single().Proportion;
     }
 
     [Test]

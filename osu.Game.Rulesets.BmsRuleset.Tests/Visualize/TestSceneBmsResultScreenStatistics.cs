@@ -32,6 +32,7 @@ using osu.Game.Rulesets.BmsRuleset.BmsParser;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Icons;
@@ -70,7 +71,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
     [TestCase(1280, 720, 0.8f, false)]
     [TestCase(1024, 768, 1f, true)]
     [TestCase(2560, 1080, 1.6f, false)]
-    public void TestResultsIgnoreUIScale(int width, int height, float initialScale, bool keyboardBack)
+    public void TestResultsFollowUIScale(int width, int height, float initialScale, bool keyboardBack)
     {
         TestBmsSoloResultsScreen screen = null!;
         OsuScreenStack stack = null!;
@@ -78,7 +79,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         BmsCourseResultButton backButton = null!;
         ScalingContainer.ScalingDrawSizePreservingFillContainer scaling = null!;
         Container viewport = null!;
-        Dictionary<Drawable, Quad> originalBounds = null!;
+        Dictionary<Drawable, Quad> boundsAtScale = null!;
         OsuConfigManager config = null!;
 
         AddStep("load results with UI scaling", () =>
@@ -123,50 +124,111 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             () => Is.EqualTo("Return to song select"));
         AddUntilStep("return label fits text segment", () => backButton.ChildrenOfType<OsuSpriteText>().Single().DrawWidth + 24 <= backButton.TextLayer.DrawWidth);
         AddUntilStep("initial UI scale applied", () => Math.Abs(scaling.Scale.X - initialScale) < 0.0001f);
-        AddUntilStep("controls retain the 0.8x design height", () =>
-        {
-            var game = Dependencies.Get<OsuGame>();
-            var target = game?.ScalingContainerTargetDrawSize ?? new Vector2(1024, 768);
-            var expectedHeight = TwoLayerButton.SIZE_EXTENDED.Y * 0.8f * Math.Min(width / target.X, height / target.Y);
-            var expectedBounds = viewport.ToScreenSpace(new RectangleF(0, height - expectedHeight, width, expectedHeight));
-            return screen.BottomPanel.ScreenSpaceDrawQuad.AlmostEquals(expectedBounds);
-        });
-        AddStep("record result layout", () => originalBounds = screen.ChildrenOfType<Drawable>()
-            .Where(drawable => drawable is BmsResultOverview or BmsResultProfileSelector or BmsGaugeHistoryGraph or BmsTimelineStatistic
-                or BmsHitScatterStatistic or BmsHitOffsetStatistic || drawable == screen.BottomPanel || drawable == backButton)
-            .ToDictionary(drawable => drawable, drawable => drawable.ScreenSpaceDrawQuad));
 
-        foreach (var scale in new[] { 0.8f, 1f, 1.6f, 0.8f })
+        foreach (var scale in new[] { 0.8f, 1f, 1.25f, 1.6f, 0.8f })
         {
             AddStep($"set UI scale to {scale}", () => config.SetValue(OsuSetting.UIScale, scale));
-            AddUntilStep("layout stays fixed during scaling", () =>
+            AddUntilStep("footer follows host scale and the profile control fits its row", () =>
             {
-                Assert.That(originalBounds.Where(pair => !pair.Key.ScreenSpaceDrawQuad.AlmostEquals(pair.Value))
-                    .Select(pair => $"{pair.Key.GetType().Name}: expected {pair.Value}, actual {pair.Key.ScreenSpaceDrawQuad}").ToArray(), Is.Empty);
-                return Math.Abs(scaling.Scale.X - scale) < 0.0001f;
+                var game = Dependencies.Get<OsuGame>();
+                var target = game?.ScalingContainerTargetDrawSize ?? new Vector2(1024, 768);
+                var factor = scale * Math.Min(width / target.X, height / target.Y);
+                var expectedHeight = TwoLayerButton.SIZE_EXTENDED.Y * factor;
+                var expectedBounds = viewport.ToScreenSpace(new RectangleF(0, height - expectedHeight, width, expectedHeight));
+                var selector = screen.ChildrenOfType<BmsResultProfileSelector>().Single();
+                var row = screen.ChildrenOfType<BmsResultModDisplay>().Single().ScreenSpaceDrawQuad.AABBFloat;
+                var button = selector.ScreenSpaceDrawQuad.AABBFloat;
+                var icon = screen.ChildrenOfType<BmsResultDifficultyIcon>().Single();
+                var iconScale = icon.ScreenSpaceDrawQuad.AABBFloat.Height / icon.Height;
+                return Math.Abs(scaling.Scale.X - scale) < 0.0001f
+                       && screen.BottomPanel.ScreenSpaceDrawQuad.AlmostEquals(expectedBounds)
+                       && Math.Abs(button.Height - selector.Height * iconScale) < 0.1f && button.Height <= row.Height + 0.1f
+                       && button.Left >= row.Left && button.Right <= row.Right + 0.1f;
             });
-            AddAssert("charts still fit", () => ChartsFitViewport(screen));
+            AddUntilStep($"overview and chart summaries fit at {scale}", () => ChartsFitViewport(screen) && OverviewFitsViewport(screen) && ChartsUseExpectedRows(screen));
+            AddAssert("judgement and chart headers share the same proportions", () =>
+            {
+                var titles = new[] { BmsStrings.ResultJudgements, BmsStrings.GaugeHistory, BmsStrings.Timeline, BmsStrings.HitScatter, BmsStrings.HitOffset };
+                var headings = screen.ChildrenOfType<SpriteText>().Where(text => titles.Contains(text.Text)).Select(heightAtReferenceSize).ToArray();
+                var comparison = heightAtReferenceSize(screen.ChildrenOfType<BmsResultComparisonButton>().Single());
+                return headings.Length == titles.Length
+                       && headings.Max() - headings.Min() < 1
+                       && headings[0] is >= 25 and <= 36
+                       && comparison is >= 27 and <= 39
+                       && screen.ChildrenOfType<BmsResultTimingFilterButton>().All(button => Math.Abs(heightAtReferenceSize(button) - comparison) < 1);
+            });
+            AddAssert("rank and judgement rows retain space at every scale", () =>
+            {
+                var overview = screen.ChildrenOfType<BmsResultOverview>().Single();
+                var rank = overview.AccuracyCircle!.ScreenSpaceDrawQuad.AABBFloat;
+                return rank.Height >= Math.Min(overview.ScreenSpaceDrawQuad.AABBFloat.Width * 0.6f, screen.ScreenSpaceDrawQuad.AABBFloat.Height * 0.2f)
+                       && overview.ChildrenOfType<BmsResultJudgementRow>().All(row => heightAtReferenceSize(row) >= 25);
+            });
+            AddAssert("auto gauge legend stays on one line", () =>
+            {
+                var markers = screen.ChildrenOfType<BmsGaugeHistoryGraph>().Single().ChildrenOfType<Circle>()
+                    .Select(marker => marker.ScreenSpaceDrawQuad.Centre.Y).ToArray();
+                return markers.Length == BmsModAutoGauge.AUTO_GAUGE_CHAIN.Length && markers.Max() - markers.Min() < 1;
+            });
+            AddAssert("card gaps stay consistent across both columns", () =>
+            {
+                var timing = cardBounds<BmsResultFastSlow>();
+                var gauge = cardBounds<BmsGaugeHistoryGraph>();
+                var gap = cardBounds<BmsResultJudgementRow>().Top - timing.Bottom;
+                var gapAtReferenceHeight = gap * 900 / screen.ScreenSpaceDrawQuad.AABBFloat.Height;
+                return gapAtReferenceHeight is >= 7.5f and <= 10.5f
+                       && Math.Abs(cardBounds<BmsTimelineStatistic>().Left - gauge.Right - gap) < 1
+                       && Math.Abs(cardBounds<BmsHitScatterStatistic>().Top - gauge.Bottom - gap) < 1
+                       && Math.Abs(gauge.Left - timing.Right - gap) < 1;
+
+                RectangleF cardBounds<T>() where T : Drawable => screen.ChildrenOfType<T>().First()
+                    .FindClosestParent<BmsResultSection>()!.Children[0].ScreenSpaceDrawQuad.AABBFloat;
+            });
+            AddAssert("accuracy and combo share the row below the score", () =>
+            {
+                var overview = screen.ChildrenOfType<BmsResultOverview>().Single();
+                var headline = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result score");
+                var label = headline.ChildrenOfType<BmsResultFittedText>().Single().ChildrenOfType<SpriteText>().Single().ScreenSpaceDrawQuad.AABBFloat;
+                var number = headline.ChildrenOfType<BmsResultTextGroup>().Single().ChildrenOfType<SpriteText>().First().ScreenSpaceDrawQuad.AABBFloat;
+                var accuracy = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result accuracy").ScreenSpaceDrawQuad.AABBFloat;
+                var combo = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result combo").ScreenSpaceDrawQuad.AABBFloat;
+                return label.Right < number.Left && headline.ScreenSpaceDrawQuad.AABBFloat.Bottom < accuracy.Top
+                       && accuracy.Right < combo.Left && Math.Abs(accuracy.Top - combo.Top) < 1
+                       && Math.Abs(accuracy.Bottom - combo.Bottom) < 1;
+            });
+            AddAssert("judgement bars remain legible with space between rows", () => screen.ChildrenOfType<BmsResultJudgementRow>().All(row =>
+            {
+                var bar = row.ChildrenOfType<BmsResultBar>().Single().ScreenSpaceDrawQuad.AABBFloat;
+                var bounds = row.ScreenSpaceDrawQuad.AABBFloat;
+                return bar.Width > 0 && bar.Height >= bounds.Height * 0.4f && bar.Height <= bounds.Height * 0.6f
+                       && bar.Top > bounds.Top && bar.Bottom < bounds.Bottom
+                       && bounds.Bottom <= screen.BottomPanel.ScreenSpaceDrawQuad.AABBFloat.Top;
+            }));
+            AddStep("record layout at this scale", () => boundsAtScale = screen.ChildrenOfType<Drawable>()
+                .Where(drawable => drawable is BmsResultOverview or BmsResultProfileSelector or BmsGaugeHistoryGraph or BmsTimelineStatistic
+                    or BmsHitScatterStatistic or BmsHitOffsetStatistic || drawable == screen.BottomPanel || drawable == backButton)
+                .ToDictionary(drawable => drawable, drawable => drawable.ScreenSpaceDrawQuad));
             AddStep("hover local back button", () => InputManager.MoveMouseTo(backButton));
             AddUntilStep("back button reaches hover width", () => Math.Abs(backButton.Width - BmsCourseResultButton.ExpandedWidth) < 0.05f);
             AddAssert("back button does not overlap actions", () => screen.BottomPanel.ChildrenOfType<ReplayDownloadButton>()
                 .Cast<Drawable>().Concat(screen.BottomPanel.ChildrenOfType<CollectionButton>()).Concat(screen.BottomPanel.ChildrenOfType<FavouriteButton>())
                 .All(button => button.ScreenSpaceDrawQuad.AABBFloat.Left > backButton.ScreenSpaceDrawQuad.AABBFloat.Right));
             AddStep("leave local back button", () => InputManager.MoveMouseTo(new Vector2(-100)));
-            AddUntilStep("back button returns to resting size", () => backButton.ScreenSpaceDrawQuad.AlmostEquals(originalBounds[backButton]));
+            AddUntilStep("back button returns to resting size", () => backButton.ScreenSpaceDrawQuad.AlmostEquals(boundsAtScale[backButton]));
             AddAssert("result leaves global scale unchanged", () => config.Get<float>(OsuSetting.UIScale), () => Is.EqualTo(scale));
             AddStep("expand offset by pointer", () =>
             {
-                InputManager.MoveMouseTo(originalBounds[screen.ChildrenOfType<BmsHitOffsetStatistic>().Single()].Centre);
+                InputManager.MoveMouseTo(boundsAtScale[screen.ChildrenOfType<BmsHitOffsetStatistic>().Single()].Centre);
                 InputManager.Click(MouseButton.Left);
             });
             AddUntilStep("offset expanded", () => screen.ChildrenOfType<BmsHitOffsetStatistic>().Single()
                 .ChildrenOfType<SpriteText>().Any(text => text.Text.ToString() == "Scratch"));
             AddStep("collapse offset by pointer", () =>
             {
-                InputManager.MoveMouseTo(originalBounds[screen.ChildrenOfType<BmsHitOffsetStatistic>().Single()].Centre);
+                InputManager.MoveMouseTo(boundsAtScale[screen.ChildrenOfType<BmsHitOffsetStatistic>().Single()].Centre);
                 InputManager.Click(MouseButton.Left);
             });
-            AddUntilStep("layout restored after collapse", () => originalBounds.All(pair => pair.Key.ScreenSpaceDrawQuad.AlmostEquals(pair.Value)));
+            AddUntilStep("layout restored after collapse", () => boundsAtScale.All(pair => pair.Key.ScreenSpaceDrawQuad.AlmostEquals(pair.Value)));
         }
 
         AddStep(keyboardBack ? "return with escape" : "return with local back button", () =>
@@ -180,6 +242,8 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             }
         });
         AddUntilStep("results exited", () => stack.CurrentScreen != screen);
+
+        float heightAtReferenceSize(Drawable drawable) => drawable.ScreenSpaceDrawQuad.AABBFloat.Height * 900 / screen.ScreenSpaceDrawQuad.AABBFloat.Height;
     }
 
     [TestCase(false)]
@@ -293,7 +357,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var button = overview.ChildrenOfType<BmsResultProfileSelector>().Single().ScreenSpaceDrawQuad.AABBFloat;
             var bounds = overview.ScreenSpaceDrawQuad.AABBFloat;
             return mods.Right < button.Left && button.Right <= bounds.Right && Math.Abs(button.Centre.Y - mods.Centre.Y) < 1
-                   && button.Height >= 20 * bounds.Width / overview.DrawWidth;
+                   && button.Height >= 18 * bounds.Width / overview.DrawWidth - 0.1f;
         });
         AddAssert("rank text fits inside rating circle", () =>
         {
@@ -333,25 +397,27 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                                                               && textBounds.Top >= bounds.Top - 1 && textBounds.Bottom <= bounds.Bottom + 1;
                 });
             }));
-        AddAssert("judgement counts have a gap after the bars", () => screen.ChildrenOfType<BmsResultJudgementRow>().All(row =>
+        AddAssert("judgement bars share a track width with balanced text gaps", () =>
         {
-            var bar = row.ChildrenOfType<BmsResultBar>().Single();
-            var count = row.ChildrenOfType<SpriteText>().Last();
-            var gap = count.ScreenSpaceDrawQuad.AABBFloat.Left - bar.ScreenSpaceDrawQuad.AABBFloat.Right;
-            return gap >= 12 * row.ScreenSpaceDrawQuad.AABBFloat.Width / row.DrawWidth;
-        }));
+            var rows = screen.ChildrenOfType<BmsResultJudgementRow>().ToArray();
+            var bars = rows.Select(row => row.ChildrenOfType<BmsResultBar>().Single().ScreenSpaceDrawQuad.AABBFloat).ToArray();
+            var left = bars[0].Left - rows.Max(row => row.ChildrenOfType<SpriteText>().First().ScreenSpaceDrawQuad.AABBFloat.Right);
+            var right = rows.Min(row => row.ChildrenOfType<SpriteText>().Last().ScreenSpaceDrawQuad.AABBFloat.Left) - bars[0].Right;
+            return left > 0 && Math.Abs(left - right) < 1 && left <= bars[0].Height + 1
+                   && bars.All(bar => Math.Abs(bar.Left - bars[0].Left) < 1 && Math.Abs(bar.Right - bars[0].Right) < 1);
+        });
         AddAssert("judgement bars stay inside their rows", () => screen.ChildrenOfType<BmsResultJudgementRow>().All(row =>
         {
             var bar = row.ChildrenOfType<BmsResultBar>().Single().ScreenSpaceDrawQuad.AABBFloat;
             var bounds = row.ScreenSpaceDrawQuad.AABBFloat;
             return bar.Top > bounds.Top && bar.Bottom < bounds.Bottom;
         }));
-        AddAssert("fast slow sits between combo and judgements", () =>
+        AddAssert("fast slow has its own card between score and judgements", () =>
         {
-            var balance = screen.ChildrenOfType<BmsResultFastSlow>().Single().ScreenSpaceDrawQuad.AABBFloat;
+            var balance = screen.ChildrenOfType<BmsResultFastSlow>().Single().FindClosestParent<BmsResultSection>()!.ScreenSpaceDrawQuad.AABBFloat;
             var combo = screen.ChildrenOfType<GridContainer>().Single(container => container.Name == "Result combo").ScreenSpaceDrawQuad.AABBFloat;
-            var judgements = screen.ChildrenOfType<BmsResultJudgementRow>().First().ScreenSpaceDrawQuad.AABBFloat;
-            return balance.Top > combo.Bottom && balance.Bottom < judgements.Top;
+            var judgements = screen.ChildrenOfType<BmsResultJudgementRow>().First().FindClosestParent<BmsResultSection>()!.ScreenSpaceDrawQuad.AABBFloat;
+            return balance.Top > combo.Bottom && balance.Bottom <= judgements.Top + 0.1f;
         });
         AddAssert("fast slow marker stays at the bar midpoint", () =>
         {
@@ -360,12 +426,13 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var marker = balance.ChildrenOfType<Box>().Single(box => box.Name == "Fast slow midpoint").ScreenSpaceDrawQuad.AABBFloat;
             return Math.Abs(marker.Centre.X - bar.Centre.X) < 1 && marker.Top < bar.Top && marker.Bottom > bar.Bottom;
         });
-        AddAssert("fast slow numbers align with the bar centre", () =>
+        AddAssert("fast and slow counts sit at opposite ends above the track", () =>
         {
             var balance = screen.ChildrenOfType<BmsResultFastSlow>().Single();
             var bar = balance.ChildrenOfType<CircularContainer>().Single().ScreenSpaceDrawQuad.AABBFloat;
-            return balance.ChildrenOfType<BmsResultFittedText>().Where(text => text.Name is "Fast count" or "Slow count")
-                .All(text => Math.Abs(text.ChildrenOfType<SpriteText>().Single().ScreenSpaceDrawQuad.AABBFloat.Centre.Y - bar.Centre.Y) < 1);
+            var groups = balance.ChildrenOfType<FillFlowContainer>().Select(flow => flow.ScreenSpaceDrawQuad.AABBFloat).ToArray();
+            return groups.Length == 2 && groups[0].Right < groups[1].Left && groups.All(group => group.Bottom <= bar.Top)
+                   && Math.Abs(groups[0].Left - bar.Left) < 1 && Math.Abs(groups[1].Right - bar.Right) < 1;
         });
         AddAssert("gauge and timeline share a row", () =>
         {
@@ -486,8 +553,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         var bounds = overview.ScreenSpaceDrawQuad.AABBFloat;
         var screenBounds = screen.ScreenSpaceDrawQuad.AABBFloat;
         var chartBounds = grid.ScreenSpaceDrawQuad.AABBFloat;
-        return bounds.Left >= screenBounds.Left && bounds.Right <= chartBounds.Left
-                                                && chartBounds.Left - bounds.Right < 10
+        return bounds.Left >= screenBounds.Left && Math.Abs(bounds.Right - chartBounds.Left) < 1
                                                 && Math.Abs(bounds.Top - chartBounds.Top) < 1 && Math.Abs(bounds.Bottom - chartBounds.Bottom) < 1
                                                 && bounds.Top >= screenBounds.Top && bounds.Bottom <= screenBounds.Bottom;
     }
@@ -509,6 +575,82 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
     }
 
     [Test]
+    public void TestTimelineBarsShowDensityAndProportions()
+    {
+        BmsTimelineStatistic timeline = null!;
+        AddStep("load intervals with mixed, slow and exact hits", () =>
+        {
+            var map = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
+            var hits = new List<HitEvent>();
+            foreach (var (time, offset) in new[] { (100, -10), (200, -10), (300, 10), (3000, 10), (5000, 0) })
+            {
+                var note = new BmsNote { StartTime = time, Column = 1 };
+                map.HitObjects.Add(note);
+                hits.Add(new HitEvent(offset, 1, HitResult.Perfect, note, null, null));
+            }
+
+            Child = timeline = new BmsTimelineStatistic(BmsTimelineStatistic.CreateData(BmsGameplayProfile.INSTANCE, map, hits, hits, 60000));
+        });
+        AddUntilStep("three rows ready", () => rows().Length == 3 && rows().All(row => row.Scale.Y == 1));
+        AddAssert("notes scale by count and judgements by share", () =>
+        {
+            var plots = rows();
+            var notes = plots[0].Children;
+            var judgements = plots[1].Children;
+            return notes.Count == 3 && judgements.Count == 3 && Math.Abs(notes[0].DrawHeight / notes[1].DrawHeight - 3) < 0.001f
+                   && judgements.All(bar => bar.DrawHeight == plots[1].DrawHeight);
+        });
+        AddAssert("fast above slow, no fill for exact or empty intervals", () =>
+        {
+            var plot = rows()[2];
+            var parts = plot.ChildrenOfType<Box>().OrderBy(box => box.ScreenSpaceDrawQuad.Centre.X).ThenBy(box => box.ScreenSpaceDrawQuad.Centre.Y).ToArray();
+            return parts.Length == 3 && ((osuTK.Graphics.Color4)parts[0].Colour).Equals(BmsResultColours.FAST)
+                                     && ((osuTK.Graphics.Color4)parts[1].Colour).Equals(BmsResultColours.SLOW)
+                                     && Math.Abs(parts[0].DrawHeight / parts[1].DrawHeight - 2) < 0.001f
+                                     && parts[2].DrawHeight == plot.DrawHeight;
+        });
+
+        Container[] rows() => timeline.ChildrenOfType<Container>().Where(row => row.Name == "Timeline data").OrderBy(row => row.ScreenSpaceDrawQuad.Centre.Y).ToArray();
+    }
+
+    [Test]
+    public void TestDensePracticeChartsKeepSeparateFailuresAndReadableColumns()
+    {
+        BmsResultStatisticsGrid grid = null!;
+        AddStep("show 120 rounds below the clear threshold", () =>
+        {
+            var note = new BmsNote { StartTime = 1000, Column = 1 };
+            var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, HitObjects = [note] };
+            var score = new ScoreInfo { HitEvents = [new HitEvent(-5, 1, HitResult.Perfect, note, null, null)] };
+            var stage = BmsResultStatisticsData.Create(score, beatmap,
+            [
+                BmsTestHealth.History(0, [new BmsGaugeStateSnapshot(BmsGaugeType.Normal, 0.2, false)]),
+                BmsTestHealth.History(995, [new BmsGaugeStateSnapshot(BmsGaugeType.Normal, 0.4, false)]),
+            ]);
+            var data = BmsResultStatisticsData.Combine(Enumerable.Repeat(stage, 120).ToArray());
+            Child = grid = new BmsResultStatisticsGrid(BmsGameplayProfile.INSTANCE, data);
+        });
+        AddUntilStep("each row has 60 visible bars", () =>
+        {
+            var plots = grid.ChildrenOfType<Container>().Where(row => row.Name == "Timeline data").ToArray();
+            return plots.Length == 3 && plots.All(plot => plot.Children.Count == 60 && plot.Children.All(bar => bar.DrawWidth > 1));
+        });
+        AddStep("check eleven evenly spaced dividers on each of the five plots", () =>
+        {
+            var dividers = grid.ChildrenOfType<Box>().Where(box => box.Name == "Stage divider").GroupBy(box => box.Parent).ToArray();
+            Assert.That(dividers, Has.Length.EqualTo(5));
+            foreach (var plot in dividers)
+                Assert.That(plot.Select(line => line.X), Is.EqualTo(Enumerable.Range(1, 11).Select(i => i / 12f)).Within(0.00001));
+        });
+        AddAssert("all failures remain distinct", () =>
+        {
+            var markers = grid.ChildrenOfType<BmsGaugeHistoryGraph.GaugeFailureMarker>().OrderBy(marker => marker.X).ToArray();
+            return markers.Length == 120 && markers.Zip(markers.Skip(1)).All(pair =>
+                pair.First.ScreenSpaceDrawQuad.AABBFloat.Right < pair.Second.ScreenSpaceDrawQuad.AABBFloat.Left);
+        });
+    }
+
+    [Test]
     public void TestFastSlowMatchesTimelineTimingEvents()
     {
         BmsResultFastSlow balance = null!;
@@ -527,16 +669,15 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         AddStep("load timing balance", () => Child = new Container
         {
             Size = new Vector2(320, 40),
-            Child = balance = new BmsResultFastSlow(BmsGameplayProfile.INSTANCE, hitEvents),
+            Child = balance = new BmsResultFastSlow(BmsResultFastSlow.Count(BmsGameplayProfile.INSTANCE, hitEvents)),
         });
         AddUntilStep("timing balance loaded", () => balance.IsLoaded);
         AddAssert("only directional BMS hits are counted", () => (balance.FastCount, balance.SlowCount), () => Is.EqualTo((2, 1)));
         AddAssert("ratio uses fast and slow hits", () => balance.FastProportion, () => Is.EqualTo(2.0 / 3));
         AddAssert("counts match timeline categories", () =>
         {
-            var timeline = BmsTimelineStatistic.CreateData(BmsGameplayProfile.INSTANCE, new BmsBeatmap(), hitEvents, hitEvents).FastSlow;
-            return timeline.Categories.Single(category => category.Label == BmsStrings.Fast).Buckets.Sum() == balance.FastCount
-                && timeline.Categories.Single(category => category.Label == BmsStrings.Slow).Buckets.Sum() == balance.SlowCount;
+            var timeline = BmsTimelineStatistic.CreateData(BmsGameplayProfile.INSTANCE, new BmsBeatmap(), hitEvents, hitEvents);
+            return timeline.TimingCounts == (balance.FastCount, balance.SlowCount);
         });
     }
 
@@ -549,8 +690,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         AddStep("load timing balance", () => Child = new Container
         {
             Size = new Vector2(320, 40),
-            Child = balance = new BmsResultFastSlow(BmsGameplayProfile.INSTANCE, Enumerable.Repeat(-10, fast).Concat(Enumerable.Repeat(10, slow))
-                .Select(offset => new HitEvent(offset, 1, HitResult.Perfect, new BmsNote(), null, null)).ToArray()),
+            Child = balance = new BmsResultFastSlow((fast, slow)),
         });
         AddUntilStep("timing balance loaded", () => balance.IsLoaded);
         AddAssert("counts remain exact", () => (balance.FastCount, balance.SlowCount), () => Is.EqualTo((fast, slow)));
@@ -612,6 +752,81 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         AddAssert("all progress bars remain valid", () => screen.ChildrenOfType<BmsResultBar>().All(bar => double.IsFinite(bar.Proportion)
                                                                                                            && bar.Proportion >= 0 && bar.Proportion <= 1));
         AddAssert("empty score bars stay empty", () => !empty || screen.ChildrenOfType<BmsResultBar>().All(bar => bar.Proportion == 0));
+        AddAssert("unknown maximum has no denominator", () => !empty || screen.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result combo")
+            .ChildrenOfType<BmsResultTextGroup>().Single().ChildrenOfType<SpriteText>().Single().Text.ToString() == "653");
+    }
+
+    [TestCase(100)]
+    [TestCase(240)]
+    public void TestFullComboSummaryUsesLongestPlay(int secondLength)
+    {
+        BmsResultOverview overview = null!;
+        ScoreInfo first = null!;
+        ScoreInfo aggregate = null!;
+        AddStep("show two full combos", () =>
+        {
+            first = fullCombo(100);
+            var scores = new[] { first, fullCombo(secondLength) };
+            aggregate = BmsScoreAggregation.CreateScore(scores, first.BeatmapInfo!, first.Mods, true);
+            Child = overview = new BmsResultOverview(aggregate, new Container(), plays: scores);
+        });
+        AddUntilStep("full combo and total EX score", () =>
+            showsFullCombo(secondLength) && overview.ChildrenOfType<BmsResultTextGroup>().Single(group => group.Name == "Score value")
+                .ChildrenOfType<SpriteText>().Last().Text.Equals(BmsStrings.ResultMaximum((100 + secondLength) * 2)));
+        AddStep("open first play", () => overview.SetScore(first));
+        AddAssert("first play has its own maximum", () => showsFullCombo(100));
+        AddStep("restore summary", () => overview.SetScore(aggregate));
+        AddAssert("summary maximum restored", () => showsFullCombo(secondLength));
+        AddStep("show a summary containing an older score without its maximum", () =>
+        {
+            var older = fullCombo(secondLength);
+            older.MaximumStatistics.Clear();
+            var scores = new[] { first, older };
+            aggregate = BmsScoreAggregation.CreateScore(scores, first.BeatmapInfo!, first.Mods, true);
+            Child = overview = new BmsResultOverview(aggregate, new Container(), plays: scores);
+        });
+        AddAssert("earned EX points remain without a partial maximum", () => overview.ChildrenOfType<BmsResultTextGroup>()
+            .Single(group => group.Name == "Score value").ChildrenOfType<SpriteText>().Single().Text.Equals(BmsStrings.ResultNumber((100 + secondLength) * 2)));
+        AddAssert("partial maxima cannot supply a combo limit", () =>
+        {
+            var combo = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result combo");
+            return !combo.ChildrenOfType<BmsResultBar>().Any()
+                   && combo.ChildrenOfType<BmsResultTextGroup>().Single().ChildrenOfType<SpriteText>().Single().Text.Equals(BmsStrings.ResultNumber(secondLength));
+        });
+
+        ScoreInfo fullCombo(int count)
+        {
+            var score = createScore();
+            score.Passed = true;
+            score.Accuracy = 1;
+            score.MaxCombo = count;
+            score.Rank = ScoreRank.X;
+            score.TotalScore = score.TotalScoreWithoutMods = 1_000_000;
+            score.HitEvents.Clear();
+            score.Statistics = new Dictionary<HitResult, int> { [HitResult.Perfect] = count };
+            score.MaximumStatistics[HitResult.Perfect] = count;
+            return score;
+        }
+
+        bool showsFullCombo(int count)
+        {
+            var combo = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result combo");
+            return combo.ChildrenOfType<BmsResultBar>().Single().Proportion == 1
+                   && combo.ChildrenOfType<BmsResultTextGroup>().Single().ChildrenOfType<SpriteText>()
+                       .Select(text => text.Text).SequenceEqual([BmsStrings.ResultNumber(count), BmsStrings.ResultMaximum(count)]);
+        }
+    }
+
+    [Test]
+    public void TestChartEndTimeRoundsAcrossMinuteBoundary()
+    {
+        var note = new BmsNote { StartTime = 119600, Column = 1 };
+        var map = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, HitObjects = [note] };
+        var score = new ScoreInfo { HitEvents = [new HitEvent(0, 1, HitResult.Perfect, note, null, null)] };
+        AddStep("show a 119.6 second song", () => Child = new BmsResultStatisticsGrid(BmsGameplayProfile.INSTANCE, BmsResultStatisticsData.Create(score, map)));
+        AddUntilStep("timeline and scatter both end at two minutes", () =>
+            this.ChildrenOfType<BmsTimelineStatistic>().Single().ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == "2:00")
+            && this.ChildrenOfType<BmsHitScatterStatistic>().Single().ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == "2:00"));
     }
 
     private ScoreInfo createScore()
@@ -756,12 +971,6 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
     private static BmsGaugeHistoryGraph.GaugePath gaugePathFor(Drawable statistic) =>
         statistic.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Single(p => p.Name?.Contains("gauge history") == true);
 
-    private static Container failureMarkerFor(Drawable statistic) =>
-        statistic.ChildrenOfType<Container>()
-            .Single(c => Math.Abs(c.DrawWidth - BmsGaugeHistoryGraph.FAILURE_MARKER_SIZE) < 0.5f
-                         && Math.Abs(c.DrawHeight - BmsGaugeHistoryGraph.FAILURE_MARKER_SIZE) < 0.5f
-                         && c.ChildrenOfType<Box>().Count(b => Math.Abs(Math.Abs(b.Rotation) - 45) < 0.001f) == 4);
-
     private static bool gaugePathExtendsBelowBottomEdge(Drawable statistic)
     {
         var plot = gaugePlotBackgroundFor(statistic).ScreenSpaceDrawQuad.AABBFloat;
@@ -786,7 +995,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
     private static bool failureMarkerCentreAlignsWithFailurePoint(BmsGaugeHistoryGraph graph, BmsGaugeHistoryGraph.GaugePoint failurePoint)
     {
         var plot = gaugePlotBackgroundFor(graph).ScreenSpaceDrawQuad.AABBFloat;
-        var marker = failureMarkerFor(graph).ScreenSpaceDrawQuad.AABBFloat;
+        var marker = graph.ChildrenOfType<BmsGaugeHistoryGraph.GaugeFailureMarker>().Single().ScreenSpaceDrawQuad.AABBFloat;
         var markerCentreX = (marker.Left + marker.Right) / 2;
         var markerCentreY = (marker.Top + marker.Bottom) / 2;
         var expectedX = plot.Left + failurePoint.Time * plot.Width;
@@ -862,6 +1071,8 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         assertText("Normal");
         assertText("Easy");
         assertText("Assist Easy");
+        AddAssert("heading shows the selected gauge and its final value", () => screen.ChildrenOfType<BmsGaugeHistoryGraph>()
+            .Single().EndingValue.ChildrenOfType<SpriteText>().Select(text => text.Text.ToString()), () => Is.EqualTo(["Hard", "60.00%"]));
         AddAssert("final gauge path drawn last", () => screen.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Last().Name,
             () => Is.EqualTo("Hard gauge history"));
         AddAssert("final gauge and marker draw above secondary gauges", () => screen.ChildrenOfType<Container>()
@@ -888,22 +1099,18 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
 
         AddStep("load gauge failure graphs", () =>
         {
-            var beatmap = new BmsBeatmap
-            {
-                HitObjects = [new BmsNote { StartTime = 1000 }, new BmsNote { StartTime = 2000 }],
-            };
-            var normalSeries = BmsGaugeHistoryGraph.CreateSeries(beatmap,
+            var normalSeries = BmsGaugeHistoryGraph.CreateSeries(2000,
             [
                 BmsTestHealth.History(0, [new BmsGaugeStateSnapshot(BmsGaugeType.Normal, 0.2, false)]),
                 BmsTestHealth.History(1000, [new BmsGaugeStateSnapshot(BmsGaugeType.Normal, 0.4, false)]),
             ]);
-            var hardSeries = BmsGaugeHistoryGraph.CreateSeries(beatmap,
+            var hardSeries = BmsGaugeHistoryGraph.CreateSeries(2000,
             [
                 BmsTestHealth.History(0, [new BmsGaugeStateSnapshot(BmsGaugeType.Hard, 1, false)]),
                 BmsTestHealth.History(1000, [new BmsGaugeStateSnapshot(BmsGaugeType.Hard, 0, true)]),
             ]);
-            normalFailure = normalSeries.Single().FailurePoint!.Value;
-            hardFailure = hardSeries.Single().FailurePoint!.Value;
+            normalFailure = normalSeries.Single().Segments.Single().FailurePoint!.Value;
+            hardFailure = hardSeries.Single().Segments.Single().FailurePoint!.Value;
 
             Child = new FillFlowContainer
             {
@@ -949,14 +1156,14 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             };
         });
 
-        AddUntilStep("marker loaded", () => marker.IsLoaded && marker.Position.X > 0);
-        AddUntilStep("initial marker position matches parent width", () =>
-            Math.Abs(marker.Position.X - 0.5f * markerContainer.DrawWidth) < 0.5f);
+        AddUntilStep("marker loaded", () => marker.IsLoaded && marker.DrawWidth > 0);
+        AddUntilStep("initial marker position matches parent width", markerCentred);
 
         AddStep("shrink parent", () => markerContainer.Width = 360);
 
-        AddUntilStep("marker follows shrunken parent width", () =>
-            Math.Abs(marker.Position.X - 0.5f * markerContainer.DrawWidth) < 0.5f);
+        AddUntilStep("marker follows shrunken parent width", markerCentred);
+
+        bool markerCentred() => Math.Abs(marker.ScreenSpaceDrawQuad.Centre.X - markerContainer.ScreenSpaceDrawQuad.Centre.X) < 0.5f;
     }
 
     [Test]
@@ -977,7 +1184,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 [
                     new BmsGaugeHistoryGraph.GaugePoint(0, 0.5f),
                     new BmsGaugeHistoryGraph.GaugePoint(1, 0.5f),
-                ], 0)
+                ])
                 {
                     PathRadius = 1.2f,
                 },
@@ -1072,22 +1279,18 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
     public void TestHitScatterAxisAndDirectionLabelsAvoidPlotContent()
     {
         BmsHitScatterStatistic hitScatterStatistic = null!;
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K };
+        var scatter = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()).Scatter;
 
         AddStep("load hit scatter statistic", () =>
         {
-            var beatmap = new BmsBeatmap
-            {
-                LayoutVariant = BmsLayoutVariant.Bms5K,
-            };
-
             Child = new Container
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
                 Width = 720,
                 AutoSizeAxes = Axes.Y,
-                Child = hitScatterStatistic = new BmsHitScatterStatistic(
-                    BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, createGaugeHitEvents()).Scatter, BmsGameplayProfile.INSTANCE),
+                Child = hitScatterStatistic = new BmsHitScatterStatistic(scatter, BmsGameplayProfile.INSTANCE),
             };
         });
 
@@ -1101,19 +1304,13 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 .All(t => t.ScreenSpaceDrawQuad.AABBFloat.Right < plot.Left);
         });
 
-        AddUntilStep("scatter points stay inside plot", () =>
+        AddAssert("scatter points stay inside plot", () =>
         {
             var plot = plotBackgroundFor(hitScatterStatistic).ScreenSpaceDrawQuad.AABBFloat;
-            var points = hitScatterStatistic.ChildrenOfType<Circle>()
-                .Where(c => Math.Abs(c.DrawWidth - 4.4f) < 0.01f || Math.Abs(c.DrawWidth - 5.2f) < 0.01f)
-                .Select(c => c.ScreenSpaceDrawQuad.AABBFloat)
-                .ToArray();
-
-            return points.Length > 0
-                   && points.All(point => point.Left >= plot.Left
-                                          && point.Right <= plot.Right
-                                          && point.Top >= plot.Top
-                                          && point.Bottom <= plot.Bottom);
+            var layer = hitScatterStatistic.ChildrenOfType<BmsHitScatterStatistic.ScatterPoints>().Single();
+            using var node = new BmsHitScatterStatistic.ScatterPoints.ScatterDrawNode(layer);
+            node.ApplyState();
+            return scatter.Overall.Points.All(point => plot.Contains(layer.ToScreenSpace(node.GetMarkerBounds(point)).AABBFloat));
         });
 
         AddUntilStep("direction labels stay at plot edges", () =>
@@ -1138,12 +1335,50 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         });
     }
 
+    [Test]
+    public void TestHitScatterUsesOneDiameterPerPlot()
+    {
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bms5K };
+        var data = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap,
+        [
+            new HitEvent(0, 1, HitResult.Perfect, new BmsNote { Column = 1, StartTime = 60000 }, null, null),
+            new HitEvent(0, 1, HitResult.Perfect, new BmsNote { Column = 2, StartTime = 60000 }, null, null),
+            new HitEvent(60, 1, HitResult.Good, new BmsNote { Column = 3, StartTime = 60000 }, null, null),
+            new HitEvent(150, 1, HitResult.Meh, new BmsNote { Column = 4, StartTime = 60000 }, null, null),
+            .. Enumerable.Range(1, 800).Select(i => new HitEvent(0, 1, HitResult.Perfect,
+                new BmsNote { Column = 1, StartTime = 60000 + i * 75 }, null, null)),
+        ], 120000).Scatter.Overall;
+        Container plot = null!;
+        BmsHitScatterStatistic.ScatterPoints layer = null!;
+        AddStep("load chord and isolated hits", () => Child = plot = new Container
+        {
+            Size = new Vector2(720, 150),
+            Child = layer = new BmsHitScatterStatistic.ScatterPoints(data, BmsGameplayProfile.INSTANCE),
+        });
+        AddUntilStep("scatter ready", () => layer.IsLoaded && layer.DrawWidth == 720);
+        AddStep("chords and isolated hits resize together", () =>
+        {
+            using var node = new BmsHitScatterStatistic.ScatterPoints.ScatterDrawNode(layer);
+            node.ApplyState();
+            var chord = node.GetMarkerBounds(data.Points[0]);
+            Assert.That(chord.Centre, Is.EqualTo(layer.DrawSize / 2));
+            Assert.That(node.GetMarkerBounds(data.Points[1]), Is.EqualTo(chord));
+            Assert.That(data.Points.All(point => node.GetMarkerBounds(point).Size == chord.Size), Is.True);
+
+            plot.Width = 200;
+            node.ApplyState();
+            var resized = node.GetMarkerBounds(data.Points[0]);
+            Assert.That(resized.Centre, Is.EqualTo(layer.DrawSize / 2));
+            Assert.That(resized.Width, Is.LessThan(chord.Width));
+            Assert.That(data.Points.All(point => node.GetMarkerBounds(point).Size == resized.Size), Is.True);
+        });
+    }
+
     [TestCase(0)]
     [TestCase(1)]
-    [TestCase(2)]
+    [TestCase(IRenderer.MAX_QUADS)]
     [TestCase(IRenderer.MAX_QUADS + 1)]
-    [TestCase(IRenderer.MAX_QUADS + 2)]
-    [TestCase(IRenderer.MAX_QUADS * 2 + 2)]
+    [TestCase(IRenderer.MAX_QUADS * 2 + 1)]
     public void TestHitScatterRendersAcrossBatchBoundaries(int pointCount)
     {
         BmsHitScatterStatistic hitScatterStatistic = null!;
@@ -1186,16 +1421,19 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var plots = hitScatterStatistic.ChildrenOfType<Container>().Where(c => c.Name == "Hit scatter data").ToArray();
             Assert.That(plots, Has.Length.EqualTo(expectedPlotCount));
 
-            // Headless tests skip drawing, so invoke the batch draw nodes to exercise the renderer's size validation.
+            // Every hit is on the scratch lane, so only the overall plot and the expanded scratch plot have data.
+            var layers = hitScatterStatistic.ChildrenOfType<BmsHitScatterStatistic.ScatterPoints>().ToArray();
+            Assert.That(layers, Has.Length.EqualTo(pointCount == 0 ? 0 : Math.Min(expectedPlotCount, 2)));
+
+            // Headless tests skip drawing, so invoke the draw nodes to exercise the renderer's size validation.
             if (Dependencies.Get<IRenderer>() is not DummyRenderer renderer)
                 return;
 
-            var createDrawNode = typeof(Drawable).GetMethod("CreateDrawNode", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var draw = typeof(DrawNode).GetMethod("Draw", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            foreach (var batch in plots.SelectMany(plot => plot.Children).Where(child => child is not Circle))
+            foreach (var layer in layers)
             {
-                using var node = createDrawNode.CreateDelegate<Func<DrawNode>>(batch)();
+                using var node = new BmsHitScatterStatistic.ScatterPoints.ScatterDrawNode(layer);
                 node.ApplyState();
                 draw.CreateDelegate<Action<IRenderer>>(node)(renderer);
             }

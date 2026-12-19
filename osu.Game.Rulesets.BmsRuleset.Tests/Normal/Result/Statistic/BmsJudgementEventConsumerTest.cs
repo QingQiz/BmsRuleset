@@ -61,8 +61,8 @@ public class BmsJudgementEventConsumerTest
 
         Assert.Multiple(() =>
         {
-            Assert.That(data.Judgements.Categories.Sum(category => category.Buckets.Sum()), Is.EqualTo(1));
-            Assert.That(data.FastSlow.Categories.Sum(category => category.Buckets.Sum()), Is.EqualTo(2));
+            Assert.That(data.Judgements.Sum(category => category.Buckets.Sum()), Is.EqualTo(1));
+            Assert.That(data.FastSlow.Sum(category => category.Buckets.Sum()), Is.EqualTo(2));
         });
     }
 }

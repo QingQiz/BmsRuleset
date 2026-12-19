@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Screens;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
@@ -25,7 +26,8 @@ internal partial class BmsPracticeResultsScreen : BmsPracticeResultScreen
 
     protected override BmsStatisticsPanel CreateStatisticsPanel() => new BmsPracticeStatisticsPanel(
         () => selectedAttempt.Value?.Statistics ?? (aggregateStatistics ??= BmsPracticeScoreAggregation.CreateStatistics(session)),
-        _ => new BmsPracticeOverviewHeader(session, aggregate, selectedAttempt));
+        () => new BmsResultOverview(aggregate, new BmsPracticeOverviewHeader(session, aggregate, selectedAttempt),
+            plays: session.AttemptResults.Select(attempt => attempt.Score)));
 
     protected override void LoadComplete()
     {

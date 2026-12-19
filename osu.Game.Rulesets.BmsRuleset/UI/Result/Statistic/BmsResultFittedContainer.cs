@@ -9,6 +9,9 @@ internal partial class BmsResultFittedContainer : CompositeDrawable
 {
     private readonly Drawable content;
 
+    /// <summary>Width occupied by the fitted content in the parent layout, excluding unused cell space.</summary>
+    internal float FittedWidth => content.DrawWidth * content.Scale.X;
+
     internal BmsResultFittedContainer(Drawable content)
     {
         this.content = content;

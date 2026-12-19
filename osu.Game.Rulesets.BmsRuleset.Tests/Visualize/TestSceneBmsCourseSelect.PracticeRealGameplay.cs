@@ -321,7 +321,7 @@ public partial class TestSceneBmsCourseSelect
         Assert.That(result.Score.MaxCombo, Is.GreaterThan(3));
         Assert.That(player.MaxActiveVoices, Is.GreaterThan(0), "Real chart samples must reach the PCM mixer.");
         Assert.That(result.Statistics.EndingHealth, Is.Not.Null);
-        Assert.That(result.Statistics.Gauges.Any(series => series.Points.Count > 1), Is.True);
+        Assert.That(result.Statistics.Gauges.Any(series => series.Segments.Single().Points.Count > 1), Is.True);
         Assert.That(player.ImportCount, Is.Zero);
         if (requireLongNote)
         {

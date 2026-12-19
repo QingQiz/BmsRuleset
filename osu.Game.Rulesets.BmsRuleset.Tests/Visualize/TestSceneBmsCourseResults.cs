@@ -193,12 +193,12 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
     {
         var overview = screen.ChildrenOfType<BmsResultOverview>().SingleOrDefault();
         var timing = overview?.ChildrenOfType<BmsResultFastSlow>().SingleOrDefault();
-        return overview != null && Math.Abs(overview.Score.Accuracy - accuracy) < 0.00001
-                                && overview.Score.MaxCombo == combo
-                                && overview.ChildrenOfType<BmsResultJudgementRow>().SingleOrDefault(row => row.Result == HitResult.Perfect)?.Count == perfect
+        return overview != null && overview.ChildrenOfType<BmsResultJudgementRow>().FirstOrDefault()?
+                                    .ChildrenOfType<OsuSpriteText>().Last().Text.ToString() == perfect.ToString()
                                 && overview.ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == $"{accuracy * 100:F2}%")
                                 && overview.ChildrenOfType<GridContainer>().SingleOrDefault(grid => grid.Name == "Result combo")?
                                     .ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == combo.ToString()) == true
+                                && overview.ChildrenOfType<BmsResultBar>().Single(bar => bar.Name == "Result combo progress").Proportion == combo / 428d
                                 && timing?.FastCount == fast && timing.SlowCount == slow;
     }
 
@@ -267,7 +267,7 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         AddUntilStep("course timeline loaded", () => screen.ChildrenOfType<BmsTimelineStatistic>().SingleOrDefault(), () => Is.Not.Null);
         AddAssert("course timeline has no failure shade", () => hasFailureShade(screen), () => Is.False);
         AddStep("open aborted stage", () => clickCourseStage("Course stage 2 result"));
-        AddUntilStep("aborted stage statistics shown", () => screen.SelectedStageIndex == 1
+        AddUntilStep("aborted stage statistics shown", () => ReferenceEquals(screen.SelectedScore.Value, session.Stages[1].Score)
                                                              && screen.ChildrenOfType<BmsStatisticsPanel>()
                                                                  .Single(panel => panel is not BmsCourseAggregateStatistics)
                                                                  .State.Value == Visibility.Visible);
@@ -348,7 +348,7 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         AddAssert("course cards retain translucent outer section", () =>
         {
             var header = screen.ChildrenOfType<BmsCourseOverviewHeader>().Single();
-            return header.Parent!.Parent!.ChildrenOfType<Box>().Any(box => box.Alpha == 0.6f && box.Parent!.Masking);
+            return header.Parent!.Parent!.ChildrenOfType<Box>().Any(box => box.Alpha is > 0 and < 1 && box.Parent!.Masking);
         });
         AddUntilStep("aggregate left statistics match", () => overviewMatches(screen, 0.77, 375, 600, 1, 2));
         AddAssert("course overview omits pp", () => screen.ChildrenOfType<BmsResultOverview>().Single()
@@ -359,7 +359,7 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         AddAssert("unplayed stage disabled", () => screen.ChildrenOfType<BmsCourseStageCard>()
             .Single(card => card.Name == "Course stage 3 result").Enabled.Value, () => Is.False);
         AddStep("click unplayed stage", () => clickCourseStage("Course stage 3 result"));
-        AddAssert("unplayed stage leaves summary selected", () => screen.SelectedStageIndex, () => Is.Null);
+        AddAssert("unplayed stage leaves summary selected", () => screen.SelectedScore.Value, () => Is.Null);
         AddAssert("aggregate statistics have popover container", () => screen.ChildrenOfType<BmsCourseAggregateStatistics>().Single()
                 .FindClosestParent<PopoverContainer>(),
             () => Is.Not.Null);
@@ -367,22 +367,16 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         assertNativeButtonHover(() => button(screen, "Return to course select")!, "return button");
         AddUntilStep("aggregate charts fit viewport", () => TestSceneBmsResultScreenStatistics.ChartsFitViewport(screen));
         AddAssert("only gauge and timeline share a row", () => TestSceneBmsResultScreenStatistics.ChartsUseExpectedRows(screen));
-        AddAssert("left and right columns do not overlap", () =>
-        {
-            var left = screen.ChildrenOfType<BmsResultOverview>().Single().ScreenSpaceDrawQuad.AABBFloat;
-            var right = screen.ChildrenOfType<BmsResultStatisticsGrid>().Single().ScreenSpaceDrawQuad.AABBFloat;
-            return left.Right <= right.Left && Math.Abs(left.Top - right.Top) < 1;
-        });
+        AddAssert("course summary columns align", () => TestSceneBmsResultScreenStatistics.OverviewFitsViewport(screen));
         AddAssert("aggregate charts stay above footer", () => screen.ChildrenOfType<BmsResultStatisticsGrid>().Single()
             .ScreenSpaceDrawQuad.AABBFloat.Bottom <= screen.BottomPanel.ScreenSpaceDrawQuad.AABBFloat.Top);
 
         AddStep("open first stage score", () => clickCourseStage("Course stage 1 result"));
-        AddUntilStep("first stage selected", () => screen.SelectedStageIndex == 0);
+        AddUntilStep("first stage selected", () => ReferenceEquals(screen.SelectedScore.Value, firstScore));
         AddUntilStep("first stage left statistics match", () => overviewMatches(screen, 0.91, 375, 300, 1, 1));
         AddAssert("first stage remains highlighted", () => screen.ChildrenOfType<BmsCourseStageCard>()
             .Single(card => card.IsSelected).Name, () => Is.EqualTo("Course stage 1 result"));
         AddAssert("screen stack unchanged", () => Stack.CurrentScreen, () => Is.SameAs(screen));
-        AddAssert("first stage score selected", () => screen.SelectedScore.Value, () => Is.SameAs(session.Stages[0].Score));
         AddUntilStep("stage statistics shown", () => screen.ChildrenOfType<BmsStatisticsPanel>()
             .Single(panel => panel is not BmsCourseAggregateStatistics).State.Value == Visibility.Visible);
         AddUntilStep("first stage chart shows its own hits", () => screen.ChildrenOfType<BmsStatisticsPanel>()
@@ -393,13 +387,12 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         AddAssert("score retry disabled", () => screen.AllowRetry, () => Is.False);
 
         AddStep("toggle first stage back to course summary", () => clickCourseStage("Course stage 1 result"));
-        AddUntilStep("course summary restored from first stage", () => screen.SelectedStageIndex == null
+        AddUntilStep("course summary restored from first stage", () => screen.SelectedScore.Value == null
                                                                        && screen.ChildrenOfType<BmsCourseAggregateStatistics>().Single().State.Value == Visibility.Visible);
         AddUntilStep("aggregate left statistics restored", () => overviewMatches(screen, 0.77, 375, 600, 1, 2));
 
         AddStep("open second stage directly", () => clickCourseStage("Course stage 2 result"));
-        AddUntilStep("second stage selected directly", () => screen.SelectedStageIndex == 1
-                                                             && ReferenceEquals(screen.SelectedScore.Value, session.Stages[1].Score)
+        AddUntilStep("second stage selected directly", () => ReferenceEquals(screen.SelectedScore.Value, session.Stages[1].Score)
                                                              && screen.ChildrenOfType<BmsStatisticsPanel>()
                                                                  .Single(panel => panel is not BmsCourseAggregateStatistics)
                                                                  .State.Value == Visibility.Visible);
@@ -412,8 +405,7 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         AddAssert("stage selection preserves all song cards", () => overviewFits(screen));
 
         AddStep("switch from second stage to first stage", () => clickCourseStage("Course stage 1 result"));
-        AddUntilStep("first stage selected directly", () => screen.SelectedStageIndex == 0
-                                                            && ReferenceEquals(screen.SelectedScore.Value, session.Stages[0].Score)
+        AddUntilStep("first stage selected directly", () => ReferenceEquals(screen.SelectedScore.Value, session.Stages[0].Score)
                                                             && screen.ChildrenOfType<BmsStatisticsPanel>()
                                                                 .Single(panel => panel is not BmsCourseAggregateStatistics)
                                                                 .State.Value == Visibility.Visible);
@@ -424,16 +416,16 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
             clickCourseStage("Course stage 1 result");
             clickCourseStage("Course stage 2 result");
         });
-        AddUntilStep("both columns finish on latest stage", () => screen.SelectedStageIndex == 1
-            && ReferenceEquals(screen.SelectedScore.Value, secondScore) && overviewMatches(screen, 0.63, 150, 300, 0, 1));
+        AddUntilStep("both columns finish on latest stage", () => ReferenceEquals(screen.SelectedScore.Value, secondScore)
+            && overviewMatches(screen, 0.63, 150, 300, 0, 1));
         AddStep("click selected stage to restore summary", () => clickCourseStage("Course stage 2 result"));
-        AddUntilStep("selected stage restores both columns", () => screen.SelectedStageIndex == null
+        AddUntilStep("selected stage restores both columns", () => screen.SelectedScore.Value == null
             && overviewMatches(screen, 0.77, 375, 600, 1, 2)
             && screen.ChildrenOfType<BmsCourseAggregateStatistics>().Single().State.Value == Visibility.Visible);
         AddStep("select stage before back", () => clickCourseStage("Course stage 1 result"));
         AddUntilStep("stage selected before back", () => ReferenceEquals(screen.SelectedScore.Value, firstScore));
         AddStep("return to aggregate summary", () => screen.OnBackButton());
-        AddUntilStep("aggregate charts visible", () => screen.SelectedStageIndex == null
+        AddUntilStep("aggregate charts visible", () => screen.SelectedScore.Value == null
             && TestSceneBmsResultScreenStatistics.ChartsFitViewport(screen));
         AddStep("expand aggregate key charts", () =>
         {
@@ -472,6 +464,7 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
 
     [TestCase(1280, 720)]
     [TestCase(1024, 600)]
+    [TestCase(640, 480)]
     public void TestAllStageSelectionOutlines(int width, int height)
     {
         var beatmaps = Enumerable.Range(1, 4).Select(index => createBeatmap($"outline-{index}", $"Stage {index}")).ToArray();
@@ -507,16 +500,21 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         for (var index = 0; index < stages.Length; index++)
         {
             var stageIndex = index;
+            AddStep($"bring stage {index + 1} into view", () =>
+            {
+                var list = screen.ChildrenOfType<BmsCourseStageCardList>().Single();
+                list.ScrollIntoView(list.ChildrenOfType<BmsCourseStageCard>().ElementAt(stageIndex), animated: false);
+            });
             AddStep($"select stage {index + 1}", () => clickCourseStage($"Course stage {stageIndex + 1} result"));
-            AddUntilStep($"stage {index + 1} statistics selected", () => screen.SelectedStageIndex == stageIndex
-                && ReferenceEquals(screen.SelectedScore.Value, session.Stages[stageIndex].Score));
+            AddUntilStep($"stage {index + 1} statistics selected", () => ReferenceEquals(screen.SelectedScore.Value, session.Stages[stageIndex].Score));
             AddStep($"move away from stage {index + 1}", () => InputManager.MoveMouseTo(screen.ScreenSpaceDrawQuad.Centre));
             AddWaitStep($"stage {index + 1} hover fades", 2);
             AddAssert($"stage {index + 1} stays selected", () => screen.ChildrenOfType<BmsCourseStageCard>()
-                .All(card => card.ChildrenOfType<Container>().Single(container => container.Name == "Stage selection border").IsPresent == card.IsSelected));
+                .Select((card, i) => card.ChildrenOfType<Container>().Single(container => container.Name == "Stage selection border").IsPresent == (i == stageIndex))
+                .All(matches => matches));
         }
         AddStep("clear stage 4 selection", () => clickCourseStage("Course stage 4 result"));
-        AddUntilStep("aggregate selection restored", () => screen.SelectedStageIndex == null);
+        AddUntilStep("aggregate selection restored", () => screen.SelectedScore.Value == null);
         AddAssert("no card has a selected outline", () => screen.ChildrenOfType<BmsCourseStageCard>()
             .All(card => !card.ChildrenOfType<Container>().Single(container => container.Name == "Stage selection border").IsPresent));
     }

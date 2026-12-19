@@ -12,7 +12,6 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
-using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Practice;
 
@@ -28,6 +27,7 @@ internal partial class BmsPracticeAttemptCard : OsuClickableContainer
     {
         this.result = result;
         var profile = GameplayProfile.FromMods(result.Score.Mods);
+        var timing = result.Statistics.Timeline.TimingCounts;
         this.selectedAttempt = selectedAttempt.GetBoundCopy();
         Name = $"Practice attempt {result.Attempt} result";
         RelativeSizeAxes = Axes.X;
@@ -58,7 +58,7 @@ internal partial class BmsPracticeAttemptCard : OsuClickableContainer
                     [new GridContainer
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Content = new Drawable[][] { new[] { HitResult.Perfect, HitResult.Great, HitResult.Good, HitResult.Ok, HitResult.Meh, HitResult.Miss }
+                        Content = new Drawable[][] { profile.DisplayJudgements
                             .Select(judgement => (Drawable)new GridContainer
                             {
                                 RelativeSizeAxes = Axes.Both,
@@ -69,7 +69,7 @@ internal partial class BmsPracticeAttemptCard : OsuClickableContainer
                                 },
                             }).ToArray() },
                     }],
-                    [new BmsResultFittedText(BmsStrings.PracticeTiming(result.Fast, result.Slow), 11)],
+                    [new BmsResultFittedText(BmsStrings.PracticeTiming(timing.Fast, timing.Slow), 11)],
                 },
             },
         ];

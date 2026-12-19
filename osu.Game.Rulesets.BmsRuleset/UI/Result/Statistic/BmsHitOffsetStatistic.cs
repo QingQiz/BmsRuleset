@@ -26,7 +26,7 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
     private const int centre_bin_index = bins_per_side;
     private const int axis_points = 5;
     private const float minimum_bar_height = 0.02f;
-    private const float label_width = 96;
+    private const float label_width = 108;
 
     private HitOffsetStatistics statistics;
 
@@ -71,18 +71,11 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
             rebuild();
     }
 
-    internal static HitOffsetStatistics CombineStatistics(IReadOnlyList<HitOffsetStatistics> stages, IReadOnlyList<LocalisableString> keyLabels)
-    {
-        // Keep each stage's interpretation and original offsets when choosing new histogram bins.
-        var observations = stages.SelectMany(stage => stage.Observations).ToArray();
-        return createStatistics(observations, keyLabels);
-    }
-
     private void rebuild()
     {
         content.Clear();
 
-        var filtered = FilterStatistics(statistics, TimingFilter.ShowPresses, TimingFilter.ShowReleases);
+        var filtered = FilterStatistics(statistics, TimingFilter.ShowPresses, TimingFilter.ShowReleases, includeKeys: expanded);
         content.Add(overallRow = createRow(BmsStrings.Overall, filtered.Overall, summaryHeight));
 
         if (expanded)
@@ -92,21 +85,25 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
         }
     }
 
-    internal static HitOffsetStatistics FilterStatistics(HitOffsetStatistics statistics, bool showPresses, bool showReleases)
+    internal static HitOffsetStatistics FilterStatistics(HitOffsetStatistics statistics, bool showPresses, bool showReleases, bool includeKeys)
     {
         if (showPresses && showReleases)
             return statistics;
 
         var observations = statistics.Observations.Where(observation => observation.IsRelease ? showReleases : showPresses).ToArray();
-        return createStatistics(observations, statistics.Keys.Select(key => key.Label));
+        return CreateStatistics(observations, includeKeys ? statistics.Keys.Select(key => key.Label).ToArray() : []);
     }
 
-    private static HitOffsetStatistics createStatistics(IReadOnlyList<BmsResultTimingPoint> observations, IEnumerable<LocalisableString> keyLabels)
+    internal static HitOffsetStatistics CreateStatistics(IReadOnlyList<BmsResultTimingPoint> observations, IReadOnlyList<LocalisableString> keyLabels)
     {
+        var overall = createSummary(observations);
+        if (keyLabels.Count == 0)
+            return new HitOffsetStatistics(overall, [], observations);
+
         var byColumn = BmsResultTimingStatistics.GroupByColumn(observations);
         return new HitOffsetStatistics(
-            CreateSummary(observations),
-            keyLabels.Select((label, column) => new KeyHitOffsetStatistics(label, CreateSummary(byColumn.GetValueOrDefault(column) ?? []))).ToArray(),
+            overall,
+            keyLabels.Select((label, column) => new KeyHitOffsetStatistics(label, createSummary(byColumn.GetValueOrDefault(column) ?? []))).ToArray(),
             observations);
     }
 
@@ -157,32 +154,32 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
             new OsuSpriteText
             {
                 Text = label,
-                Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
             },
             new OsuSpriteText
             {
                 Text = BmsStrings.MeanOffsetMilliseconds(summary.AverageOffset),
                 Colour = summary.AverageOffset < 0 ? BmsResultColours.FAST : BmsResultColours.SLOW,
-                Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
             },
             new OsuSpriteText
             {
                 Text = BmsStrings.StandardDeviation(summary.StandardDeviation),
                 Colour = Color4.White,
                 Alpha = 0.75f,
-                Font = OsuFont.GetFont(size: 10),
+                Font = OsuFont.GetFont(size: 12),
             },
             new OsuSpriteText
             {
                 Text = BmsStrings.HitCount(summary.Count),
                 Colour = Color4.White,
-                Alpha = 0.55f,
-                Font = OsuFont.GetFont(size: 10),
+                Alpha = 0.7f,
+                Font = OsuFont.GetFont(size: 12),
             },
         ],
     };
 
-    internal static HitOffsetSummary CreateSummary(IReadOnlyList<BmsResultTimingPoint> observations)
+    private static HitOffsetSummary createSummary(IReadOnlyList<BmsResultTimingPoint> observations)
     {
         var timedValues = observations.Where(observation => observation.Kind == ResultTimingKind.Timed).Select(observation => observation.Offset).ToArray();
         var averageOffset = timedValues.Length == 0 ? 0 : timedValues.Average();
@@ -275,7 +272,7 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
                 RowDimensions =
                 [
                     new Dimension(),
-                    new Dimension(GridSizeMode.Absolute, 13),
+                    new Dimension(GridSizeMode.Absolute, 17),
                 ],
                 Content = new[]
                 {
@@ -320,7 +317,7 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
-                Text = "0",
+                Text = BmsStrings.ResultSignedNumber(0),
                 Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
             });
 
@@ -331,7 +328,7 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
             {
                 var axisValue = i * axisValueStep;
                 var position = (float)(axisValue / maxValue);
-                var alpha = 1f - position * 0.8f;
+                var alpha = 1f - position * 0.55f;
 
                 var fast = createTickLabel(-axisValue, -position / 2, alpha);
                 var slow = createTickLabel(axisValue, position / 2, alpha);
@@ -368,7 +365,7 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
             Origin = x <= -0.5f ? Anchor.CentreLeft : x >= 0.5f ? Anchor.CentreRight : Anchor.Centre,
             RelativePositionAxes = Axes.X,
             X = x,
-            Text = offset.ToString("+0;-0;0"),
+            Text = BmsStrings.ResultSignedNumber(offset),
             Alpha = alpha,
             Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
         };

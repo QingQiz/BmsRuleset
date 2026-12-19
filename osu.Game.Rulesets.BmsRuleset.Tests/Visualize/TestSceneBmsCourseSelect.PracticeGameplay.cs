@@ -266,7 +266,7 @@ public partial class TestSceneBmsCourseSelect
             Assert.That(practice.LastResult.Score.Mods.OfType<BmsModBranchReplay>(), Is.Empty);
             Assert.That(practice.LastResult.Statistics.EndingHealth!.Value.Layers.Any(gauge => gauge.HasFailed), Is.True);
             Assert.That(practice.LastResult.Health, Is.Zero);
-            Assert.That(practice.LastResult.Statistics.Gauges.Any(series => series.FailurePoint != null), Is.True);
+            Assert.That(practice.LastResult.Statistics.Gauges.Any(series => series.Segments.Single().FailurePoint != null), Is.True);
             Assert.That(second, Is.Not.SameAs(first));
             Assert.That(second.HasAttemptStarted, Is.False);
             Assert.That(second.GameplayState.ScoreProcessor.JudgedHits, Is.Zero);

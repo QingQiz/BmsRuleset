@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
@@ -17,7 +17,9 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
+using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
@@ -66,7 +68,7 @@ public partial class TestSceneBmsStatisticsPanel : OsuTestScene
         AddAssert("no global spinner", () => panel.ChildrenOfType<LoadingSpinner>(), () => Is.Empty);
         AddAssert("no premature replay prompt", () => panel.ChildrenOfType<ReplayDownloadButton>(), () => Is.Empty);
         AddAssert("gauge has no data", () => panel.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>(), () => Is.Empty);
-        AddAssert("scatter has no points", () => scatterPoints(panel), () => Is.Empty);
+        AddAssert("scatter has no points", () => panel.ChildrenOfType<BmsHitScatterStatistic.ScatterPoints>(), () => Is.Empty);
         AddStep("remember containers and advance loading", () =>
         {
             grid = panel.ChildrenOfType<BmsResultStatisticsGrid>().Single();
@@ -79,7 +81,8 @@ public partial class TestSceneBmsStatisticsPanel : OsuTestScene
         AddUntilStep("data load pending", () => panel.Requests.Count == 1);
         AddAssert("empty charts stay visible during data load", () => chartsVisible(panel));
         AddStep("finish data load", () => panel.Requests[0].Completion.SetResult(data(3)));
-        AddUntilStep("data attached", () => panel.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Any() && scatterPoints(panel).Any());
+        AddUntilStep("data attached", () =>
+            panel.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Any() && panel.ChildrenOfType<BmsHitScatterStatistic.ScatterPoints>().Any());
         AddAssert("same grid and chart instances", () => ReferenceEquals(contentFor(panel).Child, grid)
             && chartDrawables(panel).SequenceEqual(charts));
         AddAssert("containers stay opaque", () => grid.Alpha == 1 && charts.All(chart => chart.Alpha == 1));
@@ -271,15 +274,31 @@ public partial class TestSceneBmsStatisticsPanel : OsuTestScene
     public void TestOverviewUsesLoadedTimingWithoutWritingTheScore()
     {
         DeferredStatisticsPanel panel = null!;
-        var score = new ScoreInfo { Ruleset = new BmsRuleset().RulesetInfo };
-        AddStep("load score with no timing data", () => Child = panel = new DeferredStatisticsPanel(true)
+        PopoverContainer popovers = null!;
+        var score = new ScoreInfo { Ruleset = new BmsRuleset().RulesetInfo, Mods = [new BmsModManiaProfile()] };
+        AddStep("load score with no timing data", () => Child = popovers = new PopoverContainer
         {
             RelativeSizeAxes = Axes.Both,
-            Score = { Value = score },
+            Child = panel = new DeferredStatisticsPanel(true)
+            {
+                RelativeSizeAxes = Axes.Both,
+                Score = { Value = score },
+            },
         });
-        AddUntilStep("statistics requested", () => panel.Requests.Count == 1);
-        AddStep("finish statistics calculation", () => panel.Requests[0].Completion.SetResult(data(3)));
-        AddUntilStep("overview displays calculated timing", () => panel.ChildrenOfType<BmsResultFastSlow>().Single().SlowCount == 3);
+        AddUntilStep("statistics requested", () => panel.Requests.Count == 1 && chartsVisible(panel));
+        AddAssert("loading timeline has the requested profile's legend", () => panel.ChildrenOfType<BmsTimelineStatistic>().Single()
+            .ChildrenOfType<SpriteText>().Any(text => text.Text.Equals(BmsStrings.ManiaJudgement(HitResult.Perfect))));
+        AddStep("open comparison before replay arrives", () => panel.ChildrenOfType<BmsResultComparisonButton>().Single().TriggerClick());
+        AddUntilStep("comparison visible", () => popovers.CurrentPopover?.IsLoaded == true);
+        AddStep("finish statistics calculation", () =>
+        {
+            var note = new BmsNote { Column = 1, StartTime = 1000 };
+            var map = new BmsBeatmap { HitObjects = [note] };
+            HitEvent[] hits = [new(10, 1, HitResult.Perfect, note, null, null)];
+            panel.Requests[0].Completion.SetResult(BmsResultStatisticsData.Create(score, map, hits, hits, []));
+        });
+        AddUntilStep("overview displays calculated timing", () => panel.ChildrenOfType<BmsResultFastSlow>().Single().SlowCount == 1);
+        AddAssert("comparison stays open", () => popovers.CurrentTarget == panel.ChildrenOfType<BmsResultComparisonButton>().Single());
         AddAssert("score retains its original timing data", () => score.HitEvents, () => Is.Empty);
     }
 
@@ -297,9 +316,6 @@ public partial class TestSceneBmsStatisticsPanel : OsuTestScene
     private static bool chartsVisible(BmsStatisticsPanel panel) => panel.ChildrenOfType<BmsResultStatisticsGrid>().Any()
         && chartDrawables(panel).All(chart => chart.IsLoaded && chart.IsPresent && chart.DrawHeight > 0 && chart.Alpha == 1)
         && contentFor(panel).Alpha == 1 && contentFor(panel).Child.Alpha == 1;
-
-    private static IEnumerable<Circle> scatterPoints(BmsStatisticsPanel panel) => panel.ChildrenOfType<BmsHitScatterStatistic>().Single()
-        .ChildrenOfType<Circle>().Where(circle => Math.Abs(circle.Width - 4.4f) < 0.01f);
 
     private static IEnumerable<Drawable> dataLayers(BmsStatisticsPanel panel) => panel.ChildrenOfType<Drawable>()
         .Where(drawable => drawable.Name is "Gauge data" or "Timeline data" or "Hit scatter data" or "Hit offset data");

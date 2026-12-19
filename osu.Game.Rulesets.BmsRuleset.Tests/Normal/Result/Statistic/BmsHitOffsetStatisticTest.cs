@@ -178,13 +178,14 @@ public class BmsHitOffsetStatisticTest
             [
                 new HitEvent(0.5, 1, HitResult.Great, new BmsNote { Column = 0, StartTime = 1001 }, null, null),
                 new HitEvent(1.5, 1, HitResult.Perfect, new BmsNote { Column = 1, StartTime = 1000 }, null, null),
-                new HitEvent(0.75, 1, HitResult.Good, new BmsNote { Column = 2, StartTime = 1001 }, null, null),
+                new HitEvent(0.75, 1, HitResult.Good, new BmsNote { Column = 0, StartTime = 1001 }, null, null),
             ],
         }, beatmap);
 
         Assert.Multiple(() =>
         {
             Assert.That(data.Scatter.Overall.Points.Select(point => point.Offset), Is.EqualTo([1.5, 0.5, 0.75]));
+            Assert.That(data.Scatter.Keys[0].Data.Points.Select(point => point.Offset), Is.EqualTo([0.5, 0.75]));
             Assert.That(data.Offset.Overall.BinsByResult[HitResult.Great][51], Is.EqualTo(1));
             Assert.That(data.Offset.Overall.BinsByResult[HitResult.Perfect][51], Is.EqualTo(1));
         });
@@ -201,9 +202,10 @@ public class BmsHitOffsetStatisticTest
                 new HitEvent(-10, 1, HitResult.Great, new BmsLongNoteTailHitObject { Column = 0, StartTime = 3000 }, null, null),
             ]).Offset;
 
-        var press = BmsHitOffsetStatistic.FilterStatistics(statistics, true, false);
-        var release = BmsHitOffsetStatistic.FilterStatistics(statistics, false, true);
-        var none = BmsHitOffsetStatistic.FilterStatistics(statistics, false, false);
+        var press = BmsHitOffsetStatistic.FilterStatistics(statistics, true, false, includeKeys: true);
+        var release = BmsHitOffsetStatistic.FilterStatistics(statistics, false, true, includeKeys: true);
+        var none = BmsHitOffsetStatistic.FilterStatistics(statistics, false, false, includeKeys: true);
+        var collapsed = BmsHitOffsetStatistic.FilterStatistics(statistics, false, true, includeKeys: false);
 
         Assert.Multiple(() =>
         {
@@ -213,6 +215,8 @@ public class BmsHitOffsetStatisticTest
             Assert.That(release.Overall.Count, Is.EqualTo(1));
             Assert.That(release.Overall.AverageOffset, Is.EqualTo(-10));
             Assert.That(release.Keys[0].Summary.Count, Is.EqualTo(1));
+            Assert.That(collapsed.Overall.AverageOffset, Is.EqualTo(release.Overall.AverageOffset));
+            Assert.That(collapsed.Keys, Is.Empty);
             Assert.That(none.Overall.Count, Is.Zero);
             Assert.That(none.Overall.BinsByResult, Is.Empty);
         });

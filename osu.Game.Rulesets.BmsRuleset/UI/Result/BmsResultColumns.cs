@@ -9,17 +9,12 @@ internal partial class BmsResultColumns : GridContainer
     {
         RelativeSizeAxes = Axes.Both;
         Padding = new MarginPadding { Horizontal = 8, Vertical = 6 };
-        ColumnDimensions = [new Dimension(GridSizeMode.Relative, 0.21f), new Dimension()];
+        ColumnDimensions = [new Dimension(GridSizeMode.Relative, 0.215f, minSize: 222, maxSize: 360), new Dimension()];
         Content = new[]
         {
             new[]
             {
-                new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Right = 4 },
-                    Child = overview ?? new Container(),
-                },
+                overview ?? new Container(),
                 charts ?? new Container(),
             },
         };

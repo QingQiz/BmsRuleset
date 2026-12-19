@@ -86,13 +86,33 @@ internal sealed record BmsResultStatisticsData(
         var profile = GameplayProfile.FromMods(score.Mods);
         var timeline = BmsTimelineStatistic.CreateData(profile, beatmap, hitEvents, scoringEvents, minimumDuration);
         var (scatter, offset) = BmsResultTimingStatistics.Create(profile, beatmap, hitEvents, minimumDuration);
+        // Keep the full interval for course concatenation even when an individual layer stops at an early failure.
+        var gaugeDuration = gauges.Count == 0 ? timeline.Duration : Math.Max(timeline.Duration, gauges.Max(entry => entry.Time));
         return new BmsResultStatisticsData(
-            BmsGaugeHistoryGraph.CreateSeries(beatmap, gauges, minimumDuration), [], timeline, scatter, offset)
+            BmsGaugeHistoryGraph.CreateSeries(gaugeDuration, gauges), [], timeline, scatter, offset)
         {
             HitEvents = hitEvents,
-            GaugeDuration = Math.Max(timeline.Duration, gauges.Select(entry => entry.Time).DefaultIfEmpty(0).Max()),
+            GaugeDuration = gaugeDuration,
             EndingHealth = gauges.LastOrDefault()?.Health,
         };
+    }
+
+    internal static IReadOnlyList<float> CreateStageBoundaries(IReadOnlyList<double> durations)
+    {
+        if (durations.Count < 2)
+            return [];
+
+        var totalDuration = durations.Sum();
+        var boundaries = new float[durations.Count - 1];
+        double elapsed = 0;
+
+        for (var i = 0; i < boundaries.Length; i++)
+        {
+            elapsed += durations[i];
+            boundaries[i] = (float)(elapsed / totalDuration);
+        }
+
+        return boundaries;
     }
 
     internal static BmsResultStatisticsData CreateCourse(IReadOnlyList<BmsResultStatisticsData> stages)
@@ -108,13 +128,10 @@ internal sealed record BmsResultStatisticsData(
         var durations = stages.Select(stage => stage.GaugeDuration).ToArray();
         return new BmsResultStatisticsData(
             BmsGaugeHistoryGraph.CreateCourseSeries(stages.Select(stage => stage.Gauges).ToArray(), durations),
-            BmsGaugeHistoryGraph.CreateCourseStageBoundaries(durations),
+            CreateStageBoundaries(durations),
             BmsTimelineStatistic.CreateCourseData(stages.Select(stage => stage.Timeline).ToArray()), scatter, offset)
         {
-            HitEvents = stages.SelectMany(stage => stage.HitEvents).ToArray(),
             GaugeDuration = durations.Sum(),
         };
     }
-
-    internal static BmsResultStatisticsData Empty() => Create(new ScoreInfo(), new BmsBeatmap());
 }

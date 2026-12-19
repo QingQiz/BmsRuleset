@@ -74,9 +74,17 @@ internal partial class BmsResultModDisplay : CompositeDrawable
     {
         base.UpdateAfterChildren();
 
-        // Centre the row as one group, shrinking only the badges so the restore button stays easy to hit.
+        // Shrink the badges and selector together. Only unusually long mod lists need
+        // further compression to keep the selector and its restore button usable.
         const float gap = 8;
-        var reserved = selector == null ? 0 : selector.DrawWidth + gap;
+        var reserved = 0f;
+        if (selector != null)
+        {
+            var scale = Math.Clamp((DrawWidth - gap) / (flow.DrawWidth + selector.DrawWidth), 0.75f, 1);
+            selector.Scale = new Vector2(scale);
+            reserved = selector.DrawWidth * scale + gap;
+        }
+
         var width = Math.Clamp(DrawWidth - reserved, 0, flow.DrawWidth);
         flow.Scale = new Vector2(width / Math.Max(1, flow.DrawWidth));
         flow.X = -reserved / 2;

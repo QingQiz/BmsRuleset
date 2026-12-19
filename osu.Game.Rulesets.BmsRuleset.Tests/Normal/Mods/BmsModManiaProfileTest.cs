@@ -536,7 +536,7 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
             });
             var replay = BmsResultStatisticsData.Load(archived.ScoreInfo, play.Beatmap, archived.Replay, CancellationToken.None)!;
             var aggregate = BmsResultStatisticsData.Combine([live, replay]);
-            var balance = new BmsResultFastSlow(GameplayProfile.FromMods(score.Mods), score.HitEvents);
+            var balance = BmsResultFastSlow.Count(GameplayProfile.FromMods(score.Mods), score.HitEvents);
             var practice = BmsPracticeAttemptResult.Create(1, score, [], play.Beatmap,
                 new BmsPracticeSettings { StartTime = 0, EndTime = 5000 }, play.Score.JudgementEvents);
 
@@ -553,13 +553,12 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods
                 Assert.That(live.Scatter.Overall.Points[0].Kind, Is.EqualTo(ResultTimingKind.Timed));
                 Assert.That(live.Scatter.Overall.Points[0].DisplayOffset(150), Is.EqualTo(130));
                 Assert.That(live.Scatter.Overall.Points[1].Kind, Is.EqualTo(ResultTimingKind.Untimed));
-                Assert.That(live.Timeline.Judgements.Categories.Single(category => category.Label.ToString() == "MISS").Buckets.Sum(), Is.EqualTo(1));
-                Assert.That(live.Timeline.Judgements.Categories.Any(category => category.Label.ToString() == "E-POOR"), Is.False);
-                Assert.That(live.Timeline.FastSlow.Categories.Sum(category => category.Buckets.Sum()), Is.EqualTo(3));
-                Assert.That(balance.FastCount, Is.Zero);
-                Assert.That(balance.SlowCount, Is.EqualTo(3));
-                Assert.That(practice.Fast, Is.Zero);
-                Assert.That(practice.Slow, Is.EqualTo(3));
+                Assert.That(live.Timeline.Judgements.Single(category => category.Label.ToString() == "MISS").Buckets.Sum(), Is.EqualTo(1));
+                Assert.That(live.Timeline.Judgements.Any(category => category.Label.ToString() == "E-POOR"), Is.False);
+                Assert.That(live.Timeline.FastSlow.Sum(category => category.Buckets.Sum()), Is.EqualTo(3));
+                Assert.That(balance.Fast, Is.Zero);
+                Assert.That(balance.Slow, Is.EqualTo(3));
+                Assert.That(practice.Statistics.Timeline.TimingCounts, Is.EqualTo(balance));
             }
         }
 

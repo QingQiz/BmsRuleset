@@ -123,7 +123,7 @@ public partial class TestSceneBmsBeatorajaPmsConsumers : BmsPlayerTestScene
             Assert.That(BmsScoreGraph.ScoreAtProgress(4, BmsTestExScore.States(BmsTestExScore.CreateProgression(events)), 2, 3), Is.EqualTo(2));
             Assert.That(score.Accuracy.Value, Is.EqualTo(2d / 3).Within(1e-10));
             // GaugeProperty.NORMAL_PMS has a 120% ceiling; graph positions are normalised to it.
-            Assert.That(BmsGaugeHistoryGraph.CreateSeries(Player.GameplayState.Beatmap, SimulateGaugeHistory()).Single().Points.Last().Health,
+            Assert.That(BmsResultStatisticsData.Create(saved.ScoreInfo, Player.GameplayState.Beatmap, SimulateGaugeHistory()).Gauges.Single().Segments.Single().Points.Last().Health,
                 Is.EqualTo(44d / 120).Within(1e-8), "replay gauge history must not charge suppressed POOR again");
         }
     }

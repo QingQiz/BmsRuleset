@@ -25,6 +25,7 @@ public partial class TestSceneBmsResultScreenStatistics
 {
     [TestCase(1280, 720, false)]
     [TestCase(1024, 600, true)]
+    [TestCase(640, 480, false)]
     public void TestHistoricalBestComparison(int width, int height, bool missingStatistics)
     {
         TestBmsSoloResultsScreen screen = null!;
@@ -120,12 +121,12 @@ public partial class TestSceneBmsResultScreenStatistics
             return Math.Abs(currentBar.Centre.Y - bestBar.Centre.Y) < 0.1f && Math.Abs(currentBar.Height - bestBar.Height) < 0.1f
                                                                            && bars[0].Proportion >= bars[1].Proportion;
         }));
-        AddUntilStep("popover fits small viewport", () =>
+        AddUntilStep("comparison fits beside the overview and above the footer", () =>
         {
             var bounds = popovers.CurrentPopover.ChildrenOfType<FillFlowContainer>()
                 .Single(flow => flow.Name == "Result comparison popover content").ScreenSpaceDrawQuad.AABBFloat;
-            var viewport = popovers.ScreenSpaceDrawQuad.AABBFloat;
-            return bounds.Left >= viewport.Left && bounds.Right <= viewport.Right && bounds.Top >= viewport.Top && bounds.Bottom <= viewport.Bottom;
+            var charts = screen.ChildrenOfType<BmsResultStatisticsGrid>().Single().ScreenSpaceDrawQuad.AABBFloat;
+            return bounds.Left >= charts.Left && bounds.Right <= charts.Right && bounds.Top >= charts.Top && bounds.Bottom <= charts.Bottom;
         });
         AddStep("close with icon", () =>
         {
@@ -150,7 +151,7 @@ public partial class TestSceneBmsResultScreenStatistics
             InputManager.MoveMouseTo(button);
             InputManager.Click(MouseButton.Left);
         });
-        AddUntilStep("comparison ready for keyboard", () => popovers.CurrentTarget == button && popovers.CurrentPopover.IsLoaded);
+        AddUntilStep("comparison ready for keyboard", () => popovers.CurrentTarget == button && popovers.CurrentPopover?.IsLoaded == true);
         AddStep("dismiss with escape", () => InputManager.Key(Key.Escape));
         AddUntilStep("escape closes only comparison", () => popovers.CurrentTarget == null && screen.IsCurrentScreen());
         AddStep("remove comparison scores", () => Realm.Write(r =>

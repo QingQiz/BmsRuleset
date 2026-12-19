@@ -48,6 +48,7 @@ public class BmsPracticeAttemptResultTest
         var result = BmsPracticeAttemptResult.Create(1, score, gauges, beatmap,
             new BmsPracticeSettings { StartTime = origin, EndTime = origin + 1000 }, judgements);
         var statistics = result.Statistics;
+        var gaugePoints = statistics.Gauges.Single().Segments.Single().Points;
         var combined = BmsResultStatisticsData.Combine([statistics, statistics]);
 
         Assert.Multiple(() =>
@@ -57,12 +58,11 @@ public class BmsPracticeAttemptResultTest
             Assert.That(statistics.HitEvents.Select(hit => hit.HitObject.StartTime), Is.EqualTo(new[] { 100, 750.25, duration }));
             Assert.That(statistics.HitEvents.Select(hit => hit.TimeOffset), Is.EqualTo(new[] { -5, -10, 19 }));
             Assert.That(statistics.Scatter.Overall.Points.Select(point => point.Time), Is.EqualTo(new[] { 100, 750.25, duration }));
-            Assert.That(statistics.Gauges.Single().Points.First().Time, Is.Zero);
-            Assert.That(statistics.Gauges.Single().Points.Last().Time, Is.EqualTo(1));
-            Assert.That(statistics.Gauges.Single().Points.Last().Health, Is.EqualTo(0.4f));
+            Assert.That(gaugePoints[0].Time, Is.Zero);
+            Assert.That(gaugePoints[^1].Time, Is.EqualTo(1));
+            Assert.That(gaugePoints[^1].Health, Is.EqualTo(0.4f));
             Assert.That(result.Health, Is.EqualTo(0.4));
-            Assert.That(result.Fast, Is.EqualTo(2));
-            Assert.That(result.Slow, Is.EqualTo(1));
+            Assert.That(statistics.Timeline.TimingCounts, Is.EqualTo((2, 1)));
             Assert.That(combined.GaugeDuration, Is.EqualTo(2 * duration));
             Assert.That(combined.StageBoundaries, Is.EqualTo(new[] { 0.5f }));
             Assert.That(combined.Scatter.Overall.Points.Skip(3).Select(point => point.Time),

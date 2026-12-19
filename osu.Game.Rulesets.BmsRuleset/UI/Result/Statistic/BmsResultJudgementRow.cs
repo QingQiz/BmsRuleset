@@ -9,49 +9,49 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 
 internal partial class BmsResultJudgementRow : CompositeDrawable
 {
-    private readonly BmsResultBar bar;
+    private const float bar_height = 0.45f;
 
-    internal HitResult Result { get; }
-
-    internal int Count { get; }
+    private readonly BmsResultFittedText label;
+    private readonly BmsResultFittedText value;
+    private readonly Container track;
 
     internal BmsResultJudgementRow(GameplayProfile profile, HitResult result, int count, int total)
     {
-        Result = result;
-        Count = count;
         RelativeSizeAxes = Axes.Both;
-        Padding = new MarginPadding { Vertical = 1 };
-        var colour = profile.JudgementColour(result);
-        InternalChild = new GridContainer
-        {
-            RelativeSizeAxes = Axes.Both,
-            ColumnDimensions = [new Dimension(GridSizeMode.Absolute, 76), new Dimension(), new Dimension(GridSizeMode.Absolute, 48)],
-            Content = new[]
+        InternalChildren =
+        [
+            // These limits protect the track from long labels and counts. Only the fitted text reserves space.
+            label = new BmsResultFittedText(profile.JudgementLabel(result), 24, colour: profile.JudgementLabelColour(result)) { Width = 0.34f },
+            track = new Container
             {
-                new Drawable[]
+                RelativeSizeAxes = Axes.Both,
+                Child = new BmsResultBar(total > 0 ? (double)count / total : 0, profile.JudgementColour(result))
                 {
-                    new BmsResultFittedText(profile.JudgementLabel(result), 22, colour: profile.JudgementLabelColour(result), useFullGlyphHeight: false),
-                    new Container
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Right = 14 },
-                        Child = bar = new BmsResultBar(total > 0 ? (double)count / total : 0, colour)
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            Anchor = Anchor.CentreLeft,
-                            Origin = Anchor.CentreLeft,
-                            Height = 10,
-                        },
-                    },
-                    new BmsResultFittedText(BmsStrings.ResultNumber(count), 26, Anchor.CentreRight, useFullGlyphHeight: false),
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Height = bar_height,
                 },
             },
-        };
+            value = new BmsResultFittedText(BmsStrings.ResultNumber(count), 26, Anchor.CentreRight)
+            {
+                Anchor = Anchor.CentreRight,
+                Origin = Anchor.CentreRight,
+                Width = 0.24f,
+            },
+        ];
     }
 
-    protected override void UpdateAfterChildren()
+    internal static void AlignBars(BmsResultJudgementRow[] rows)
     {
-        base.UpdateAfterChildren();
-        bar.Height = Math.Min(Math.Max(0, ChildSize.Y - 2), Math.Clamp(ChildSize.Y * 0.45f, 10, 16));
+        var padding = new MarginPadding();
+        foreach (var row in rows)
+        {
+            var gap = Math.Min(12, row.DrawHeight * bar_height);
+            padding.Left = Math.Max(padding.Left, row.label.FittedWidth + gap);
+            padding.Right = Math.Max(padding.Right, row.value.FittedWidth + gap);
+        }
+
+        foreach (var row in rows)
+            row.track.Padding = padding;
     }
 }

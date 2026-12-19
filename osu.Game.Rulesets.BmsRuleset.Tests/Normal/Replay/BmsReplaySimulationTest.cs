@@ -216,7 +216,7 @@ public class BmsReplaySimulationTest
         var statistics = BmsResultStatisticsData.Create(new ScoreInfo(), beatmap, result.HitEvents, result.Scoring, result.Gauges);
         var presses = BmsHitScatterStatistic.FilterData(statistics.Scatter.Overall, true, false);
         var releases = BmsHitScatterStatistic.FilterData(statistics.Scatter.Overall, false, true);
-        var releaseOffsets = BmsHitOffsetStatistic.FilterStatistics(statistics.Offset, false, true);
+        var releaseOffsets = BmsHitOffsetStatistic.FilterStatistics(statistics.Offset, false, true, includeKeys: true);
 
         Assert.Multiple(() =>
         {
@@ -645,12 +645,11 @@ public class BmsReplaySimulationTest
         var course = BmsResultStatisticsData.CreateCourse(
             [stage, BmsResultStatisticsData.Create(new ScoreInfo(), unplayed)]);
 
-        Assert.That(course.HitEvents.Single().TimeOffset, Is.EqualTo(10));
         Assert.That(course.StageBoundaries.Single(), Is.EqualTo(1010f / 4010).Within(0.001));
         Assert.That(course.Gauges.Single().Segments, Has.Count.EqualTo(1));
-        Assert.That(course.Timeline.Notes.Categories.Sum(category => category.Buckets.Sum()), Is.EqualTo(2));
-        Assert.That(course.Timeline.Judgements.Categories.Sum(category => category.Buckets.Sum()), Is.EqualTo(1));
-        Assert.That(course.Scatter.Overall.Points, Has.Count.EqualTo(1));
+        Assert.That(course.Timeline.Notes.Sum(category => category.Buckets.Sum()), Is.EqualTo(2));
+        Assert.That(course.Timeline.Judgements.Sum(category => category.Buckets.Sum()), Is.EqualTo(1));
+        Assert.That(course.Scatter.Overall.Points.Single().Offset, Is.EqualTo(10));
         Assert.That(course.Scatter.Keys, Has.Count.EqualTo(stage.Scatter.Keys.Count));
         Assert.That(course.Offset.Keys, Has.Count.EqualTo(stage.Offset.Keys.Count));
         Assert.That(source.HitEvents, Is.Empty);

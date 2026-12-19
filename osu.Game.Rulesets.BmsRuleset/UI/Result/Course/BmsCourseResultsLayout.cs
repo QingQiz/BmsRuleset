@@ -1,11 +1,10 @@
-using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Course;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
@@ -14,20 +13,19 @@ internal partial class BmsCourseResultsLayout : CompositeDrawable
 {
     internal BmsCourseAggregateStatistics AggregateStatistics { get; }
 
+    internal BmsResultOverview Overview { get; }
+
     private readonly ScoreInfo aggregate;
-    private readonly BmsResultOverview overview;
-    private ScoreInfo? displayedScore;
-    private IReadOnlyList<HitEvent> aggregateHitEvents;
-    private IReadOnlyList<HitEvent>? displayedHitEvents;
+    private (int Fast, int Slow)? aggregateTiming;
 
     internal BmsCourseResultsLayout(BmsCourseSession session, ScoreInfo aggregate, Bindable<int?> selectedStage)
     {
         this.aggregate = aggregate;
-        aggregateHitEvents = aggregate.HitEvents;
         RelativeSizeAxes = Axes.Both;
         InternalChildren =
         [
-            new BmsResultColumns(overview = new BmsResultOverview(aggregate, new BmsCourseOverviewHeader(session, aggregate, selectedStage))),
+            new BmsResultColumns(Overview = new BmsResultOverview(aggregate, new BmsCourseOverviewHeader(session, aggregate, selectedStage),
+                plays: session.Stages.Select(stage => stage.Score).OfType<ScoreInfo>())),
             new PopoverContainer
             {
                 RelativeSizeAxes = Axes.Both,
@@ -37,17 +35,13 @@ internal partial class BmsCourseResultsLayout : CompositeDrawable
                 },
             },
         ];
-        AggregateStatistics.StatisticsLoaded = hitEvents =>
+        AggregateStatistics.TimingLoaded = timing =>
         {
-            aggregateHitEvents = hitEvents;
-            overview.SetScore(displayedScore ?? aggregate, displayedScore != null ? displayedHitEvents : aggregateHitEvents);
+            aggregateTiming = timing;
+            if (ReferenceEquals(Overview.Score, aggregate))
+                Overview.SetTiming(timing);
         };
     }
 
-    internal void ShowScore(ScoreInfo? score, IReadOnlyList<HitEvent>? hitEvents = null)
-    {
-        displayedScore = score;
-        displayedHitEvents = hitEvents;
-        overview.SetScore(score ?? aggregate, score != null ? hitEvents : aggregateHitEvents);
-    }
+    internal void ShowSummary() => Overview.SetScore(aggregate, aggregateTiming);
 }

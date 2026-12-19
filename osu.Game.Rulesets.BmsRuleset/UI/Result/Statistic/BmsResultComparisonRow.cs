@@ -70,7 +70,7 @@ internal partial class BmsResultComparisonRow : GridContainer
                     Child = new BmsResultFittedText(difference.HasValue
                         ? percentage
                             ? BmsStrings.ResultComparisonPercentageDifference(difference.Value)
-                            : BmsStrings.ResultComparisonDifferenceValue(difference.Value)
+                            : BmsStrings.ResultSignedNumber(difference.Value)
                         : BmsStrings.LeaderboardUnknown, 18, Anchor.CentreRight, colour: differenceColour),
                 },
             ],

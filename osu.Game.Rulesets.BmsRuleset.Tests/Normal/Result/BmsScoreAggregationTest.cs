@@ -47,6 +47,26 @@ public class BmsScoreAggregationTest
     }
 
     [Test]
+    public void MissingMaximumKeepsEarnedPointsAndAccuracyWithoutAPartialLimit()
+    {
+        var beatmap = new BeatmapInfo { Hash = "mixed", Ruleset = new BmsRuleset().RulesetInfo };
+        var current = new ScoreInfo
+        {
+            BeatmapInfo = beatmap, Accuracy = 1,
+            Statistics = { [HitResult.Perfect] = 10 }, MaximumStatistics = { [HitResult.Perfect] = 10 },
+        };
+        var older = new ScoreInfo { BeatmapInfo = beatmap, Accuracy = 0.5, Statistics = { [HitResult.Great] = 30 } };
+
+        var aggregate = BmsScoreAggregation.CreateScore([current, older], beatmap, [], true);
+
+        Assert.That(aggregate.Accuracy, Is.EqualTo(0.625));
+        Assert.That(aggregate.MaximumStatistics, Is.Empty);
+        Assert.That(aggregate.Statistics[HitResult.Perfect], Is.EqualTo(10));
+        Assert.That(aggregate.Statistics[HitResult.Great], Is.EqualTo(30));
+        Assert.That(current.MaximumStatistics[HitResult.Perfect], Is.EqualTo(10));
+    }
+
+    [Test]
     public void EmptyAggregateKeepsBeatmapAndHasNoScore()
     {
         var beatmap = new BeatmapInfo { Hash = "empty", Ruleset = new BmsRuleset().RulesetInfo };

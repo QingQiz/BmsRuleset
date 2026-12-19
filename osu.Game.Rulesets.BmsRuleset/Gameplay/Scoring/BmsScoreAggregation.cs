@@ -15,8 +15,19 @@ internal static class BmsScoreAggregation
     {
         var first = scores.FirstOrDefault();
         var beatmap = first?.BeatmapInfo ?? fallbackBeatmap;
-        var totalWeight = scores.Sum(scoreWeight);
-        var accuracy = totalWeight == 0 ? 0 : scores.Sum(score => score.Accuracy * scoreWeight(score)) / totalWeight;
+        var totalWeight = 0;
+        var weightedAccuracy = 0d;
+        var hasAllMaxima = true;
+        foreach (var score in scores)
+        {
+            var maximum = score.MaximumStatistics.Values.Sum();
+            var weight = maximum > 0 ? maximum : score.Statistics.Values.Sum();
+            totalWeight += weight;
+            weightedAccuracy += score.Accuracy * weight;
+            hasAllMaxima &= maximum > 0;
+        }
+
+        var accuracy = totalWeight == 0 ? 0 : weightedAccuracy / totalWeight;
         var statistics = sumStatistics(scores.Select(score => score.Statistics));
 
         return new ScoreInfo
@@ -34,7 +45,8 @@ internal static class BmsScoreAggregation
             PP = scores.All(score => score.PP.HasValue) ? scores.Sum(score => score.PP!.Value) : null,
             Mods = mods.Select(mod => mod.DeepClone()).ToArray(),
             Statistics = statistics,
-            MaximumStatistics = sumStatistics(scores.Select(score => score.MaximumStatistics)),
+            // A partial maximum would put the sum of all earned points over the limit of only some plays.
+            MaximumStatistics = hasAllMaxima ? sumStatistics(scores.Select(score => score.MaximumStatistics)) : [],
             Date = scores.Select(score => score.Date).DefaultIfEmpty().Max(),
         };
     }
@@ -43,10 +55,4 @@ internal static class BmsScoreAggregation
         .SelectMany(values => values)
         .GroupBy(value => value.Key)
         .ToDictionary(group => group.Key, group => group.Sum(value => value.Value));
-
-    private static int scoreWeight(ScoreInfo score)
-    {
-        var maximum = score.MaximumStatistics.Values.Sum();
-        return maximum > 0 ? maximum : score.Statistics.Values.Sum();
-    }
 }

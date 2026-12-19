@@ -1,33 +1,54 @@
+using System;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using osu.Game.Graphics;
+using osu.Framework.Localisation;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 
-internal partial class BmsResultSection : Container
+internal partial class BmsResultSection(Drawable column) : Container
 {
-    internal BmsResultSection(Drawable content, float verticalPadding = 4)
+    internal BmsResultSection(Drawable column, Drawable content, float verticalPadding = 4)
+        : this(column)
     {
         RelativeSizeAxes = Axes.Both;
-        Padding = new MarginPadding(4);
         Children =
         [
             CreateBackground(),
             new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Horizontal = 8, Vertical = verticalPadding },
+                Padding = new MarginPadding { Horizontal = 12, Vertical = verticalPadding },
                 Child = content,
             },
         ];
     }
 
-    internal static Container CreateBackground() => new()
+    protected override void Update()
+    {
+        base.Update();
+
+        // Increasing UI scale leaves fewer layout units in the column. Reduce the gap
+        // with it so adjacent cards stay about 8–10 px apart at 900p.
+        var gap = Math.Min(8.5f, 2.5f + column.DrawHeight / 150);
+        Padding = new MarginPadding(gap / 2);
+    }
+
+    internal static GridContainer CreateHeading(LocalisableString title, Drawable? controls = null) => new()
+    {
+        RelativeSizeAxes = Axes.X,
+        Height = 28,
+        ColumnDimensions = [new Dimension(), new Dimension(GridSizeMode.AutoSize)],
+        Content = new Drawable?[][] { [new BmsResultFittedText(title, 24), controls] },
+    };
+
+    protected static Container CreateBackground() => new()
     {
         RelativeSizeAxes = Axes.Both,
         Masking = true,
-        CornerRadius = 8,
-        Child = new Box { RelativeSizeAxes = Axes.Both, Colour = OsuColour.Gray(0.2f), Alpha = 0.6f },
+        CornerRadius = 12,
+        BorderThickness = 1,
+        BorderColour = Colour4.White.Opacity(0.07f),
+        Child = new Box { RelativeSizeAxes = Axes.Both, Colour = BmsResultColours.PANEL, Alpha = 0.7f },
     };
 }

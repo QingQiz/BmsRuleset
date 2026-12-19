@@ -192,13 +192,18 @@ public partial class TestSceneBmsSongSelectLampHack
                    && preview.GetMaximumAchievableCombo() == 3 && preview.MaxCombo == 3
                    && preview.Accuracy == 1 && preview.TotalScoreWithoutMods == 1_000_000 && preview.Rank == ScoreRank.X;
         });
+        AddAssert("preview keeps the score label and identifies the simulation in the selector", () =>
+        {
+            var preview = visibleColumns();
+            var headline = preview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result score");
+            return headline.ChildrenOfType<BmsResultFittedText>().Single().ChildrenOfType<SpriteText>().Single().Text.Equals(BmsStrings.ResultScore)
+                   && preview.ChildrenOfType<BmsResultProfileSelector>().Single().ChildrenOfType<SpriteText>()
+                       .Any(t => t.Text.ToString() == BmsStrings.ResultSimulatedProfile(mania).ToString());
+        });
         AddAssert("preview has its own charts and no comparison", () =>
         {
             var preview = visibleColumns();
-            return preview.ChildrenOfType<SpriteText>().Any(t => t.Text.Equals(BmsStrings.ResultSimulatedScore))
-                   && preview.ChildrenOfType<BmsResultProfileSelector>().Single().ChildrenOfType<SpriteText>()
-                       .Any(t => t.Text.ToString() == BmsStrings.ResultSimulatedProfile(mania).ToString())
-                   && preview.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Any()
+            return preview.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Any()
                    && preview.ChildrenOfType<BmsResultTimingFilter>().All(f => f.ShowPresses)
                    && !preview.ChildrenOfType<BmsResultComparisonButton>().Any();
         });
@@ -216,8 +221,10 @@ public partial class TestSceneBmsSongSelectLampHack
             Assert.That(preview.Statistics[HitResult.LargeTickHit], Is.EqualTo(9));
             Assert.That(preview.MaxCombo, Is.EqualTo(11));
             Assert.That(preview.GetMaximumAchievableCombo(), Is.EqualTo(12));
-            Assert.That(columns.ChildrenOfType<BmsResultJudgementRow>().Select(row => row.Result),
-                Is.EqualTo(new[] { HitResult.Perfect, HitResult.Great, HitResult.Good, HitResult.Miss }));
+            var scoreCard = columns.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result score");
+            Assert.That(scoreCard.ChildrenOfType<BmsResultBar>().Single().Proportion, Is.EqualTo(preview.TotalScoreWithoutMods / ScoreProcessor.MAX_SCORE));
+            Assert.That(columns.ChildrenOfType<BmsResultJudgementRow>().Select(row => row.ChildrenOfType<SpriteText>().First().Text),
+                Is.EqualTo(new[] { BmsStrings.MalodyBest, BmsStrings.MalodyCool, BmsStrings.MalodyGood, BmsStrings.MalodyMiss }));
             Assert.That(columns.ChildrenOfType<SpriteText>().Any(t => t.Text.Equals(BmsStrings.MalodyUnscored)), Is.False);
         });
         selectProfile(BmsStrings.ModLr2Name);

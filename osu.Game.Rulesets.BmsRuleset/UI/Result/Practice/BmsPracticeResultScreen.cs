@@ -1,6 +1,5 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Shapes;
 using osu.Game.Graphics;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
@@ -25,7 +24,6 @@ internal abstract partial class BmsPracticeResultScreen : BmsResultsScreen
         BottomPanel.Name = "Practice result controls";
         return
         [
-            new Box { RelativeSizeAxes = Axes.Both, Colour = OsuColour.Gray(0.2f) },
             new BmsCourseResultButton
             {
                 Name = "Return to practice settings button",

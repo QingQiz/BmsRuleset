@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics;
@@ -18,8 +17,6 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
 
 internal partial class BmsCourseResultsScreen : BmsResultsScreen
 {
-    internal int? SelectedStageIndex => selectedStage.Value;
-
     private readonly BmsCourseSession session;
     private readonly bool recordResult;
     private readonly Bindable<int?> selectedStage = new();
@@ -45,7 +42,7 @@ internal partial class BmsCourseResultsScreen : BmsResultsScreen
 
     protected override BmsStatisticsPanel CreateStatisticsPanel() => new CourseStageStatisticsPanel(this)
     {
-        StatisticsLoaded = hitEvents => courseLayout.ShowScore(SelectedScore.Value, hitEvents),
+        TimingLoaded = timing => courseLayout.Overview.SetTiming(timing),
     };
 
     protected override void LoadComplete()
@@ -73,11 +70,6 @@ internal partial class BmsCourseResultsScreen : BmsResultsScreen
         BottomPanel.Name = "Course result controls";
         return
         [
-            new Box
-            {
-                RelativeSizeAxes = Axes.Both,
-                Colour = OsuColour.Gray(0.2f),
-            },
             new BmsCourseResultButton
             {
                 Name = "Return to course select button",
@@ -136,7 +128,7 @@ internal partial class BmsCourseResultsScreen : BmsResultsScreen
             SelectedScore.Value = null;
             StatisticsPanel.Hide();
             courseLayout.AggregateStatistics.Show();
-            courseLayout.ShowScore(null);
+            courseLayout.ShowSummary();
             Beatmap.Value = summaryBeatmap;
             return;
         }
@@ -170,7 +162,12 @@ internal partial class BmsCourseResultsScreen : BmsResultsScreen
         }
         catch (Exception exception)
         {
-            BmsLogger.Error(exception, $"Failed to load BMS course stage beatmap: {exception.Message}");
+            BmsLogger.Error(exception, "Failed to load BMS course stage beatmap.");
+            Schedule(() =>
+            {
+                if (!IsDisposed && !cancellationToken.IsCancellationRequested)
+                    selectedStage.Value = null;
+            });
             return;
         }
 
@@ -181,7 +178,7 @@ internal partial class BmsCourseResultsScreen : BmsResultsScreen
 
             Beatmap.Value = workingBeatmap;
             SelectedScore.Value = attempt.Score;
-            courseLayout.ShowScore(attempt.Score);
+            courseLayout.Overview.SetScore(attempt.Score!);
             StatisticsPanel.Show();
         });
     }

@@ -24,6 +24,7 @@
   <data name="replay_visualizer_background_opacity_description" xml:space="preserve"><value>Opacity of the timeline background.</value></data>
   <data name="gauge_history" xml:space="preserve"><value>Gauge History</value></data>
   <data name="timeline" xml:space="preserve"><value>Timeline</value></data>
+  <data name="timeline_time" xml:space="preserve"><value>{0:0}:{1:00}</value></data>
   <data name="hit_scatter" xml:space="preserve"><value>Hit Scatter</value></data>
   <data name="hit_offset" xml:space="preserve"><value>Hit Offset</value></data>
   <data name="result_timing_press" xml:space="preserve"><value>Toggle press timings</value></data>
@@ -35,7 +36,6 @@
   <data name="result_original" xml:space="preserve"><value>Original score</value></data>
   <data name="result_restore" xml:space="preserve"><value>Restore original score</value></data>
   <data name="result_simulated_profile" xml:space="preserve"><value>Simulated · {0}</value></data>
-  <data name="result_simulated_score" xml:space="preserve"><value>Simulated score</value></data>
   <data name="result_simulating" xml:space="preserve"><value>Simulating…</value></data>
   <data name="result_simulation_requires_replay" xml:space="preserve"><value>A complete replay is required to simulate other profiles.</value></data>
   <data name="result_simulation_failed" xml:space="preserve"><value>Simulation failed. Choose a profile to try again.</value></data>
@@ -45,7 +45,6 @@
   <data name="mania_stable" xml:space="preserve"><value>stable</value></data>
   <data name="mania_profile_summary" xml:space="preserve"><value>{0} · {1} {2:0.##}</value></data>
   <data name="malody_profile_summary" xml:space="preserve"><value>{0} · {1}</value></data>
-  <data name="result_performance" xml:space="preserve"><value>Performance</value></data>
   <data name="result_accuracy" xml:space="preserve"><value>ACCURACY</value></data>
   <data name="result_combo" xml:space="preserve"><value>COMBO</value></data>
   <data name="result_judgements" xml:space="preserve"><value>Judgements</value></data>
@@ -57,12 +56,14 @@
   <data name="result_comparison_current" xml:space="preserve"><value>Current</value></data>
   <data name="result_comparison_best" xml:space="preserve"><value>Best</value></data>
   <data name="result_comparison_difference" xml:space="preserve"><value>Difference</value></data>
-  <data name="result_comparison_difference_value" xml:space="preserve"><value>{0:+0;-0;0}</value></data>
+  <data name="result_signed_number" xml:space="preserve"><value>{0:+0;-0;0}</value></data>
+  <data name="result_offset_tick" xml:space="preserve"><value>{0:+0;-0;0} ms</value></data>
   <data name="result_comparison_percentage_difference" xml:space="preserve"><value>{0:+0.00;-0.00;0.00}%</value></data>
   <data name="result_comparison_date" xml:space="preserve"><value>Best recorded: {0:yyyy-MM-dd HH:mm}</value></data>
   <data name="result_number" xml:space="preserve"><value>{0:0}</value></data>
   <data name="result_maximum" xml:space="preserve"><value>/{0:0}</value></data>
   <data name="result_percentage" xml:space="preserve"><value>{0:0.00%}</value></data>
+  <data name="gauge_axis_percentage" xml:space="preserve"><value>{0:0%}</value></data>
   <data name="result_judgement_perfect" xml:space="preserve"><value>PGREAT</value></data>
   <data name="result_judgement_great" xml:space="preserve"><value>GREAT</value></data>
   <data name="result_judgement_good" xml:space="preserve"><value>GOOD</value></data>

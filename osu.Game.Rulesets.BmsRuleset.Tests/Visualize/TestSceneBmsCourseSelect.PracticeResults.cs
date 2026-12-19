@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -21,7 +20,6 @@ using osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Practice;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Scoring;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Tests.Beatmaps;
 using osuTK;
@@ -131,7 +129,6 @@ public partial class TestSceneBmsCourseSelect
         BmsPracticeResultsScreen results = null!;
         ScoreInfo aggregate = null!;
         BmsPracticeOverviewHeader header = null!;
-        IReadOnlyList<HitEvent>? displayedHits = null;
 
         void clickAttempt(int index)
         {
@@ -180,7 +177,6 @@ public partial class TestSceneBmsCourseSelect
             results = (BmsPracticeResultsScreen)Stack.CurrentScreen;
             aggregate = results.SelectedScore.Value!;
             header = results.ChildrenOfType<BmsPracticeOverviewHeader>().Single();
-            results.ChildrenOfType<BmsStatisticsPanel>().Single().StatisticsLoaded += hits => displayedHits = hits;
             Assert.That(session.AttemptResults, Has.Count.EqualTo(2));
             Assert.That(results.ChildrenOfType<BmsPracticeAttemptCard>().Count(), Is.EqualTo(2));
         });
@@ -190,7 +186,8 @@ public partial class TestSceneBmsCourseSelect
             AddStep($"click round {index + 1}", () => clickAttempt(attemptIndex));
             AddUntilStep($"round {index + 1} score and full statistics loaded", () =>
                 ReferenceEquals(results.SelectedScore.Value, session.AttemptResults[attemptIndex].Score)
-                && ReferenceEquals(displayedHits, session.AttemptResults[attemptIndex].Statistics.HitEvents));
+                && results.ChildrenOfType<BmsHitScatterStatistic>().Single().ChildrenOfType<OsuSpriteText>()
+                    .Any(text => text.Text.Equals(BmsStrings.HitCount(session.AttemptResults[attemptIndex].Statistics.Scatter.Overall.Points.Count))));
             AddAssert($"round {index + 1} is highlighted and fits", () =>
                 results.ChildrenOfType<BmsPracticeAttemptCard>().Single(card => card.IsSelected).Name
                 == $"Practice attempt {session.AttemptResults[attemptIndex].Attempt} result"

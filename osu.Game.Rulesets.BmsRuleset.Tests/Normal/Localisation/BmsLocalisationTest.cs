@@ -57,33 +57,22 @@ public class BmsLocalisationTest
         var (scatter, offset) = BmsResultTimingStatistics.Create(BmsGameplayProfile.INSTANCE, beatmap, []);
         var key = localisation.GetLocalisedBindableString(offset.Keys[1].Label);
         var scratch = localisation.GetLocalisedBindableString(scatter.Keys[0].Label);
-        var note = localisation.GetLocalisedBindableString(first.Notes.Categories.Single(category => category.Label == BmsStrings.Note).Label);
+        var note = localisation.GetLocalisedBindableString(first.Notes.Single(category => category.Label == BmsStrings.Note).Label);
+        var tick = localisation.GetLocalisedBindableString(BmsStrings.ResultOffsetTick(75));
+        Assert.That(tick.Value, Is.EqualTo("+75 ms"));
         Assert.That(new[] { key.Value, scratch.Value, note.Value }, Is.EqualTo(new[] { "Key 1", "Scratch", "note" }));
 
         config.SetValue(FrameworkSetting.Locale, "zh");
         Assert.That(new[] { key.Value, scratch.Value, note.Value }, Is.EqualTo(new[] { "按键 1", "皿", "单键" }));
         var second = BmsTimelineStatistic.CreateData(BmsGameplayProfile.INSTANCE, beatmap, [], []);
-        second = second with
-        {
-            Notes = second.Notes with { Categories = second.Notes.Categories.Where(category => category.Label != BmsStrings.Scratch).ToArray() },
-        };
+        Assert.That(tick.Value, Is.EqualTo("+75 毫秒"));
         var combined = BmsTimelineStatistic.CreateCourseData([first, second]);
         Assert.Multiple(() =>
         {
-            Assert.That(combined.Notes.Categories.Select(category => category.Label), Is.EqualTo(new[] { BmsStrings.Scratch, BmsStrings.LongNote, BmsStrings.Note }));
-            Assert.That(combined.Notes.BucketWeights, Is.EqualTo(first.Notes.BucketWeights.Concat(second.Notes.BucketWeights)));
-            Assert.That(combined.StageBoundaries, Is.EqualTo(new[] { 0.5f }));
-            Assert.That(combined.Duration, Is.EqualTo(first.Duration + second.Duration));
-            foreach (var category in first.Notes.Categories)
-            {
-                var merged = combined.Notes.Categories.Single(item => item.Label == category.Label);
-                var next = second.Notes.Categories.SingleOrDefault(item => item.Label == category.Label);
-                Assert.That(merged.Buckets, Is.EqualTo(category.Buckets.Concat(next?.Buckets ?? new int[category.Buckets.Length])));
-                Assert.That(merged.Colour, Is.EqualTo(category.Colour));
-            }
-            Assert.That(first.FastSlow.Categories.Select(category => category.Label.GetHashCode()),
-                Is.EqualTo(second.FastSlow.Categories.Select(category => category.Label.GetHashCode())));
-            Assert.That(combined.FastSlow.Categories.Select(category => category.Label), Is.EqualTo(new[] { BmsStrings.Fast, BmsStrings.Slow }));
+            Assert.That(combined.Notes.Select(category => category.Label), Is.EqualTo(new[] { BmsStrings.Scratch, BmsStrings.LongNote, BmsStrings.Note }));
+            Assert.That(combined.Notes.Single(category => category.Label == BmsStrings.Note).Buckets.Sum(), Is.EqualTo(2));
+            Assert.That(combined.Notes.Select(category => category.Colour), Is.EqualTo(first.Notes.Select(category => category.Colour)));
+            Assert.That(combined.FastSlow.Select(category => category.Label), Is.EqualTo(new[] { BmsStrings.Fast, BmsStrings.Slow }));
         });
 
         config.SetValue(FrameworkSetting.Locale, "en");

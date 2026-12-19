@@ -371,6 +371,12 @@ public static class BmsStrings
 
     public static LocalisableString Timeline => get("timeline");
 
+    public static LocalisableString TimelineTime(double seconds)
+    {
+        var rounded = (int)Math.Round(seconds);
+        return get("timeline_time", rounded / 60, rounded % 60);
+    }
+
     public static LocalisableString HitScatter => get("hit_scatter");
 
     public static LocalisableString HitOffset => get("hit_offset");
@@ -393,8 +399,6 @@ public static class BmsStrings
 
     public static LocalisableString ResultSimulatedProfile(LocalisableString name) => get("result_simulated_profile", name);
 
-    public static LocalisableString ResultSimulatedScore => get("result_simulated_score");
-
     public static LocalisableString ResultSimulating => get("result_simulating");
 
     public static LocalisableString ResultSimulationRequiresReplay => get("result_simulation_requires_replay");
@@ -412,8 +416,6 @@ public static class BmsStrings
     public static LocalisableString ManiaProfileSummary(LocalisableString client, float od) => get("mania_profile_summary", client, DifficultyAttributeAcronym("od"), od);
 
     public static LocalisableString MalodyProfileSummary(LocalisableString client, LocalisableString judge) => get("malody_profile_summary", client, judge);
-
-    public static LocalisableString ResultPerformance => get("result_performance");
 
     public static LocalisableString ResultAccuracy => get("result_accuracy");
 
@@ -437,7 +439,9 @@ public static class BmsStrings
 
     public static LocalisableString ResultComparisonDifference => get("result_comparison_difference");
 
-    public static LocalisableString ResultComparisonDifferenceValue(double value) => get("result_comparison_difference_value", value);
+    public static LocalisableString ResultSignedNumber(double value) => get("result_signed_number", value);
+
+    public static LocalisableString ResultOffsetTick(double milliseconds) => get("result_offset_tick", milliseconds);
 
     public static LocalisableString ResultComparisonPercentageDifference(double value) => get("result_comparison_percentage_difference", value * 100);
 
@@ -454,6 +458,8 @@ public static class BmsStrings
     public static LocalisableString ResultMaximum(double value) => get("result_maximum", value);
 
     public static LocalisableString ResultPercentage(double value) => get("result_percentage", value);
+
+    public static LocalisableString GaugeAxisPercentage(double value) => get("gauge_axis_percentage", value);
 
     public static LocalisableString ResultJudgement(Scoring.HitResult result) => get($"result_judgement_{result.ToString().ToLowerInvariant()}");
 

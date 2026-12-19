@@ -42,7 +42,7 @@ internal partial class BmsResultBeatmapBanner : Container
                     BackgroundLoadDelay = 0,
                     Beatmap = { Value = beatmap },
                 },
-            new Box { RelativeSizeAxes = Axes.Both, Colour = Color4.Black, Alpha = 0.35f },
+            new Box { RelativeSizeAxes = Axes.Both, Colour = Color4.Black, Alpha = 0.52f },
             fitText
                 ? new GridContainer
                 {
@@ -56,21 +56,25 @@ internal partial class BmsResultBeatmapBanner : Container
                         new Drawable[] { new BmsResultFittedText(beatmap.DifficultyName, 16, Anchor.Centre) },
                     },
                 }
-                : new FillFlowContainer
+                : new DrawSizePreservingFillContainer
                 {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Padding = new MarginPadding(6),
-                    Direction = FillDirection.Vertical,
-                    Spacing = new Vector2(0, 4),
-                    Children =
-                    [
-                        metadataText(new RomanisableString(metadata.TitleUnicode, metadata.Title), 26),
-                        metadataText(new RomanisableString(metadata.ArtistUnicode, metadata.Artist), 20),
-                        metadataText(beatmap.DifficultyName, 20),
-                    ],
+                    TargetDrawSize = new Vector2(180, 80),
+                    Child = new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Padding = new MarginPadding(4),
+                        Direction = FillDirection.Vertical,
+                        Spacing = new Vector2(0, 4),
+                        Children =
+                        [
+                            metadataText(new RomanisableString(metadata.TitleUnicode, metadata.Title), 25),
+                            metadataText(new RomanisableString(metadata.ArtistUnicode, metadata.Artist), 18),
+                            metadataText(beatmap.DifficultyName, 18),
+                        ],
+                    },
                 },
         ];
     }

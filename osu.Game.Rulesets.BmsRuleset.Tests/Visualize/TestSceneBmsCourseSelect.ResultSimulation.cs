@@ -125,7 +125,7 @@ public partial class TestSceneBmsCourseSelect
             foreach (var gauge in gauges)
             {
                 for (var stage = 1; stage < gauge.Segments.Count; stage++)
-                    Assert.That(gauge.Segments[stage][0].Health, Is.EqualTo(gauge.Segments[stage - 1][^1].Health));
+                    Assert.That(gauge.Segments[stage].Points[0].Health, Is.EqualTo(gauge.Segments[stage - 1].Points[^1].Health));
             }
         });
 
@@ -139,7 +139,7 @@ public partial class TestSceneBmsCourseSelect
                 var data = detail.GetAwaiter().GetResult()!;
                 Assert.That(data.Gauges, Has.Count.EqualTo(openings[stageIndex].Count));
                 for (var index = 0; index < openings[stageIndex].Count; index++)
-                    Assert.That(data.Gauges[index].Points[0].Health, Is.EqualTo(openings[stageIndex][index].Health).Within(1e-6));
+                    Assert.That(data.Gauges[index].Segments.Single().Points[0].Health, Is.EqualTo(openings[stageIndex][index].Health).Within(1e-6));
                 Assert.That(restored.Stages[stageIndex].Score!.Mods.OfType<BmsModGauge>().Single().InitialHealth.Value, Is.Null);
             });
         }
