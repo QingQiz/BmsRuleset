@@ -33,7 +33,7 @@ internal partial class BmsPracticeAttemptCard : OsuClickableContainer
         RelativeSizeAxes = Axes.X;
         Height = 106;
         Masking = true;
-        CornerRadius = 6;
+        CornerRadius = BmsResultSection.CORNER_RADIUS;
         BorderColour = BmsResultColours.ACCENT;
         Action = () => this.selectedAttempt.Value = IsSelected ? null : result;
         Children =

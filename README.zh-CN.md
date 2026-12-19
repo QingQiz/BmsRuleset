@@ -142,13 +142,13 @@
 击打散点与偏移图，以及逐键位时机。
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/54c03242-a091-4824-9b7e-a6c8ffaa44b0" width="900" alt="提供详细游玩分析的 BMS 结算界面">
+  <img src="docs/images/result-screen-zh-CN.png" width="900" alt="提供详细游玩分析的 BMS 结算界面">
   <br>
   <sub>血量历史与击打时机分析</sub>
 </p>
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/33c14f89-29a9-42dc-a09f-1224563274d2" width="900" alt="BMS 段位模式结算界面">
+  <img src="docs/images/course-results-zh-CN.png" width="900" alt="BMS 段位模式结算界面">
   <br>
   <sub>查看段位汇总，或点击曲目卡片查看单曲统计</sub>
 </p>

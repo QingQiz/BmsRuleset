@@ -205,6 +205,7 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
                 createHorizontalLine(0.5f),
                 createHorizontalLine(0.25f),
                 createHorizontalLine(0),
+                .. BmsResultStatisticsGrid.CreateStageDividers(stageBoundaries),
             ],
         };
 
@@ -238,7 +239,11 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
                     Depth = gauge.IsFinalUsedGauge ? final_line_depth : 0,
                     Name = $"{gauge.Name} gauge history",
                 });
+            }
 
+            // Draw the endpoints after all segments so the next stage cannot cover the shared marker.
+            foreach (var segment in gauge.Segments)
+            {
                 if (segment.FailurePoint is { } failurePoint)
                     dataLayer.Add(createFailureMarker(gauge, failurePoint, scale));
                 else if (gauge.IsFinalUsedGauge)
@@ -246,7 +251,7 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
                     dataLayer.Add(new CircularContainer
                     {
                         RelativePositionAxes = Axes.Both,
-                        Position = path[^1].Position,
+                        Position = segment.Points[^1].Position,
                         Size = new Vector2(7),
                         Scale = new Vector2(scale),
                         Origin = Anchor.Centre,
@@ -259,8 +264,6 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
                 }
             }
         }
-
-        plot.AddRange(BmsResultStatisticsGrid.CreateStageDividers(stageBoundaries));
 
         return new Container
         {

@@ -149,12 +149,17 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
     {
         var buttons = new FillFlowContainer
         {
-            Anchor = Anchor.CentreRight,
-            Origin = Anchor.CentreRight,
+            Anchor = Anchor.CentreLeft,
+            Origin = Anchor.CentreLeft,
             AutoSizeAxes = Axes.Both,
             Spacing = new Vector2(5),
             Direction = FillDirection.Horizontal,
         };
+
+        // Centre on the screen unless the expanded back button needs that space.
+        // Reserve its full hover travel so the actions stay still as the pointer moves.
+        var leftInset = BmsCourseResultButton.ExpandedWidth + 28;
+        buttons.OnUpdate += row => row.X = Math.Max(0, (BottomPanel.DrawWidth - row.DrawWidth) / 2 - leftInset);
 
         var allowHotkeyRetry = false;
         if (AllowWatchingReplay)
@@ -201,7 +206,7 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
             {
                 Name = "Result action buttons",
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Left = BmsCourseResultButton.ExpandedWidth + 28, Right = 12, Vertical = 8 },
+                Padding = new MarginPadding { Left = leftInset, Right = 12, Vertical = 8 },
                 Child = new BmsResultFittedContainer(buttons),
             },
             new BmsCourseResultButton

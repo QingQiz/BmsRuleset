@@ -161,16 +161,16 @@ internal partial class BmsResultOverview : CompositeDrawable
 
     private static GridContainer createScoreCard(GameplayProfile profile, ScoreInfo score, int scoreCount, int? maximumCombo)
     {
-        var accuracy = metric("Result accuracy", BmsStrings.ResultAccuracy,
-            new BmsResultFittedText(BmsStrings.ResultPercentage(score.Accuracy), 38, Anchor.Centre, useFullGlyphHeight: false), score.Accuracy);
         var combo = metric("Result combo", BmsStrings.ResultCombo, new BmsResultTextGroup(score.MaxCombo, maximumCombo, 38, Anchor.Centre),
             (double)score.MaxCombo / maximumCombo);
+        var accuracy = metric("Result accuracy", BmsStrings.ResultAccuracy,
+            new BmsResultFittedText(BmsStrings.ResultPercentage(score.Accuracy), 38, Anchor.Centre, useFullGlyphHeight: false), score.Accuracy);
         var details = new GridContainer
         {
             RelativeSizeAxes = Axes.Both,
             Padding = new MarginPadding { Top = 4 },
             ColumnDimensions = [new Dimension(), new Dimension(GridSizeMode.Absolute, 14), new Dimension()],
-            Content = new Drawable?[][] { [accuracy, null, combo] },
+            Content = new Drawable?[][] { [combo, null, accuracy] },
         };
         return new GridContainer
         {

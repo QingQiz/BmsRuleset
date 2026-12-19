@@ -8,6 +8,8 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 
 internal partial class BmsResultSection(Drawable column) : Container
 {
+    internal const float CORNER_RADIUS = 6;
+
     internal BmsResultSection(Drawable column, Drawable content, float verticalPadding = 4)
         : this(column)
     {
@@ -29,8 +31,8 @@ internal partial class BmsResultSection(Drawable column) : Container
         base.Update();
 
         // Increasing UI scale leaves fewer layout units in the column. Reduce the gap
-        // with it so adjacent cards stay about 8–10 px apart at 900p.
-        var gap = Math.Min(8.5f, 2.5f + column.DrawHeight / 150);
+        // with it so adjacent cards stay about 6 px apart at 1080p.
+        var gap = Math.Min(5, 1 + column.DrawHeight / 220);
         Padding = new MarginPadding(gap / 2);
     }
 
@@ -46,9 +48,9 @@ internal partial class BmsResultSection(Drawable column) : Container
     {
         RelativeSizeAxes = Axes.Both,
         Masking = true,
-        CornerRadius = 12,
+        CornerRadius = CORNER_RADIUS,
         BorderThickness = 1,
         BorderColour = Colour4.White.Opacity(0.07f),
-        Child = new Box { RelativeSizeAxes = Axes.Both, Colour = BmsResultColours.PANEL, Alpha = 0.7f },
+        Child = new Box { RelativeSizeAxes = Axes.Both, Colour = BmsResultColours.PANEL, Alpha = 0.6f },
     };
 }

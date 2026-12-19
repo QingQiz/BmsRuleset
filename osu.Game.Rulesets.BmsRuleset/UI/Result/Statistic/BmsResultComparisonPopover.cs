@@ -41,14 +41,14 @@ internal partial class BmsResultComparisonPopover : OsuPopover
         this.score = score;
         Content.Padding = new MarginPadding(12);
         AllowableAnchors = [Anchor.CentreRight, Anchor.TopRight, Anchor.TopCentre];
-        Body.Margin = new MarginPadding(18);
+        // The popover must fit to the right of the trigger including both margins at 4:3 and maximum UI scale.
+        Body.Margin = new MarginPadding(16);
         Body.CornerRadius = 12;
         Body.BorderThickness = 1;
         Body.BorderColour = Colour4.White.Opacity(0.08f);
         Child = new FillFlowContainer
         {
             Name = "Result comparison popover content",
-            // Leave the score column visible beside the comparison at 4:3 and maximum UI scale.
             Width = 540,
             AutoSizeAxes = Axes.Y,
             Direction = FillDirection.Vertical,

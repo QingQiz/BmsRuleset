@@ -149,13 +149,13 @@ Open any saved score to view detailed analysis without watching its replay. This
 judgement timelines, Fast/Slow distribution, hit scatter and offset graphs, and per-key timing.
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/54c03242-a091-4824-9b7e-a6c8ffaa44b0" width="900" alt="BMS result screen with detailed performance analysis">
+  <img src="docs/images/result-screen.png" width="900" alt="BMS result screen with detailed performance analysis">
   <br>
   <sub>Gauge history and timing analysis</sub>
 </p>
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/33c14f89-29a9-42dc-a09f-1224563274d2" width="900" alt="BMS course mode result screen">
+  <img src="docs/images/course-results.png" width="900" alt="BMS course mode result screen">
   <br>
   <sub>View course totals or select a song card for per-song statistics</sub>
 </p>

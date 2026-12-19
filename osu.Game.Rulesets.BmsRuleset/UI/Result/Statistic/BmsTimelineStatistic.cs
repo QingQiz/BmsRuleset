@@ -211,7 +211,8 @@ public sealed partial class BmsTimelineStatistic : CompositeDrawable, IBmsResult
             RowDimensions =
             [
                 new Dimension(GridSizeMode.Absolute, 17),
-                new Dimension(),
+                // Density varies in height, so give its peaks more room than the two full-height ratios.
+                new Dimension(minSize: 12),
                 new Dimension(GridSizeMode.Absolute, 23),
                 new Dimension(),
                 new Dimension(GridSizeMode.Absolute, 23),

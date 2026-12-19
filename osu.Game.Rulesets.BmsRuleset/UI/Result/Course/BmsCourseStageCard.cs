@@ -27,7 +27,7 @@ internal partial class BmsCourseStageCard : OsuClickableContainer
         Name = $"Course stage {stageIndex + 1} result";
         RelativeSizeAxes = Axes.Both;
         Masking = true;
-        CornerRadius = 8;
+        CornerRadius = BmsResultSection.CORNER_RADIUS;
         Action = attempt.Score == null ? null : () => selectedStage.Value = IsSelected ? null : stageIndex;
         Children =
         [
@@ -40,7 +40,7 @@ internal partial class BmsCourseStageCard : OsuClickableContainer
                 Name = "Stage selection border",
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
-                CornerRadius = 8,
+                CornerRadius = BmsResultSection.CORNER_RADIUS,
                 BorderThickness = 2,
                 BorderColour = BmsResultColours.ACCENT,
                 Alpha = 0,

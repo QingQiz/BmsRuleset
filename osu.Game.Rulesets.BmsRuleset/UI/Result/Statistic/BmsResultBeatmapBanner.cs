@@ -25,7 +25,7 @@ internal partial class BmsResultBeatmapBanner : Container
         Name = "Result beatmap banner";
         RelativeSizeAxes = Axes.Both;
         Masking = true;
-        CornerRadius = 8;
+        CornerRadius = BmsResultSection.CORNER_RADIUS;
         Children =
         [
             beatmap is BeatmapInfo localBeatmap

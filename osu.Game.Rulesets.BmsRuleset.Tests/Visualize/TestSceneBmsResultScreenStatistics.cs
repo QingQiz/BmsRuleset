@@ -77,6 +77,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         OsuScreenStack stack = null!;
         ScreenStackFooter footer = null!;
         BmsCourseResultButton backButton = null!;
+        FillFlowContainer actions = null!;
         ScalingContainer.ScalingDrawSizePreservingFillContainer scaling = null!;
         Container viewport = null!;
         Dictionary<Drawable, Quad> boundsAtScale = null!;
@@ -119,7 +120,11 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         });
         AddUntilStep("charts loaded", () => screen.IsLoaded && ChartsFitViewport(screen));
         AddAssert("global back button hidden", () => screen.FooterContent.Value.Mode == ScreenFooterContent.FooterMode.None && footer.BackButton.State.Value == Visibility.Hidden);
-        AddStep("find local back button", () => backButton = screen.BottomPanel.ChildrenOfType<BmsCourseResultButton>().Single());
+        AddStep("find local footer controls", () =>
+        {
+            backButton = screen.BottomPanel.ChildrenOfType<BmsCourseResultButton>().Single();
+            actions = screen.BottomPanel.ChildrenOfType<ReplayDownloadButton>().Single().FindClosestParent<FillFlowContainer>()!;
+        });
         AddAssert("return to song select label shown", () => backButton.ChildrenOfType<OsuSpriteText>().Single().Text.ToString(),
             () => Is.EqualTo("Return to song select"));
         AddUntilStep("return label fits text segment", () => backButton.ChildrenOfType<OsuSpriteText>().Single().DrawWidth + 24 <= backButton.TextLayer.DrawWidth);
@@ -170,30 +175,41 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                     .Select(marker => marker.ScreenSpaceDrawQuad.Centre.Y).ToArray();
                 return markers.Length == BmsModAutoGauge.AUTO_GAUGE_CHAIN.Length && markers.Max() - markers.Min() < 1;
             });
-            AddAssert("card gaps stay consistent across both columns", () =>
+            AddAssert("card gaps and outer margins match across both columns", () =>
             {
+                var bounds = screen.ScreenSpaceDrawQuad.AABBFloat;
+                var footerTop = screen.BottomPanel.ScreenSpaceDrawQuad.AABBFloat.Top;
                 var timing = cardBounds<BmsResultFastSlow>();
                 var gauge = cardBounds<BmsGaugeHistoryGraph>();
+                var timeline = cardBounds<BmsTimelineStatistic>();
                 var gap = cardBounds<BmsResultJudgementRow>().Top - timing.Bottom;
-                var gapAtReferenceHeight = gap * 900 / screen.ScreenSpaceDrawQuad.AABBFloat.Height;
-                return gapAtReferenceHeight is >= 7.5f and <= 10.5f
-                       && Math.Abs(cardBounds<BmsTimelineStatistic>().Left - gauge.Right - gap) < 1
-                       && Math.Abs(cardBounds<BmsHitScatterStatistic>().Top - gauge.Bottom - gap) < 1
-                       && Math.Abs(gauge.Left - timing.Right - gap) < 1;
+                var referenceScale = 1080 / bounds.Height;
+                return gap * referenceScale is >= 5.5f and <= 6.5f
+                       && matchesGap(timeline.Left - gauge.Right)
+                       && matchesGap(cardBounds<BmsHitScatterStatistic>().Top - gauge.Bottom)
+                       && matchesGap(gauge.Left - timing.Right)
+                       && matchesGap(timing.Left - bounds.Left)
+                       && matchesGap(gauge.Top - bounds.Top)
+                       && matchesGap(bounds.Right - timeline.Right)
+                       && matchesGap(footerTop - cardBounds<BmsHitOffsetStatistic>().Bottom);
+
+                bool matchesGap(float distance) => Math.Abs(distance - gap) * referenceScale < 1;
 
                 RectangleF cardBounds<T>() where T : Drawable => screen.ChildrenOfType<T>().First()
                     .FindClosestParent<BmsResultSection>()!.Children[0].ScreenSpaceDrawQuad.AABBFloat;
             });
-            AddAssert("accuracy and combo share the row below the score", () =>
+            AddAssert("combo sits left of accuracy below the score", () =>
             {
                 var overview = screen.ChildrenOfType<BmsResultOverview>().Single();
                 var headline = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result score");
                 var label = headline.ChildrenOfType<BmsResultFittedText>().Single().ChildrenOfType<SpriteText>().Single().ScreenSpaceDrawQuad.AABBFloat;
                 var number = headline.ChildrenOfType<BmsResultTextGroup>().Single().ChildrenOfType<SpriteText>().First().ScreenSpaceDrawQuad.AABBFloat;
-                var accuracy = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result accuracy").ScreenSpaceDrawQuad.AABBFloat;
                 var combo = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result combo").ScreenSpaceDrawQuad.AABBFloat;
-                return label.Right < number.Left && headline.ScreenSpaceDrawQuad.AABBFloat.Bottom < accuracy.Top
-                       && accuracy.Right < combo.Left && Math.Abs(accuracy.Top - combo.Top) < 1
+                var accuracy = overview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result accuracy").ScreenSpaceDrawQuad.AABBFloat;
+                return label.Right < number.Left
+                       && headline.ScreenSpaceDrawQuad.AABBFloat.Bottom < combo.Top
+                       && combo.Right < accuracy.Left
+                       && Math.Abs(accuracy.Top - combo.Top) < 1
                        && Math.Abs(accuracy.Bottom - combo.Bottom) < 1;
             });
             AddAssert("judgement bars remain legible with space between rows", () => screen.ChildrenOfType<BmsResultJudgementRow>().All(row =>
@@ -206,13 +222,21 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             }));
             AddStep("record layout at this scale", () => boundsAtScale = screen.ChildrenOfType<Drawable>()
                 .Where(drawable => drawable is BmsResultOverview or BmsResultProfileSelector or BmsGaugeHistoryGraph or BmsTimelineStatistic
-                    or BmsHitScatterStatistic or BmsHitOffsetStatistic || drawable == screen.BottomPanel || drawable == backButton)
+                    or BmsHitScatterStatistic or BmsHitOffsetStatistic || drawable == screen.BottomPanel || drawable == backButton || drawable == actions)
                 .ToDictionary(drawable => drawable, drawable => drawable.ScreenSpaceDrawQuad));
             AddStep("hover local back button", () => InputManager.MoveMouseTo(backButton));
             AddUntilStep("back button reaches hover width", () => Math.Abs(backButton.Width - BmsCourseResultButton.ExpandedWidth) < 0.05f);
-            AddAssert("back button does not overlap actions", () => screen.BottomPanel.ChildrenOfType<ReplayDownloadButton>()
-                .Cast<Drawable>().Concat(screen.BottomPanel.ChildrenOfType<CollectionButton>()).Concat(screen.BottomPanel.ChildrenOfType<FavouriteButton>())
-                .All(button => button.ScreenSpaceDrawQuad.AABBFloat.Left > backButton.ScreenSpaceDrawQuad.AABBFloat.Right));
+            AddAssert("actions stay centred or clear the expanded back button on narrow screens", () =>
+            {
+                var footerBounds = screen.BottomPanel.ScreenSpaceDrawQuad.AABBFloat;
+                var row = actions.ScreenSpaceDrawQuad.AABBFloat;
+                var back = backButton.ScreenSpaceDrawQuad.AABBFloat;
+                var shift = row.Centre.X - footerBounds.Centre.X;
+                return actions.ScreenSpaceDrawQuad.AlmostEquals(boundsAtScale[actions])
+                       && row.Left > back.Right && row.Right <= footerBounds.Right
+                       && row.Height >= footerBounds.Height * 0.55f
+                       && (Math.Abs(shift) < 1 || (shift > 0 && row.Left - back.Right < footerBounds.Height));
+            });
             AddStep("leave local back button", () => InputManager.MoveMouseTo(new Vector2(-100)));
             AddUntilStep("back button returns to resting size", () => backButton.ScreenSpaceDrawQuad.AlmostEquals(boundsAtScale[backButton]));
             AddAssert("result leaves global scale unchanged", () => config.Get<float>(OsuSetting.UIScale), () => Is.EqualTo(scale));
@@ -597,7 +621,10 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             var plots = rows();
             var notes = plots[0].Children;
             var judgements = plots[1].Children;
-            return notes.Count == 3 && judgements.Count == 3 && Math.Abs(notes[0].DrawHeight / notes[1].DrawHeight - 3) < 0.001f
+            return plots[0].DrawHeight > plots[1].DrawHeight
+                   && plots[1].DrawHeight == plots[2].DrawHeight
+                   && notes.Count == 3 && judgements.Count == 3
+                   && Math.Abs(notes[0].DrawHeight / notes[1].DrawHeight - 3) < 0.001f
                    && judgements.All(bar => bar.DrawHeight == plots[1].DrawHeight);
         });
         AddAssert("fast above slow, no fill for exact or empty intervals", () =>
@@ -1087,6 +1114,36 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
         assertText("Hit Scatter");
         assertText("E-POOR");
         assertHitScatterText("+150 ms");
+    }
+
+    [Test]
+    public void TestCourseGaugeMarkerCoversBothPathsAtStageBoundary()
+    {
+        BmsGaugeHistoryGraph graph = null!;
+        AddStep("show two stages with carried health", () =>
+        {
+            var series = BmsGaugeHistoryGraph.CreateCourseSeries([stage(1, 0.6), stage(0.6, 0.8)], [1000, 1000]);
+            Child = graph = new BmsGaugeHistoryGraph(series, [0.5f]);
+        });
+        AddUntilStep("both paths drawn", () => graph.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Count(path => path.Vertices.Count > 0) == 2);
+        AddAssert("the endpoint covers both paths and the stage divider", () =>
+        {
+            var plot = gaugePlotFor(graph);
+            var data = plot.Children.OfType<Container>().Single(child => child.Name == "Gauge data");
+            var marker = data.Children.OfType<CircularContainer>().MinBy(point => point.X)!;
+            var paths = data.Children.TakeWhile(child => child != marker).OfType<BmsGaugeHistoryGraph.GaugePath>().ToArray();
+            var centre = marker.ScreenSpaceDrawQuad.Centre;
+            return plot.Children.TakeWhile(child => child != data).Any(child => child.Name == "Stage divider")
+                   && paths.Length == 2
+                   && (paths[0].ToScreenSpace(paths[0].Vertices[^1]) - centre).Length < 0.5f
+                   && (paths[1].ToScreenSpace(paths[1].Vertices[0]) - centre).Length < 0.5f;
+        });
+
+        static IReadOnlyList<BmsGaugeHistoryGraph.GaugeSeries> stage(double start, double end) => BmsGaugeHistoryGraph.CreateSeries(1000,
+        [
+            BmsTestHealth.History(0, [new BmsGaugeStateSnapshot(BmsGaugeType.Class, start, false)]),
+            BmsTestHealth.History(1000, [new BmsGaugeStateSnapshot(BmsGaugeType.Class, end, false)]),
+        ]);
     }
 
     [Test]
