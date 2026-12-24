@@ -102,7 +102,7 @@ public partial class TestSceneBmsCourseSelect
                 score.ScoreInfo.Mods = autoGauge
                     ? [new BmsModAutoGauge(), BmsCourseSession.CreateGaugeMod(openings[stage][end.SelectedLayer].GaugeType)]
                     : [BmsCourseSession.CreateGaugeMod(gaugeType)];
-                replays.Add(score.ScoreInfo.ID, BmsTestReplayArchive.RoundTrip(score, legacy: true));
+                replays.Add(score.ScoreInfo.ID, BmsTestReplayArchive.RoundTrip(score, legacyVersion: 3));
                 session.CompleteCurrentStage(score.ScoreInfo, result.EndingGauges);
 
                 if (stage + 1 < stages.Length)

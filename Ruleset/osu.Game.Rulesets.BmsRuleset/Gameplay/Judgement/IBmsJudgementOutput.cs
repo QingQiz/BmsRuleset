@@ -34,5 +34,8 @@ internal interface IBmsJudgementOutput
 
 internal readonly record struct BmsFrameContext(double SimulationTime, double GameplayRate, bool IsRewinding = false)
 {
+    // The host clock uses milliseconds. Match the tick stored by the recorder.
+    internal static double LiveTime(double milliseconds) => Time.ToMilliseconds(Time.FromMilliseconds(milliseconds));
+
     internal JudgementResult? EngineResult { get; init; }
 }

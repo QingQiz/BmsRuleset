@@ -113,7 +113,7 @@ public partial class TestSceneBmsBeatorajaPmsConsumers : BmsPlayerTestScene
             assertState(0.44, 1, [0, 2, 2, 4]);
             var saved = new Score(); score.PopulateScore(saved.ScoreInfo);
             saved.Replay = new osu.Game.Replays.Replay();
-            var restored = BmsTestReplayArchive.RoundTrip(saved, legacy: true);
+            var restored = BmsTestReplayArchive.RoundTrip(saved, legacyVersion: 3);
             var events = score.JudgementEvents;
             Assert.That(BmsTestExScore.CreateProgression(events), Is.EqualTo(new[] { 0, 2, 2, 4 }));
             Assert.That(events.Single(e => e.SuppressPenalty).Source.IsScoring, Is.True);

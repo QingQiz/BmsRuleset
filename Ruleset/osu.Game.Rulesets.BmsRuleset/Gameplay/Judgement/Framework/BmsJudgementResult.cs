@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Objects;
@@ -13,19 +14,30 @@ public class BmsJudgementResult(HitObject hitObject, Rulesets.Judgements.Judgeme
 
     internal RhythmEngine.Core.JudgementResult? EngineResult { get; set; }
 
-    internal double EventTime => getRawTime(this) ?? HitObject.GetEndTime();
+    /// <summary>Simulation time in milliseconds, or null until the engine publishes a result.</summary>
+    private double? eventTime;
 
-    internal void RestoreEventTime(double time) => setRawTime(this, time);
+    /// <summary>Time for BMS scoring in milliseconds, independent of the framework's rewind check.</summary>
+    internal double EventTime => eventTime ?? getRawTime(this) ?? HitObject.GetEndTime();
 
-    internal void SetTiming(double time, double rate)
+    internal void RestoreFrameworkTime(double currentTime)
     {
-        setRawTime(this, time);
+        // A live tick can round up past the drawable clock. osu! would immediately revert that result.
+        if (eventTime is { } time)
+            setRawTime(this, Math.Min(time, currentTime));
+    }
+
+    internal void SetTiming(double time, double rate, double currentTime = double.PositiveInfinity)
+    {
+        eventTime = time;
+        RestoreFrameworkTime(currentTime);
         setGameplayRate(this, rate);
     }
 
     internal void ResetForReplay()
     {
         Type = HitResult.None;
+        eventTime = null;
         setRawTime(this, null);
         SuppressPenalty = false;
         EngineResult = null;

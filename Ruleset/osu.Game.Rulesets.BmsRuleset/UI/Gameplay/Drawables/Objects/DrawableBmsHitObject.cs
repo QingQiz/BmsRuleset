@@ -184,7 +184,6 @@ public abstract partial class DrawableBmsHitObject : DrawableHitObject<BmsHitObj
     }
 
     private BmsFrameContext? judgementFrame;
-    private double? reappliedResultTime;
 
     internal void ApplyBmsResult(HitResult result, bool suppressPenalty, BmsFrameContext? frame = null)
     {
@@ -198,14 +197,14 @@ public abstract partial class DrawableBmsHitObject : DrawableHitObject<BmsHitObj
     {
         // The framework stamps the display frame before notifying score and health listeners.
         if (judgementFrame is { } frame)
-            ((BmsJudgementResult)result).SetTiming(frame.SimulationTime, frame.GameplayRate);
+            ((BmsJudgementResult)result).SetTiming(frame.SimulationTime, frame.GameplayRate, Time.Current);
     }
 
     private void restoreJudgementTime(DrawableHitObject drawable)
     {
         // The framework resets the offset to the object's end, which can put an already judged head back in the future.
-        if (reappliedResultTime is { } time && Result is BmsJudgementResult result)
-            result.RestoreEventTime(time);
+        if (Result is BmsJudgementResult result)
+            result.RestoreFrameworkTime(Time.Current);
     }
 
     public override void PlaySamples()
@@ -265,7 +264,6 @@ public abstract partial class DrawableBmsHitObject : DrawableHitObject<BmsHitObj
     {
         base.OnApply();
         judgementFrame = null;
-        reappliedResultTime = Result is BmsJudgementResult { EngineResult: not null } result ? result.EventTime : null;
         BindingGeneration++;
         if (VisualsSuppressed)
         {

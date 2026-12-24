@@ -309,21 +309,19 @@ public class BmsReplaySimulationTest
             Is.EqualTo(deadline));
     }
 
-    [TestCase(1130, false, HitResult.Miss)]
-    [TestCase(1130, true, HitResult.Miss)]
-    [TestCase(1128, false, HitResult.Perfect)]
-    [TestCase(1128, true, HitResult.Miss)]
-    public void ManiaReplayChecksTimeoutsOnIdleStepsAndBetweenEqualTimeFrames(double pressTime, bool idleFrame, HitResult first)
+    [TestCase(1128, HitResult.Perfect)]
+    [TestCase(1128.001, HitResult.Miss)]
+    public void ManiaReplayChecksTimeoutsBetweenInputBatches(double pressTime, HitResult first)
     {
         var beatmap = createBeatmap();
         beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 });
         beatmap.HitObjects.Add(new BmsNote { Beatmap = beatmap, Column = 2, StartTime = 1140 });
         var source = new ScoreInfo { Ruleset = new BmsRuleset().RulesetInfo, Mods = [new BmsModManiaProfile()] };
-        var replay = createReplay(new BmsReplayFrame(0), new BmsReplayFrame(pressTime, BmsAction.Key2), new BmsReplayFrame(1400));
-        if (idleFrame)
-            replay.Frames.Insert(1, new BmsReplayFrame(1128));
+        var replay = createReplay(new BmsReplayFrame(0, BmsAction.Key3), new BmsReplayFrame(1128),
+            new BmsReplayFrame(pressTime, BmsAction.Key2), new BmsReplayFrame(1400));
 
-        var judgements = simulate(beatmap, replay, source).Judgements;
+        var restored = BmsTestReplayArchive.RoundTrip(new Score { Replay = replay });
+        var judgements = simulate(beatmap, restored.Replay, source).Judgements;
 
         Assert.That(judgements.Select(entry => entry.Result), Is.EqualTo(first == HitResult.Miss
             ? new[] { HitResult.Miss, HitResult.Perfect }
@@ -332,7 +330,7 @@ public class BmsReplaySimulationTest
     }
 
     [Test]
-    public void ManiaForwardSeekContinuesWithTheRemainingInputAtTheSameTime()
+    public void ManiaForwardSeekContinuesWithTheNextTick()
     {
         var beatmap = createBeatmap();
         var first = new BmsNote { Beatmap = beatmap, Column = 1, StartTime = 1000 };
@@ -344,7 +342,7 @@ public class BmsReplaySimulationTest
         var engine = new BmsJudgementEngine(compiled,
             _ => output);
         var firstFrame = new BmsReplayFrame(1000, BmsAction.Key1);
-        var replay = createReplay(new BmsReplayFrame(1600), firstFrame, new BmsReplayFrame(1000, BmsAction.Key2));
+        var replay = createReplay(new BmsReplayFrame(1600), firstFrame, new BmsReplayFrame(1000.001, BmsAction.Key2));
         var handler = new BmsFramedReplayInputHandler(replay);
 
         engine.QueueInput(firstFrame.Time, first.Column, true, false);

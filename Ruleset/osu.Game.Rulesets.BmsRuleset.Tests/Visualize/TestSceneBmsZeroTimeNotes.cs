@@ -72,9 +72,9 @@ public partial class TestSceneBmsZeroTimeNotes : BmsPlayerTestScene
             Player.GameplayClockContainer.Stop();
             var replay = new BmsAutoGenerator((BmsBeatmap)Player.GameplayState.Beatmap).Generate();
             nativeTimes = replay.Frames.Select(frame => frame.Time).ToArray();
-            replay.Frames = replay.Frames.Cast<BmsReplayFrame>().Select(frame => (osu.Game.Rulesets.Replays.ReplayFrame)
-                new BmsReplayFrame(frame.Time + 2000, frame.Actions.ToArray()) { Version = 4 }).ToList();
-            legacy = BmsTestReplayArchive.RoundTrip(new Score { Replay = replay },
+            foreach (var frame in replay.Frames)
+                frame.Time += 2000;
+            legacy = BmsTestReplayArchive.RoundTrip(new Score { Replay = replay }, legacyVersion: 4,
                 chart: "#BPM 120\n#LNTYPE 1\n#00012:01\n#00051:0101\n#00411:01");
             Player.DrawableRuleset.SetReplayScore(legacy);
         });

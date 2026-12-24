@@ -214,6 +214,38 @@ public class BmsJudgementEngineTest
     }
 
     [Test]
+    public void LiveTickWaitsForAllEdgesAcrossUpdates()
+    {
+        var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K };
+        var mine = new BmsLandmine { Beatmap = beatmap, Column = 1, StartTime = 1000 };
+        beatmap.HitObjects.Add(mine);
+        var output = new BmsRecordingJudgementOutput();
+        var batches = new List<InputEvent[]>();
+        var engine = new BmsJudgementEngine(new BmsEngineChart(beatmap), _ => output,
+            stateChanged: frame => batches.Add(frame.Inputs.Select(dispatch => dispatch.Input).ToArray()));
+
+        engine.QueueInput(999.9996, 1, true, false);
+        advance(999.9996);
+        engine.QueueInput(1000.0003, 1, false, false);
+        advance(1000.0003);
+        Assert.That(engine.GetLandmineState(mine).HandledTime, Is.Null);
+        engine.QueueInput(1000.001, 1, true, false);
+        advance(1000.001);
+        Assert.That(engine.GetLandmineState(mine).HandledTime, Is.EqualTo(1000));
+        Assert.That(engine.GetLandmineState(mine).Detonated, Is.False);
+        Assert.That(engine.GetPressedDirections(1), Is.Zero);
+        advance(1000.002);
+        Assert.That(engine.GetPressedDirections(1), Is.EqualTo(1));
+        Assert.That(batches.Where(batch => batch.Length > 0), Is.EqualTo(new InputEvent[][]
+        {
+            [new(1_000_000, 1, true), new(1_000_000, 1, false)],
+            [new(1_000_001, 1, true)],
+        }));
+
+        void advance(double time) => engine.ProcessFrame(new BmsFrameContext(time, 1), .001, keepCurrentTickOpen: true);
+    }
+
+    [Test]
     public void CallbackInputFormsAnotherBatchAtTheSameTimestamp()
     {
         var beatmap = new BmsBeatmap { LayoutVariant = BmsLayoutVariant.Bme7K, Rank = 2 };

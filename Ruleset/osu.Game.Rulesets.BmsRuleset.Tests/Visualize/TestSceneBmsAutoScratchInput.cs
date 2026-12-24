@@ -124,6 +124,34 @@ public partial class TestSceneBmsAutoScratchInput : BmsPlayerTestScene
     }
 
     [Test]
+    public void LiveInputAndRewindUseTheRecordedMicrosecond()
+    {
+        load(BmsLongNoteMode.ChargeNote);
+        seek(3400.0006);
+        AddStep("press between ticks", () => keyboard(Key.Z, true));
+        AddUntilStep("key judged", () => keyTimes().Any());
+        AddAssert("live judgement uses rounded time", keyTimes, () => Is.EqualTo(new[] { 3400.001 }));
+        seek(3450);
+        AddStep("release after the hit", () => keyboard(Key.Z, false));
+        seek(3500);
+        seek(3400.0006);
+        AddAssert("rewind retains the press", keyTimes, () => Is.EqualTo(new[] { 3400.001 }));
+        seek(3500);
+        AddStep("compare resumed recording with live play", () =>
+        {
+            var score = BmsTestReplayArchive.RoundTrip(Player.Score);
+            var frames = score.Replay.Frames.Cast<BmsReplayFrame>();
+            Assert.That(frames.Single(frame => frame.Actions.Contains(BmsAction.Key1)).Time, Is.EqualTo(3400.001));
+            var replayed = BmsReplaySimulation.Run(Playfield.Beatmap, score.Replay, score.ScoreInfo);
+            Assert.That(replayed.Judgements.Where(e => e.Source.Column == 1).SelectMany(e => e.TimingObservations).Select(o => o.ActualTime),
+                Is.EqualTo(keyTimes()));
+        });
+
+        double[] keyTimes() => ((BmsScoreProcessor)Player.ScoreProcessor).JudgementEvents
+            .Where(e => e.Source.Column == 1).SelectMany(e => e.TimingObservations).Select(o => o.ActualTime).ToArray();
+    }
+
+    [Test]
     public void RewindRearmsInputAndReplaysTheHold()
     {
         load(BmsLongNoteMode.ChargeNote);

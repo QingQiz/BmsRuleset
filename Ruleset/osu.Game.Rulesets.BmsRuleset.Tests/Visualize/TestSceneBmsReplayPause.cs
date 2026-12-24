@@ -89,6 +89,43 @@ public partial class TestSceneBmsReplayPause : BmsPlayerTestScene
     }
 
     [Test]
+    public void InputsWithinOneMicrosecondShareMineCheck([Values] bool legacy)
+    {
+        const double press = 2999.9996;
+        const double release = 3000.0003;
+        AddStep("load sub-microsecond mine replay", () =>
+        {
+            mode = BmsLongNoteMode.LongNote;
+            sameTimeMine = true;
+            recordOnly = false;
+            courseReplay = BmsTestReplayArchive.RoundTrip(new Score
+            {
+                Replay =
+                {
+                    Frames =
+                    [
+                        new BmsReplayFrame(0),
+                        new BmsReplayFrame(press, BmsAction.Key1),
+                        new BmsReplayFrame(release),
+                        new BmsReplayFrame(5500),
+                    ],
+                },
+            }, legacyVersion: legacy ? 5 : null);
+            LoadPlayer();
+        });
+        AddUntilStep("player loaded", () => Player.IsLoaded && Player.LoadedBeatmapSuccessfully && Player.Alpha == 1);
+        AddStep("play through the press and release", () => SeekReplayInFrames(5500));
+        AddStep("compare mine sampling and simulation", () =>
+        {
+            var expected = BmsReplaySimulation.Run(Playfield.Beatmap, courseReplay!.Replay, courseReplay.ScoreInfo);
+            var events = ((BmsScoreProcessor)Player.ScoreProcessor).JudgementEvents;
+            Assert.That(events.Any(e => e.Source.Kind == BmsJudgementSourceKind.Landmine), Is.False);
+            Assert.That(events.Single(e => e.Source.Kind == BmsJudgementSourceKind.Note).TimingObservations.Single().ActualTime, Is.EqualTo(3000));
+            Assert.That(JsonSerializer.Serialize(events), Is.EqualTo(JsonSerializer.Serialize(expected.Judgements)));
+        });
+    }
+
+    [Test]
     public void SameTimestampReleaseAvoidsMineInRealPlayback()
     {
         AddStep("load same-time mine replay", () =>
@@ -253,19 +290,21 @@ public partial class TestSceneBmsReplayPause : BmsPlayerTestScene
             Player.GameplayClockContainer.Stop();
             var input = (BmsInputManager)((global::osu.Game.Rulesets.BmsRuleset.UI.Gameplay.BmsDrawableRuleset)Player.DrawableRuleset).KeyBindingInputManager;
             var recorder = input.Recorder!;
-            var manual = new ManualClock { CurrentTime = 1000, Rate = 1 };
+            var pressTime = RhythmEngine.Core.Time.ToMilliseconds(RhythmEngine.Core.Time.FromMilliseconds(Playfield.Time.Current));
+            input.KeyBindingContainer.TriggerPressed(BmsAction.Key1);
+            var manual = new ManualClock { CurrentTime = 1000.0006, Rate = 1 };
             var clock = new FramedClock(manual);
             clock.ProcessFrame();
             recorder.Clock = clock;
             recorder.RecordFrame(false);
-            input.KeyBindingContainer.TriggerPressed(BmsAction.Key1);
-            manual.CurrentTime = 2500;
+            manual.CurrentTime = 2500.0004;
             clock.ProcessFrame();
             for (var i = 0; i < 20; i++)
                 recorder.RecordFrame(false);
 
             var frames = Player.Score.Replay.Frames.Cast<BmsReplayFrame>().ToArray();
             Assert.That(frames, Has.Length.EqualTo(3));
+            Assert.That(frames[1].Time, Is.EqualTo(pressTime));
             Assert.That(frames[^1].Time, Is.EqualTo(2500));
             Assert.That(frames[^1].Actions, Is.EqualTo(new[] { BmsAction.Key1 }));
         });

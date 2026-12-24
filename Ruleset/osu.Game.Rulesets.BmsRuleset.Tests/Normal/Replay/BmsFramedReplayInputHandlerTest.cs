@@ -191,15 +191,14 @@ public class BmsFramedReplayInputHandlerTest
         Assert.That(seeks, Has.Count.EqualTo(1), "A seek request is consumed once.");
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void ForwardSeekReportsTheLastDeliveredEqualTimeFrame(bool deliveredRelease)
+    [Test]
+    public void ForwardSeekReportsTheLastDeliveredEqualTimeFrame()
     {
-        var replay = new osu.Game.Replays.Replay
+        var replay = BmsTestReplayArchive.RoundTrip(new osu.Game.Scoring.Score
         {
-            HasReceivedAllFrames = true,
-            Frames = [new BmsReplayFrame(0), new BmsReplayFrame(1000, BmsAction.Key1), new BmsReplayFrame(1000), new BmsReplayFrame(2000)],
-        };
+            Replay = { Frames = [new BmsReplayFrame(0), new BmsReplayFrame(1000.0003),
+                new BmsReplayFrame(999.9996, BmsAction.Key1), new BmsReplayFrame(2000)] },
+        }, legacyVersion: 5).Replay;
         using var handler = new BmsFramedReplayInputHandler(replay) { Cadence = new RhythmEngine.Hosting.ReplayCadence(0, 16) };
         var inputs = new List<IInput>();
         var state = new RulesetInputManagerInputState<BmsAction>(new InputState());
@@ -208,16 +207,14 @@ public class BmsFramedReplayInputHandlerTest
         for (var time = 16; time < 1000; time += 16)
             advance(time);
         advance(1000);
-        Assert.That(receiver.States.Last(), Is.EqualTo(new[] { BmsAction.Key1 }));
-        if (deliveredRelease)
-            advance(1000);
+        Assert.That(receiver.States.TakeLast(2), Is.EqualTo(new BmsAction[][] { [BmsAction.Key1], [] }));
 
         var continuations = new List<BmsReplayPosition?>();
         handler.ConfigureSeeking(() => 1500, (_, position) => { continuations.Add(position); return true; }, () => { });
         handler.RequestSeek();
         advance(1500);
 
-        Assert.That(continuations, Is.EqualTo(new BmsReplayPosition?[] { new(1000, (BmsReplayFrame)replay.Frames[deliveredRelease ? 2 : 1]) }));
+        Assert.That(continuations, Is.EqualTo(new BmsReplayPosition?[] { new(1000, (BmsReplayFrame)replay.Frames[2]) }));
         Assert.That(receiver.States.Last(), Is.Empty);
 
         void advance(double time)

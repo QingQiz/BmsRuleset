@@ -21,7 +21,7 @@ internal sealed class BmsJudgementEngine
     private readonly NoteSnapshot?[] snapshots;
     private readonly Dictionary<int, BmsLandmineState> mines = [];
 
-    /// <summary>Unquantised host time (ms) and rate at deferred presses. Grades and offsets belong to the engine snapshot.</summary>
+    /// <summary>Simulation time (ms) and rate at deferred presses. Grades and offsets belong to the engine snapshot.</summary>
     private readonly Dictionary<int, (double Time, double Rate)> deferredClocks = [];
     /// <summary>Frozen rules, note mapping and layout used by this attempt and its replay rebuilds.</summary>
     internal BmsEngineChart Compiled { get; }
@@ -67,37 +67,49 @@ internal sealed class BmsJudgementEngine
         deferredClocks.Clear();
     }
 
-    internal void QueueInput(double time, int column, bool down, bool reverseScratch)
-        => pendingInputs.Add(new InputEvent(Time.FromMilliseconds(time), column, down, reverseScratch ? 1 : 0));
+    internal void QueueInput(InputEvent input) => pendingInputs.Add(input);
 
-    internal bool QueueAction(double time, BmsAction action, bool down)
+    internal bool QueueAction(long time, BmsAction action, bool down)
     {
         if (BmsKeyBindingConfiguration.ActionToColumn(action, Compiled.Layout) is not { } column)
             return false;
 
-        QueueInput(time, column, down, BmsKeyBindingConfiguration.IsReverseScratch(action));
+        QueueInput(new InputEvent(time, column, down, BmsKeyBindingConfiguration.IsReverseScratch(action) ? 1 : 0));
         return true;
     }
 
-    internal void ProcessFrame(in BmsFrameContext frame, double elapsed, BmsJudgementAlgorithm? algorithm = BmsJudgementAlgorithm.Combo)
+    internal void ProcessFrame(in BmsFrameContext frame, double elapsed, BmsJudgementAlgorithm? algorithm = BmsJudgementAlgorithm.Combo,
+                               bool keepCurrentTickOpen = false)
     {
         if (processing) throw new InvalidOperationException("Result observers cannot recursively process a frame.");
 
         // A live seek rebuilds at the master clock's target before the frame-stable clock catches up.
-        if (frame.IsRewinding || elapsed < 0 || IsBeforeCurrentTime(frame.SimulationTime))
+        var tick = Time.FromMilliseconds(frame.SimulationTime);
+        if (frame.IsRewinding || elapsed < 0 || tick < session?.Time)
         {
             pendingInputs.Clear();
             return;
         }
 
-        session ??= createSession(algorithm);
         var count = pendingInputs.Count;
+        if (keepCurrentTickOpen)
+        {
+            // Parent input can still arrive at the frame-stable clock's current tick before its next update.
+            // Close only complete ticks so hazards sample the final held state exactly once.
+            while (count > 0 && pendingInputs[count - 1].Time == tick)
+                count--;
+            tick--;
+            if (tick <= session?.Time)
+                return;
+        }
+
+        session ??= createSession(algorithm);
         processing = true;
 
         try
         {
             // The engine consumes the span synchronously. Host callbacks run when the resulting frame is published.
-            var advanced = session.AdvanceFrame(Time.FromMilliseconds(frame.SimulationTime), CollectionsMarshal.AsSpan(pendingInputs));
+            var advanced = session.AdvanceFrame(tick, CollectionsMarshal.AsSpan(pendingInputs)[..count]);
             publishFrame(advanced, frame, null);
         }
         finally

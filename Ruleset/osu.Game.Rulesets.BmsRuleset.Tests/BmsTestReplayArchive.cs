@@ -20,9 +20,9 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests;
 
 internal static class BmsTestReplayArchive
 {
-    public static Score RoundTrip(Score original, Func<string, string>? editJson = null, bool legacy = false, string? chart = null)
+    public static Score RoundTrip(Score original, Func<string, string>? editJson = null, int? legacyVersion = null, string? chart = null)
     {
-        using var archive = legacy ? CreateLegacy(original) : BmsReplayArchive.Create(original);
+        using var archive = legacyVersion is { } version ? createLegacy(original, version) : BmsReplayArchive.Create(original);
         var bytes = archive.Get(BmsReplayArchive.FILENAME);
         if (editJson != null)
         {
@@ -48,11 +48,12 @@ internal static class BmsTestReplayArchive
         return BmsReplayArchive.ReadScore(target, store);
     }
 
-    internal static ArchiveReader CreateLegacy(Score score)
+    private static ArchiveReader createLegacy(Score score, int version)
     {
         var payload = new
         {
-            Version = 3,
+            Version = version,
+            Algorithm = BmsReplayFrame.GetAlgorithm(score.Replay),
             score.Replay.HasReceivedAllFrames,
             score.Replay.Frames,
         };

@@ -32,6 +32,7 @@ using osu.Game.Screens.Play;
 using osu.Game.Skinning;
 using osuTK;
 using JudgementResult = osu.Game.Rulesets.Judgements.JudgementResult;
+using EngineTime = RhythmEngine.Core.Time;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 
@@ -233,6 +234,7 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
     {
         if (restoringReplayInput) return true;
 
+        var time = recordAction(e.Action, true);
         switch (e.Action)
         {
             case BmsAction.IncreaseScrollSpeed:
@@ -244,18 +246,29 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
                 return true;
         }
 
-        return Judgements.QueueAction(Time.Current, e.Action, true);
+        return Judgements.QueueAction(time, e.Action, true);
     }
 
     public void OnReleased(KeyBindingReleaseEvent<BmsAction> e)
     {
         if (!restoringReplayInput)
-            Judgements.QueueAction(Time.Current, e.Action, false);
+            Judgements.QueueAction(recordAction(e.Action, false), e.Action, false);
+    }
+
+    private long recordAction(BmsAction action, bool down)
+    {
+        var time = EngineTime.FromMilliseconds(Time.Current);
+        if (GetContainingInputManager() is BmsInputManager { Recorder: BmsReplayRecorder recorder })
+            recorder.RecordAction(time, action, down);
+        return time;
     }
 
     private void processJudgementFrame()
     {
-        if (replayVisualsPending && isReplaySeekFrame)
+        var handler = (Clock as IHasReplayHandler)?.ReplayInputHandler;
+        // Replay seeks can land between inputs and must match the host's exact visual target.
+        var time = handler == null ? BmsFrameContext.LiveTime(Time.Current) : Time.Current;
+        if (replayVisualsPending && replaySeekTime == time)
         {
             replayVisualsPending = false;
             foreach (var column in Stage.Columns)
@@ -263,11 +276,12 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
             gameplayEvents.RaiseReplaySeeked();
         }
 
-        if (Clock is IHasReplayHandler { ReplayInputHandler: BmsFramedReplayInputHandler { IsJudgementFrame: false } })
+        if (handler is BmsFramedReplayInputHandler { IsJudgementFrame: false })
             return;
 
-        Judgements.ProcessFrame(new BmsFrameContext(Time.Current, (Clock as IGameplayClock)?.GetTrueGameplayRate() ?? Clock.Rate,
-            (Clock as IGameplayClock)?.IsRewinding == true), Time.Elapsed, JudgementAlgorithm);
+        Judgements.ProcessFrame(new BmsFrameContext(time, (Clock as IGameplayClock)?.GetTrueGameplayRate() ?? Clock.Rate,
+            (Clock as IGameplayClock)?.IsRewinding == true), Time.Elapsed, JudgementAlgorithm,
+            keepCurrentTickOpen: handler == null && Clock.IsRunning);
     }
 
     internal void CompleteAtEnd(double time)
@@ -331,12 +345,6 @@ public sealed partial class BmsPlayfield : Playfield, IKeyBindingHandler<BmsActi
 
     internal void BeginGameplayFrame()
     {
-        // Parent input is forwarded before FrameStabilityContainer advances our clock.
-        // Flush that complete batch here so its original judgement time is preserved;
-        // local devices and replay inputs are flushed later in UpdateSubTree.
-        if (IsLoaded && Judgements.HasPendingInputs)
-            processJudgementFrame();
-
         skinCache.RefreshIdleSkins();
         HasPendingVisualUpdate = false;
         foreach (var column in Stage.Columns)

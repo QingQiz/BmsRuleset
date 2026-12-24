@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using osu.Framework.Timing;
 using osu.Game.Replays;
 using osu.Game.Rulesets.Replays;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Framework;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Replays;
 using osu.Game.Rulesets.Mods;
@@ -13,8 +14,6 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 public sealed partial class BmsPlayfield
 {
     internal bool IsRebuildingReplay { get; private set; }
-
-    private bool isReplaySeekFrame => replaySeekTime == Time.Current;
 
     private double? replaySeekTime;
     private bool replayVisualsPending;
@@ -33,7 +32,7 @@ public sealed partial class BmsPlayfield
     {
         if (!Judgements.IsBeforeCurrentTime(time)) return;
 
-        SeekReplay(replay, mods, time);
+        SeekReplay(replay, mods, BmsFrameContext.LiveTime(time));
         // Live controls resume immediately; only a replay handler has a seek-completion callback.
         FinishReplaySeekInput();
     }

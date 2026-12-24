@@ -219,7 +219,6 @@ internal static class BmsReplaySimulation
                 foreach (var action in frame.Actions)
                     actions.Add(action);
 
-                edges.Clear();
                 if (!pressed.SetEquals(actions))
                 {
                     foreach (var action in pressed)
@@ -238,8 +237,11 @@ internal static class BmsReplaySimulation
                     (pressed, actions) = (actions, pressed);
                 }
 
-                // The engine owns the immutable batch, but the conversion buffer spans the whole replay.
+                if (next + 1 < frames.Count && frames[next + 1].Time == frame.Time)
+                    continue;
+
                 yield return new ReplayInputFrame(frame.Time, edges.ToImmutable());
+                edges.Clear();
             }
 
             void add(BmsAction action, bool down, double time)

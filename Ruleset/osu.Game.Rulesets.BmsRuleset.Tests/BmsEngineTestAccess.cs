@@ -5,11 +5,15 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.BmsRuleset.Tests.Normal.Gameplay.Judgement;
 using osu.Game.Rulesets.Scoring;
+using RhythmEngine.Core;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests;
 
 internal static class BmsEngineTestAccess
 {
+    internal static void QueueInput(this BmsJudgementEngine engine, double time, int column, bool down, bool reverseScratch)
+        => engine.QueueInput(new InputEvent(Time.FromMilliseconds(time), column, down, reverseScratch ? 1 : 0));
+
     internal static BmsJudgementEngine CreateEngine(BmsBeatmap beatmap, IBmsJudgementOutput output, GameplayProfile? profile = null)
         => new(new BmsEngineChart(beatmap, profile), _ => output);
 

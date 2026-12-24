@@ -81,26 +81,23 @@ public class BmsReplayArchiveTest
         {
             Replay = { Frames =
             [
-                new BmsReplayFrame(offset - 1000) { Version = version, Algorithm = BmsJudgementAlgorithm.Duration },
+                new BmsReplayFrame(offset - 1000) { Algorithm = BmsJudgementAlgorithm.Duration },
                 new BmsReplayFrame(offset, BmsAction.Key1),
                 new BmsReplayFrame(offset + 500, BmsAction.Key1),
             ] },
         };
-        var restored = BmsTestReplayArchive.RoundTrip(original.DeepClone(), json =>
+        var corrected = BmsTestReplayArchive.RoundTrip(original.DeepClone(), legacyVersion: version, chart: chart);
+        var exported = BmsTestReplayArchive.RoundTrip(corrected.DeepClone(), json =>
         {
             var payload = JObject.Parse(json);
-            Assert.That(payload.Value<int>("version"), Is.EqualTo(version));
-            if (version == 0) payload.Remove("version");
-            return payload.ToString();
-        });
-        Assert.That(BmsReplayFrame.GetVersion(restored.Replay), Is.EqualTo(version));
-        var corrected = BmsTestReplayArchive.RoundTrip(restored, chart: chart);
-        var exported = BmsTestReplayArchive.RoundTrip(corrected.DeepClone(), chart: chart);
+            Assert.That(payload.Value<int>("version"), Is.EqualTo(6));
+            Assert.That(payload["frames"]![0]!["time"]!.Value<long>(), Is.EqualTo(-1_000_000));
+            return json;
+        }, chart: chart);
         Assert.Multiple(() =>
         {
             Assert.That(corrected.Replay.Frames.Select(frame => frame.Time), Is.EqualTo(new[] { -1000d, 0, 500 }));
-            Assert.That(restored.Replay.Frames[0].Time, Is.EqualTo(offset - 1000));
-            Assert.That(BmsReplayFrame.GetVersion(exported.Replay), Is.EqualTo(5));
+            Assert.That(original.Replay.Frames[0].Time, Is.EqualTo(offset - 1000));
             Assert.That(BmsReplayFrame.GetAlgorithm(exported.Replay), Is.EqualTo(BmsJudgementAlgorithm.Duration));
             Assert.That(exported.Replay.Frames.Select(frame => frame.Time), Is.EqualTo(new[] { -1000d, 0, 500 }));
         });
@@ -122,9 +119,9 @@ public class BmsReplayArchiveTest
         var original = new Score
         {
             ScoreInfo = { Ruleset = new BmsRuleset().RulesetInfo, Mods = [new BmsModNoMine(), new BmsModBranchReplay { Decisions = { Value = "2:2" } }] },
-            Replay = { Frames = [new BmsReplayFrame(3000) { Version = 4 }] },
+            Replay = { Frames = [new BmsReplayFrame(3000)] },
         };
-        var restored = BmsTestReplayArchive.RoundTrip(original, chart: $"#BPM 120\n{objects}");
+        var restored = BmsTestReplayArchive.RoundTrip(original, legacyVersion: 4, chart: $"#BPM 120\n{objects}");
         Assert.That(restored.Replay.Frames[0].Time, Is.EqualTo(3000 - expectedOffset));
     }
 
@@ -161,15 +158,15 @@ public class BmsReplayArchiveTest
     public void TestAlgorithmAndCourseGaugeSurviveScoreClone([Values] BmsJudgementAlgorithm algorithm)
     {
         var original = createScore();
-        original.Replay.Frames = [new BmsReplayFrame(1234.125, BmsAction.Key1) { Algorithm = algorithm }, new BmsReplayFrame(5000.375, BmsAction.Key1)];
+        original.Replay.Frames = [new BmsReplayFrame(1234.1256, BmsAction.Key1) { Algorithm = algorithm }, new BmsReplayFrame(5000.3751, BmsAction.Key1)];
         original.ScoreInfo.Ruleset = new BmsRuleset().RulesetInfo;
         original.ScoreInfo.Mods = [new BmsModClassGauge
         {
             GaugeProfileFamily = { Value = BmsGaugeProfileFamily.Lr2 },
             InitialHealth = { Value = 0.4 },
         }];
-        var restored = BmsTestReplayArchive.RoundTrip(original.DeepClone());
-        Assert.That(restored.Replay.Frames[0].IsEquivalentTo(original.Replay.Frames[0]), Is.True);
+        var restored = BmsTestReplayArchive.RoundTrip(original.DeepClone(), legacyVersion: 5);
+        Assert.That(restored.Replay.Frames[0].Time, Is.EqualTo(1234.126));
         Assert.That(restored.Replay.Frames[^1].Time, Is.EqualTo(5000.375));
         var gauge = restored.ScoreInfo.Mods.OfType<BmsModClassGauge>().Single();
         Assert.Multiple(() =>
@@ -277,7 +274,6 @@ public class BmsReplayArchiveTest
             Assert.That(frames.Select(frame => frame.Time), Is.EqualTo(new[] { 0, 1000.125, 1020.125, 1020.125, 5000.375 }));
             Assert.That(restored.ScoreInfo.Mods, Is.Empty);
             Assert.That(BmsReplayFrame.GetAlgorithm(restored.Replay), Is.EqualTo(BmsJudgementAlgorithm.Combo));
-            Assert.That(BmsReplayFrame.GetVersion(restored.Replay), Is.EqualTo(version));
             Assert.That(restored.ScoreInfo.HitEvents, Is.Empty);
         });
     }

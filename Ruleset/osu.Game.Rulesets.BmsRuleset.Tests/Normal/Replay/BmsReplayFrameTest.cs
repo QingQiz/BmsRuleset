@@ -1,5 +1,4 @@
 #nullable enable
-using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Timing;
@@ -13,7 +12,6 @@ using osu.Game.Rulesets.BmsRuleset.IO.Input;
 using osu.Game.Rulesets.Replays;
 using osu.Game.Rulesets.Replays.Types;
 using osu.Game.Scoring;
-using osuTK;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Replay;
 
@@ -57,9 +55,11 @@ public partial class BmsReplayFrameTest
     public void TestRecorderStoresAlgorithmOnFirstInput([Values] BmsJudgementAlgorithm algorithm)
     {
         var score = new Score();
-        using var recorder = new TestRecorder(score, algorithm) { Clock = new FramedClock(new ManualClock()) };
-        var first = recorder.CreateFrame([BmsAction.Key1], null)!;
-        var second = recorder.CreateFrame([], first)!;
+        using var recorder = new BmsReplayRecorder(score, algorithm) { Clock = new FramedClock(new ManualClock()) };
+        recorder.RecordAction(0, BmsAction.Key1, true);
+        recorder.RecordAction(0, BmsAction.Key1, false);
+        var first = (BmsReplayFrame)score.Replay.Frames[0];
+        var second = (BmsReplayFrame)score.Replay.Frames[1];
         Assert.That(first.Algorithm, Is.EqualTo(algorithm));
         Assert.That(second.Algorithm, Is.EqualTo(BmsJudgementAlgorithm.Combo));
         Assert.That(score.ScoreInfo.Mods, Is.Empty);
@@ -70,36 +70,32 @@ public partial class BmsReplayFrameTest
     [Test]
     public void TestRecorderOmitsIdleSamplesAndPreservesSameTimeChanges()
     {
-        var source = new ManualClock();
+        var source = new ManualClock { CurrentTime = -0.0005 };
         var clock = new FramedClock(source);
-        using var recorder = new TestRecorder(new Score(), BmsJudgementAlgorithm.Combo) { Clock = clock };
-        var initial = recorder.CreateFrame([], null)!;
-        source.CurrentTime = 1000.125;
         clock.ProcessFrame();
-        Assert.That(recorder.CreateFrame([], initial), Is.Null);
-        var press = recorder.CreateFrame([BmsAction.Key1], initial)!;
-        Assert.That(press.Time, Is.EqualTo(1000.125));
-        Assert.That(recorder.CreateFrame([BmsAction.Key1], press), Is.Null);
-        var release = recorder.CreateFrame([], press)!;
-        var repress = recorder.CreateFrame([BmsAction.Key1], release)!;
-        Assert.That(release.Time, Is.EqualTo(press.Time));
-        Assert.That(repress.Time, Is.EqualTo(press.Time));
+        var score = new Score();
+        using var recorder = new BmsReplayRecorder(score) { Clock = clock };
+        recorder.RecordFrame(false);
         source.CurrentTime = 500;
         clock.ProcessFrame();
-        Assert.That(recorder.CreateFrame([BmsAction.Key1], repress), Is.Null);
-    }
-
-    [Test]
-    public void TestActionOrderChangesDoNotCreateAnOperation()
-    {
-        using var recorder = new TestRecorder(new Score(), BmsJudgementAlgorithm.Combo) { Clock = new FramedClock(new ManualClock()) };
-        var previous = recorder.CreateFrame([BmsAction.Key1, BmsAction.Key2], null)!;
-        Assert.That(recorder.CreateFrame([BmsAction.Key2, BmsAction.Key1], previous), Is.Null);
-    }
-
-    private partial class TestRecorder(Score score, BmsJudgementAlgorithm algorithm) : BmsReplayRecorder(score, algorithm)
-    {
-        public BmsReplayFrame? CreateFrame(List<BmsAction> actions, ReplayFrame? previousFrame)
-            => (BmsReplayFrame?)HandleFrame(Vector2.Zero, actions, previousFrame);
+        recorder.RecordFrame(false);
+        recorder.RecordAction(1_000_125, BmsAction.Key1, true);
+        recorder.RecordAction(1_000_125, BmsAction.Key1, false);
+        recorder.RecordAction(1_000_125, BmsAction.Key1, true);
+        source.CurrentTime = 2500.0004;
+        clock.ProcessFrame();
+        recorder.RecordFrame(false);
+        var restored = BmsTestReplayArchive.RoundTrip(score.DeepClone(), json =>
+        {
+            var payload = Newtonsoft.Json.Linq.JObject.Parse(json);
+            Assert.That((int)payload["version"]!, Is.EqualTo(6));
+            var times = payload["frames"]!.Select(frame => frame["time"]!).ToArray();
+            Assert.That(times.All(time => time.Type == Newtonsoft.Json.Linq.JTokenType.Integer), Is.True);
+            Assert.That(times.Select(time => (long)time), Is.EqualTo(new long[] { -1, 1000125, 1000125, 1000125, 2500000 }));
+            return json;
+        });
+        var frames = restored.Replay.Frames.Cast<BmsReplayFrame>().ToArray();
+        Assert.That(frames.Select(frame => frame.Time), Is.EqualTo(new[] { -0.001, 1000.125, 1000.125, 1000.125, 2500 }));
+        Assert.That(frames.Select(frame => frame.Actions.Count), Is.EqualTo(new[] { 0, 1, 0, 1, 1 }));
     }
 }

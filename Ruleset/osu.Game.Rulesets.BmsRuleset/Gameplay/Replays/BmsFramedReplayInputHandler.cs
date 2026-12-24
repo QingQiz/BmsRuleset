@@ -114,7 +114,7 @@ public class BmsFramedReplayInputHandler : FramedReplayInputHandler<BmsReplayFra
         do
         {
             inputs.Add(new BmsReplayState { PressedActions = CurrentFrame?.Actions ?? [] });
-            if (Cadence != null || !advancing || NextFrame?.Time != CurrentTime)
+            if (!advancing || NextFrame?.Time != CurrentTime)
                 break;
 
             base.SetFrameFromTime(CurrentTime);
