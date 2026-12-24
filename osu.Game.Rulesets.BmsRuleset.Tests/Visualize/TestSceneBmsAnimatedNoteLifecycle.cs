@@ -83,9 +83,10 @@ public partial class TestSceneBmsAnimatedNoteLifecycle : BmsPlayerTestScene
         });
         AddUntilStep("active resources replaced", () => animations().Length == 3
             && animations().All(a => a.IsLoaded && !previousAnimations.Contains(a)));
-        AddStep("old active resources released", () =>
+        // Skin replacement queues the old drawable for disposal independently of loading its replacement.
+        AddUntilStep("old active animations released", () => previousAnimations.All(isDisposed));
+        AddStep("check reloaded animation frames and buffers", () =>
         {
-            Assert.That(previousAnimations.All(isDisposed), Is.True);
             Playfield.Stage.SetNoteHeightScale(height);
             checkFrames();
         });
@@ -106,11 +107,8 @@ public partial class TestSceneBmsAnimatedNoteLifecycle : BmsPlayerTestScene
         });
         AddUntilStep("original objects reused", () => Math.Abs(Player.DrawableRuleset.FrameStableClock.CurrentTime - 4800) < .001
             && notes.All(n => n.IsInUse && n.IsPresent) && animations().All(a => a.IsLoaded));
-        AddStep("check reused animation frames and buffers", () =>
-        {
-            Assert.That(previousAnimations.All(isDisposed), Is.True);
-            checkFrames();
-        });
+        AddUntilStep("old idle animations released", () => previousAnimations.All(isDisposed));
+        AddStep("check reused animation frames and buffers", checkFrames);
         AddStep("unload player", () =>
         {
             finalAnimations = animations();
