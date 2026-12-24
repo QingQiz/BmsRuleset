@@ -6,9 +6,9 @@ See [Behaviour differences (中文)](behaviour-differences.zh-CN.md) for gamepla
 
 ## Design Plans
 
-- [Online leaderboard (中文)](plans/online-leaderboard-plan.zh-CN.md): osu! OAuth, replay uploads, and SQLite storage.
+- [Online scores, leaderboards, and PP (中文)](plans/online-leaderboard-plan.zh-CN.md) covers two-way sync, chart and replay uploads, web privacy controls, replay verification, rankings, and performance points.
 
-The online leaderboard is a proposal. BMSON support is available; see the [supported formats](bms-format-support.md#bmson).
+These online features are a proposal. See the [supported formats](bms-format-support.md#bmson) for existing BMSON support.
 
 ## Build Manually
 
