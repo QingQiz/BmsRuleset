@@ -1,8 +1,10 @@
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps.Objects;
 using osu.Game.Rulesets.BmsRuleset.BmsParser;
+using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Randomisation;
 
 namespace osu.Game.Rulesets.BmsRuleset.Tests.Normal.Mods;
@@ -91,6 +93,93 @@ public class BmsModNoteRandomTest
 
         // H_Random should also have shuffled columns.
         Assert.That(beatmap.HitObjects.Select(h => h.Column).Distinct().Count(), Is.GreaterThan(1));
+    }
+
+    private static BmsBeatmap decodeBeatmap(string chart)
+    {
+        var decoded = BmsBeatmapDecoder.DecodeBytes(Encoding.UTF8.GetBytes(chart));
+        return (BmsBeatmap)new BmsBeatmapConverter(decoded, new BmsRuleset()).Convert();
+    }
+
+    [TestCase(BmsNoteRandomMode.S_Random, false, false)]
+    [TestCase(BmsNoteRandomMode.H_Random, true, true)]
+    public void TestInvertMineFollowsItsHoldWhenAllColumnsAreOccupied(BmsNoteRandomMode mode, bool includeScratch, bool randomiseLength)
+    {
+        var beatmap = decodeBeatmap("""
+            #BPM 120
+            #00011:0101
+            #00012:0101
+            #00013:0101
+            #00014:0101
+            #00015:0101
+            #00016:0101
+            #000D1:000A0000000000000000000000000000
+            #00031:00010000000000000000000000000000
+            """);
+        new BmsModInvert { RandomiseLength = { Value = randomiseLength }, Seed = { Value = 42 } }.ApplyToBeatmap(beatmap);
+        var hold = beatmap.HitObjects.OfType<BmsLongNote>().Single(n => n.Column == 1);
+
+        new BmsModNoteRandom { Mode = { Value = mode }, IncludeScratch = { Value = includeScratch }, Seed = { Value = 42 } }.ApplyToBeatmap(beatmap);
+
+        var mine = beatmap.HitObjects.OfType<BmsLandmine>().Single();
+        Assert.That(mine.Column, Is.EqualTo(hold.Column));
+        Assert.That(mine.LandmineDamagePercent, Is.EqualTo(5));
+        Assert.That(beatmap.InvisibleNotes.Single().Column, Is.EqualTo(hold.Column));
+        Assert.That(beatmap.HitObjects.Where(n => n.StartTime == 1000).Select(n => n.Column), Is.EquivalentTo(Enumerable.Range(0, 6)));
+    }
+
+    [Test]
+    public void TestInvertUsesFreeColumnsForNewNotesAndAsManyMinesAsPossible()
+    {
+        var beatmap = decodeBeatmap("""
+            #BPM 120
+            #00011:0101
+            #00012:0101
+            #00013:0101
+            #00014:00010100
+            #000D1:000A0000
+            #000D2:000B0000
+            """);
+        new BmsModInvert().ApplyToBeatmap(beatmap);
+        var held = beatmap.HitObjects.Where(n => n.StartTime == 0).ToArray();
+        var head = beatmap.HitObjects.OfType<BmsLongNote>().Single(n => n.StartTime == 500);
+
+        new BmsModNoteRandom { Seed = { Value = 42 } }.ApplyToBeatmap(beatmap);
+
+        var mines = beatmap.HitObjects.OfType<BmsLandmine>().ToArray();
+        var occupied = held.Select(n => n.Column).Append(head.Column).ToArray();
+        Assert.That(occupied, Is.Unique);
+        Assert.That(mines.Select(n => n.Column), Is.Unique.And.Not.Contain(head.Column));
+        Assert.That(occupied.Union(mines.Select(n => n.Column)), Is.EquivalentTo(Enumerable.Range(1, 5)));
+    }
+
+    [Test]
+    public void TestLayeredLongNotesKeepTheirColumnsOccupiedUntilTheLastTail()
+    {
+        // Two holds start on lane 1. The shorter hold on lane 5 later shares the
+        // first hold's target, which must still be blocked at the final chord.
+        var beatmap = decodeBeatmap("""
+            #BPM 240
+            #LNOBJ FF
+            #00051:01
+            #00151:01
+            #00011:000100FF
+            #00012:0000000001000001
+            #00013:0000000001000001
+            #00014:0000000001000001
+            #00055:0000000001010000
+            #00015:0000000000000001
+            """);
+
+        new BmsModNoteRandom { Seed = { Value = 42 } }.ApplyToBeatmap(beatmap);
+
+        var first = beatmap.HitObjects.Single(n => n.StartTime == 0);
+        var second = beatmap.HitObjects.Single(n => n.StartTime == 250);
+        var chord = beatmap.HitObjects.Where(n => n.StartTime == 500).Select(n => n.Column).ToArray();
+        Assert.That(chord, Is.Unique.And.Not.Contain(second.Column));
+        Assert.That(chord, Does.Contain(first.Column));
+        var finalChord = beatmap.HitObjects.Where(n => n.StartTime == 875).Select(n => n.Column).ToArray();
+        Assert.That(finalChord, Is.Unique.And.Not.Contain(first.Column));
     }
 
     [Test]

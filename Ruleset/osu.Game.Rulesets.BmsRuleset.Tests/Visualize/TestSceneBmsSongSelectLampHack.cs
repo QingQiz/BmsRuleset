@@ -190,6 +190,29 @@ public partial class TestSceneBmsSongSelectLampHack : ScreenTestScene
     }
 
     [Test]
+    public void TestNoteRandomPrecedesInvertRegardlessOfSelectionOrder()
+    {
+        AddStep("load real song select", () => Stack.Push(songSelect = new BmsSoloSongSelect()));
+        AddUntilStep("wait for song select load", () => Stack.CurrentScreen == songSelect && songSelect.IsLoaded);
+        AddStep("show mod overlay", () => songSelect.ModSelectOverlay.Show());
+        AddUntilStep("mod overlay visible", () => songSelect.ModSelectOverlay.IsPresent);
+
+        select("IN");
+        select("NR");
+        assertOrder();
+        AddStep("clear selection", () => songSelect.ModSelectOverlay.SelectedMods.Value = []);
+        select("NR");
+        select("IN");
+        assertOrder();
+
+        void select(string acronym) => AddStep($"select {acronym}", () =>
+            songSelect.ModSelectOverlay.AllAvailableMods.Single(state => state.Mod.Acronym == acronym).Active.Value = true);
+
+        void assertOrder() => AddAssert("randomise before invert", () => songSelect.Mods.Value.Select(mod => mod.Acronym),
+            () => Is.EqualTo(new[] { "NR", "IN" }));
+    }
+
+    [Test]
     public void TestResumeRefetchesSelectionOnlyInBackground()
     {
         WorkingBeatmap selected = null!;

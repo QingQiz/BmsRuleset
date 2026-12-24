@@ -87,7 +87,6 @@ public class BmsModNoteRandom : Mod, IApplicableAfterBeatmapConversion, IHasSeed
             var time = group.Key;
             var notes = group.Where(n => n is not BmsInvisibleNote).ToArray();
             var invisibleNotes = group.OfType<BmsInvisibleNote>().ToArray();
-            var originalColumns = notes.ToDictionary(n => n, n => n.Column);
 
             // Purge long notes that have ended before this time.
             removeExpiredLns(activeLnColumns, time);
@@ -97,6 +96,13 @@ public class BmsModNoteRandom : Mod, IApplicableAfterBeatmapConversion, IHasSeed
             var notesToShuffle = IncludeScratch.Value
                 ? notes
                 : notes.Where(n => !BmsLayout.IsScratchColumn(n.Column, variant)).ToArray();
+
+            // Invert can extend holds through mines. Retain only the source-lane
+            // overlaps needed to fit the group, leaving existing seeded patterns intact.
+            var overlaps = notesToShuffle.Length + activeLnColumns.Count - shuffleColumns.Length;
+            var mapping = overlaps > 0 || invisibleNotes.Length > 0
+                ? activeLnMappings.ToDictionary(p => p.Key, p => p.Value.Column)
+                : null;
 
             if (notesToShuffle.Length == 0)
             {
@@ -124,17 +130,34 @@ public class BmsModNoteRandom : Mod, IApplicableAfterBeatmapConversion, IHasSeed
             shuffle(rng, unsafeCols);
             safe.AddRange(unsafeCols);
 
-            for (var i = 0; i < notesToShuffle.Length; i++)
+            // BMS can layer LNOBJ and long-note channels on one source lane. If
+            // earlier shuffles split them, use the extra targets only after free lanes.
+            if (overlaps > 0 && activeLnColumns.Count > activeLnMappings.Count)
+                safe.AddRange(shuffleColumns.Where(c => activeLnColumns.ContainsKey(c) && !mapping!.ContainsValue(c)));
+
+            var next = 0;
+            foreach (var note in notesToShuffle)
             {
-                var col = safe[i];
-                notesToShuffle[i].Column = col;
+                var source = note.Column;
+                int col;
+                if (overlaps > 0 && mapping?.TryGetValue(source, out var mapped) == true)
+                {
+                    col = mapped;
+                    overlaps--;
+                }
+                else
+                    col = safe[next++];
+
+                mapping?[source] = col;
+                note.Column = col;
                 lastNoteTime[col] = time;
 
                 // If this note is a long note head, mark its column as occupied.
-                if (notesToShuffle[i] is BmsLongNote longNote)
+                if (note is BmsLongNote longNote)
                 {
-                    activeLnColumns[col] = longNote.EndTime;
-                    activeLnMappings[originalColumns[longNote]] = longNote;
+                    // Sharing a lane must not release an earlier, longer hold prematurely.
+                    activeLnColumns[col] = Math.Max(activeLnColumns.GetValueOrDefault(col, double.MinValue), longNote.EndTime);
+                    activeLnMappings[source] = longNote;
                 }
             }
 
@@ -142,15 +165,11 @@ public class BmsModNoteRandom : Mod, IApplicableAfterBeatmapConversion, IHasSeed
 
             void shuffleInvisibleNotes()
             {
-                if (invisibleNotes.Length == 0)
+                if (invisibleNotes.Length == 0 || mapping == null)
                     return;
 
                 // Hidden and visible notes on the same source lane share the timeline's mapping.
                 // A separate RNG keeps hidden-only events from changing the playable pattern.
-                var mapping = activeLnMappings.ToDictionary(p => p.Key, p => p.Value.Column);
-                foreach (var note in notes)
-                    mapping[originalColumns[note]] = note.Column;
-
                 var remaining = shuffleColumns.Except(mapping.Values).ToList();
                 shuffle(invisibleRng, remaining);
                 var index = 0;
