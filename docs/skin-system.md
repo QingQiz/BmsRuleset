@@ -504,4 +504,4 @@ HitPoor : j-poor
 ```
 
 The full built-in skin (covering all 6 layouts) is at
-`osu.Game.Rulesets.BmsRuleset/Resources/Skins/Modern/skin.ini` — use it as a reference.
+`Ruleset/osu.Game.Rulesets.BmsRuleset/Resources/Skins/Modern/skin.ini` — use it as a reference.

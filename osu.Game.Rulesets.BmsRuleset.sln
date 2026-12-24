@@ -3,17 +3,21 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 16
 VisualStudioVersion = 16.0.29123.88
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "osu.Game.Rulesets.BmsRuleset", "osu.Game.Rulesets.BmsRuleset\osu.Game.Rulesets.BmsRuleset.csproj", "{5AE1F0F1-DAFA-46E7-959C-DA233B7C87E9}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "osu.Game.Rulesets.BmsRuleset", "Ruleset\osu.Game.Rulesets.BmsRuleset\osu.Game.Rulesets.BmsRuleset.csproj", "{5AE1F0F1-DAFA-46E7-959C-DA233B7C87E9}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "osu.Game.Rulesets.BmsRuleset.Tests", "osu.Game.Rulesets.BmsRuleset.Tests\osu.Game.Rulesets.BmsRuleset.Tests.csproj", "{B4577C85-CB83-462A-BCE3-22FFEB16311D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "osu.Game.Rulesets.BmsRuleset.Tests", "Ruleset\osu.Game.Rulesets.BmsRuleset.Tests\osu.Game.Rulesets.BmsRuleset.Tests.csproj", "{B4577C85-CB83-462A-BCE3-22FFEB16311D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "osu.Game.Rulesets.BmsRuleset.Native", "osu.Game.Rulesets.BmsRuleset.Native\osu.Game.Rulesets.BmsRuleset.Native.csproj", "{73548187-E615-4041-84F6-428A94C81D1F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "osu.Game.Rulesets.BmsRuleset.Native", "Ruleset\osu.Game.Rulesets.BmsRuleset.Native\osu.Game.Rulesets.BmsRuleset.Native.csproj", "{73548187-E615-4041-84F6-428A94C81D1F}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "RhythmEngine", "RhythmEngine", "{15600E2C-CB8C-C04F-FC93-968D73D4A250}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Engine", "Engine", "{15600E2C-CB8C-C04F-FC93-968D73D4A250}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RhythmEngine", "RhythmEngine\RhythmEngine\RhythmEngine.csproj", "{C1472E9F-C863-4BB3-9948-E2183939FDD5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RhythmEngine", "Engine\RhythmEngine\RhythmEngine.csproj", "{C1472E9F-C863-4BB3-9948-E2183939FDD5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RhythmEngine.Tests", "RhythmEngine\RhythmEngine.Tests\RhythmEngine.Tests.csproj", "{4F507C00-2E82-4E20-91D5-0639208E2207}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RhythmEngine.Tests", "Engine\RhythmEngine.Tests\RhythmEngine.Tests.csproj", "{4F507C00-2E82-4E20-91D5-0639208E2207}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Ruleset", "Ruleset", "{F790B88D-E20E-49D1-A778-20C2BC35F5F7}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Server", "Server", "{731E8682-0D2B-4343-8542-137918DEEB96}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -123,6 +127,9 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{5AE1F0F1-DAFA-46E7-959C-DA233B7C87E9} = {F790B88D-E20E-49D1-A778-20C2BC35F5F7}
+		{B4577C85-CB83-462A-BCE3-22FFEB16311D} = {F790B88D-E20E-49D1-A778-20C2BC35F5F7}
+		{73548187-E615-4041-84F6-428A94C81D1F} = {F790B88D-E20E-49D1-A778-20C2BC35F5F7}
 		{C1472E9F-C863-4BB3-9948-E2183939FDD5} = {15600E2C-CB8C-C04F-FC93-968D73D4A250}
 		{4F507C00-2E82-4E20-91D5-0639208E2207} = {15600E2C-CB8C-C04F-FC93-968D73D4A250}
 	EndGlobalSection

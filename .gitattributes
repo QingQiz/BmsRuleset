@@ -5,6 +5,6 @@
 *.mpeg binary
 *.zip binary
 # Preserve original chart bytes and whitespace for their recorded hashes.
-osu.Game.Rulesets.BmsRuleset.Tests/bmson_test_songs/*.bmson -text -whitespace
-osu.Game.Rulesets.BmsRuleset.Tests/bms_test_songs/SUPERVARIATION/NAM.bms -text -whitespace
-osu.Game.Rulesets.BmsRuleset.Tests/bms_test_songs/$trange_Attraktor/_00_strange_labyrinth.bms -text -whitespace
+Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/bmson_test_songs/*.bmson -text -whitespace
+Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/bms_test_songs/SUPERVARIATION/NAM.bms -text -whitespace
+Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/bms_test_songs/$trange_Attraktor/_00_strange_labyrinth.bms -text -whitespace

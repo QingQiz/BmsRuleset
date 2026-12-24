@@ -9,14 +9,14 @@
 已有本地引用构建产物时，只构建本仓库，不修改或重建兄弟参考仓库：
 
 ```powershell
-dotnet build osu.Game.Rulesets.BmsRuleset/osu.Game.Rulesets.BmsRuleset.csproj -c Release --no-restore -p:BuildProjectReferences=false
-dotnet build osu.Game.Rulesets.BmsRuleset.Tests/osu.Game.Rulesets.BmsRuleset.Tests.csproj -c Release --no-restore -p:BuildProjectReferences=false
+dotnet build Ruleset/osu.Game.Rulesets.BmsRuleset/osu.Game.Rulesets.BmsRuleset.csproj -c Release --no-restore -p:BuildProjectReferences=false
+dotnet build Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/osu.Game.Rulesets.BmsRuleset.Tests.csproj -c Release --no-restore -p:BuildProjectReferences=false
 ```
 
 ## 单次采样
 
 ```powershell
-dotnet osu.Game.Rulesets.BmsRuleset.Tests/bin/Release/net10.0/osu.Game.Rulesets.BmsRuleset.Tests.dll --gameplay-diagnostic --filter gameplay --chart "D:/charts/example/chart.bms" --start 0 --duration 180 --output artifacts/gameplay/example
+dotnet Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/bin/Release/net10.0/osu.Game.Rulesets.BmsRuleset.Tests.dll --gameplay-diagnostic --filter gameplay --chart "D:/charts/example/chart.bms" --start 0 --duration 180 --output artifacts/gameplay/example
 ```
 
 `--chart`、`--output` 和 `--filter gameplay` 必填。输出目录必须为空。`--start` / `--duration` 单位为秒，默认 0 / 30，duration 范围 3–3600；超过谱面长度时自动在结束前收尾。
@@ -56,10 +56,10 @@ Legacy 是测试资源中的合成皮肤，不是任意用户自定义皮肤。�
 
 ## 复用模板与阈值
 
-复制 [JSON 模板](../scripts/gameplay-performance.template.json)，替换谱面路径并调整区间后，用 **PowerShell 7** 运行：
+复制 [JSON 模板](../Ruleset/scripts/gameplay-performance.template.json)，替换谱面路径并调整区间后，用 **PowerShell 7** 运行：
 
 ```powershell
-pwsh -NoProfile -File scripts/Measure-BmsGameplay.ps1 -Cases "D:/perf/cases.json" -Output artifacts/gameplay/candidate
+pwsh -NoProfile -File Ruleset/scripts/Measure-BmsGameplay.ps1 -Cases "D:/perf/cases.json" -Output artifacts/gameplay/candidate
 ```
 
 模板的 `cases` 每项设置 `name`、`chart`，以及可选的 `start`、`duration`、`repeat`（1–20）、`scrollSpeed`、`updateHz`、`drawHz`、`referenceBpm`、`skin`、`longNoteMode`、`invert`、`invertRandomSeed`、`headless`、`audioOutput`、`showInvisibleNotes`。相对谱面路径以清单文件所在目录解析，支持空格和方括号。`name` 只接受字母、数字、横线及下划线，且不能重复。
@@ -83,7 +83,7 @@ IN 可能生成不足 1 ms 的长条；自动回放必须在实际尾部松键�
 仅包含普通音符和长条的列会合并同一游戏更新内的皮肤遍历。已开始长条的被动尾判定、HCN 血条变化、头部固定位置和按住光效仍逐个模拟时间戳推进；未判定头部的 POOR 截止时间、物件激活和回退会强制完整更新。LN 光效预热有独立的全场 8192 对象预算，超出后仍按需增长，因此应同时观察加载时间、内存和密集段尖峰。
 
 ```powershell
-dotnet osu.Game.Rulesets.BmsRuleset.Tests/bin/Release/net10.0/osu.Game.Rulesets.BmsRuleset.Tests.dll --gameplay-diagnostic --filter gameplay --chart "D:/charts/example/chart.bms" --invert --invert-random-seed 12345 --long-note-mode HellChargeNote --skin Legacy --start 30 --duration 30 --output artifacts/gameplay/in-hcn
+dotnet Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/bin/Release/net10.0/osu.Game.Rulesets.BmsRuleset.Tests.dll --gameplay-diagnostic --filter gameplay --chart "D:/charts/example/chart.bms" --invert --invert-random-seed 12345 --long-note-mode HellChargeNote --skin Legacy --start 30 --duration 30 --output artifacts/gameplay/in-hcn
 ```
 
 建议同时使用固定长度与固定种子的随机长度，并保留原生 LN 谱：IN 无法代替原生长条的尾音、重叠或特殊声明覆盖。含地雷的谱面经 IN 转换后可能产生长条与同列地雷重叠，自动回放会为避雷提前松开，无法保证全 Perfect；完整性检查仍会报失败，此类运行不能充当通过验证的性能基线。
@@ -120,13 +120,13 @@ dotnet osu.Game.Rulesets.BmsRuleset.Tests/bin/Release/net10.0/osu.Game.Rulesets.
 仅检查指定区间的音频时，可使用独立音频诊断入口。`--start` / `--duration` 以秒选择区间，`--silent` 在捕获后静音：
 
 ```powershell
-dotnet osu.Game.Rulesets.BmsRuleset.Tests/bin/Release/net10.0/osu.Game.Rulesets.BmsRuleset.Tests.dll --audio-diagnostic --filter audio --chart "D:/charts/example/chart.bms" --start 60 --duration 20 --silent --detect-artifacts --capture artifacts/audio.wav --artifact-report artifacts/audio.json
+dotnet Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/bin/Release/net10.0/osu.Game.Rulesets.BmsRuleset.Tests.dll --audio-diagnostic --filter audio --chart "D:/charts/example/chart.bms" --start 60 --duration 20 --silent --detect-artifacts --capture artifacts/audio.wav --artifact-report artifacts/audio.json
 ```
 
 它播放区间内的采样事件；`--live-batch` 可检查即时批次播放。对预期有声音的区间，应同时确认报告 `Peak > 0`、事件全部触发以及无伪影，静音报告不足以证明音频正常。该入口使用真实设备路径上的混音捕获，不包含完整 Player 的画面和判定性能。
 
 ```powershell
-dotnet test osu.Game.Rulesets.BmsRuleset.Tests/osu.Game.Rulesets.BmsRuleset.Tests.csproj -c Release --no-build --no-restore --filter "FullyQualifiedName~Normal.Gameplay.Judgement|FullyQualifiedName~Normal.Gameplay.Health|FullyQualifiedName~Normal.Gameplay.Scoring|FullyQualifiedName~BmsGameplayVirtualisationTest|FullyQualifiedName~BmsHitObjectPoolPlanTest|FullyQualifiedName~BmsGameplayDiagnostic|FullyQualifiedName~BmsModInvertTest|FullyQualifiedName~TestSceneBmsInvertGameplay|FullyQualifiedName~TestSceneBmsReplayRewind|FullyQualifiedName~TestSceneBmsVisualCulling|FullyQualifiedName~TestSceneBmsMineCulling|FullyQualifiedName~TestSceneBmsLongNoteJudgement|FullyQualifiedName~TestSceneBmsLongNoteBodyTint|FullyQualifiedName~TestSceneBmsPauseCountdown|FullyQualifiedName~BmsGameplayScrollControllerTest"
+dotnet test Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/osu.Game.Rulesets.BmsRuleset.Tests.csproj -c Release --no-build --no-restore --filter "FullyQualifiedName~Normal.Gameplay.Judgement|FullyQualifiedName~Normal.Gameplay.Health|FullyQualifiedName~Normal.Gameplay.Scoring|FullyQualifiedName~BmsGameplayVirtualisationTest|FullyQualifiedName~BmsHitObjectPoolPlanTest|FullyQualifiedName~BmsGameplayDiagnostic|FullyQualifiedName~BmsModInvertTest|FullyQualifiedName~TestSceneBmsInvertGameplay|FullyQualifiedName~TestSceneBmsReplayRewind|FullyQualifiedName~TestSceneBmsVisualCulling|FullyQualifiedName~TestSceneBmsMineCulling|FullyQualifiedName~TestSceneBmsLongNoteJudgement|FullyQualifiedName~TestSceneBmsLongNoteBodyTint|FullyQualifiedName~TestSceneBmsPauseCountdown|FullyQualifiedName~BmsGameplayScrollControllerTest"
 ```
 
 更多开发与验证说明见 [开发文档](development.md)。

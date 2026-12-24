@@ -16,6 +16,6 @@
              isn't on nuget.org. Set false (or -p:UseLocalOsu=false) to use the nuget package once published. -->
         <UseLocalOsu Condition="'$(UseLocalOsu)' == ''">true</UseLocalOsu>
         <!-- Allow a matching source checkout without changing a shared reference repository. -->
-        <OsuSourcePath Condition="'$(OsuSourcePath)' == ''">$(MSBuildThisFileDirectory)..\osu</OsuSourcePath>
+        <OsuSourcePath Condition="'$(OsuSourcePath)' == ''">$(MSBuildThisFileDirectory)..\..\osu</OsuSourcePath>
     </PropertyGroup>
 </Project>

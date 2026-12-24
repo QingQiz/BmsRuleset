@@ -21,7 +21,7 @@ git -C BmsRuleset sparse-checkout set --no-cone '/*' '!bms_test_songs'
 git clone --filter=blob:none https://github.com/ppy/osu.git
 ```
 
-Read `OsuVersion` in `BmsRuleset/Directory.Build.props`, then check out the matching osu! tag. For example,
+Read `OsuVersion` in `BmsRuleset/Ruleset/Directory.Build.props`, then check out the matching osu! tag. For example,
 `OsuVersion` `2026.920.0` requires:
 
 ```bash
@@ -39,16 +39,16 @@ Build the ruleset in Release configuration:
 
 ```bash
 cd BmsRuleset
-dotnet build osu.Game.Rulesets.BmsRuleset -c Release
+dotnet build Ruleset/osu.Game.Rulesets.BmsRuleset -c Release
 ```
 
-The output is `osu.Game.Rulesets.BmsRuleset/bin/Release/net10.0/osu.Game.Rulesets.BmsRuleset.dll`. Install it using the
+The output is `Ruleset/osu.Game.Rulesets.BmsRuleset/bin/Release/net10.0/osu.Game.Rulesets.BmsRuleset.dll`. Install it using the
 [README installation steps](../README.md#installation).
 
 ## Mod Icons
 
-The maintained icon generator is [scripts/bms-icon-font-generator](../scripts/bms-icon-font-generator/README.md).
-Use the repository generator when updating the font.
+The maintained icon generator is [Ruleset/scripts/bms-icon-font-generator](../Ruleset/scripts/bms-icon-font-generator/README.md).
+Run the generator and its verification commands from the `Ruleset/` directory.
 
 ## Gameplay Performance
 
@@ -60,11 +60,11 @@ Auto Gauge score population, rewind, and score export. The advancing Player grou
 seven measured samples; set `BMS_PERFORMANCE_RESULTS` to save its JSON reports.
 
 ```powershell
-dotnet test osu.Game.Rulesets.BmsRuleset.Tests/osu.Game.Rulesets.BmsRuleset.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~BmsGaugeHistoryPerformanceTest'
+dotnet test Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/osu.Game.Rulesets.BmsRuleset.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~BmsGaugeHistoryPerformanceTest'
 ```
 
 ```powershell
-dotnet test osu.Game.Rulesets.BmsRuleset.Tests/osu.Game.Rulesets.BmsRuleset.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~TestSceneBmsInvertGameplay|FullyQualifiedName~TestSceneBmsReplayRewind|FullyQualifiedName~TestSceneBmsPauseCountdown'
+dotnet test Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/osu.Game.Rulesets.BmsRuleset.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~TestSceneBmsInvertGameplay|FullyQualifiedName~TestSceneBmsReplayRewind|FullyQualifiedName~TestSceneBmsPauseCountdown'
 ```
 
 ## Not Yet Implemented

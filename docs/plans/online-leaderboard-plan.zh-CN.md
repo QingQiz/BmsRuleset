@@ -35,7 +35,7 @@
 | 步骤 | 约定 |
 | --- | --- |
 | 产生记录 | 首版同步原生 BMS 系列与 BMSON 普通单曲的本人成绩，保留通关、未通关、提前失败及已保存退出记录的区别。练习、段位、转谱、自动演奏、回放观看和模拟结果不自动提交。 |
-| 上传准备 | 在[普通游玩](../../osu.Game.Rulesets.BmsRuleset/UI/SongSelect/BmsSoloSongSelect.cs)确认来源，等最终 Mods、本地成绩与[异步回放附件](../../osu.Game.Rulesets.BmsRuleset/Gameplay/Replays/BmsReplayPatcher.cs)就绪。附件缺失单独提示，不能把未完成的记录标成同步成功。 |
+| 上传准备 | 在[普通游玩](../../Ruleset/osu.Game.Rulesets.BmsRuleset/UI/SongSelect/BmsSoloSongSelect.cs)确认来源，等最终 Mods、本地成绩与[异步回放附件](../../Ruleset/osu.Game.Rulesets.BmsRuleset/Gameplay/Replays/BmsReplayPatcher.cs)就绪。附件缺失单独提示，不能把未完成的记录标成同步成功。 |
 | 核对缺项 | 批量提交本账号的成绩标识、谱面和回放摘要。服务端只请求缺少的内容。同一张谱面在一批成绩中只传一次，已有成绩和重复请求不重复写入。先传缺项，再确认关联完整。 |
 | 下载与恢复 | 用服务端变更游标分页拉取本人新增、更新与删除记录，写入成功后再推进游标。先下载摘要和回放索引，查看回放时取回完整输入，另提供批量离线下载。按云端成绩 ID 合并，已同步的本地成绩只显示一次，下载记录不回传。 |
 | 冲突与删除 | 游玩记录不可变，可见性以网页为准。网站删除后同步移除云端引用及缓存，保留原始本地成绩，旧队列和其他设备不能自动重新上传。删除本地原件也不删除云端副本。 |
@@ -48,7 +48,7 @@
 **以原谱文件的完整字节为依据。** 游戏先提交原始文件 SHA-256，服务端缺谱时自动请求压缩后的原始 BMS、BME、BML、PMS 或 BMSON 文件。解压后按原字节核对哈希，保留编码、换行、注释、重复字段、未知指令和所有条件分支。无论用户是否公开成绩，首次启用同步时均明确告知这一行为。
 
 - 原始元数据随文件一并保存，包括 BMS 未拆分的标题及头部指令、BMSON 原始 JSON。另存原始文件名与扩展名等文件外解析上下文，保留原始大小写，不上传本地绝对路径、账号目录、媒体资源或整个曲包。文件字节相同但格式提示不同的情况必须区分解析上下文。
-- [导入器](../../osu.Game.Rulesets.BmsRuleset/IO/Import/BmsFileImporter.cs)生成的曲集公共标题、拆分难度名、难度表标签、星级和 `BeatmapMetadata.Source` 不作为原始元数据。原谱已含的字段无需另外传一套解析结果。若重建曲集标题需要同目录其他难度，先展示单谱原始标题，不推测缺失信息。
+- [导入器](../../Ruleset/osu.Game.Rulesets.BmsRuleset/IO/Import/BmsFileImporter.cs)生成的曲集公共标题、拆分难度名、难度表标签、星级和 `BeatmapMetadata.Source` 不作为原始元数据。原谱已含的字段无需另外传一套解析结果。若重建曲集标题需要同目录其他难度，先展示单谱原始标题，不推测缺失信息。
 - 标题、布局、音符、难度和图表数据均可按解析器版本从原始数据重建。记录游玩时的解析与规则版本，让新旧结果可对照，保留历史判定依据。同步元数据不替代原谱。
 - 服务端缺谱且本机也找不到原件时保留待补谱状态，重新导入后续传。服务端对格式、大小、解压量与解析资源设限，隔离处理外部输入，禁止解析器访问谱面引用的外部文件或网络地址。
 - 原谱仅用于内部解析、复算和重建，不作为公开下载资源。公开前预览将展示的字段，原文中的注释、邮箱、路径等不随成绩公开。最后一条关联成绩删除后按保留策略清理无引用原件。
@@ -70,14 +70,14 @@
 
 ### 谱面
 
-仓库中 33 份 `.bms` 和 13 份 `.bmson` 文件分别取自 [BMS 测试曲库](../../osu.Game.Rulesets.BmsRuleset.Tests/bms_test_songs) 和 [BMSON 测试曲库](../../osu.Game.Rulesets.BmsRuleset.Tests/bmson_test_songs)。BMS 候选格式将规则通道行的数据记为长度、零值间隔和原始非零对象对，其他字节原样保留，已核对 33 份逐字节还原。
+仓库中 33 份 `.bms` 和 13 份 `.bmson` 文件分别取自 [BMS 测试曲库](../../Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/bms_test_songs) 和 [BMSON 测试曲库](../../Ruleset/osu.Game.Rulesets.BmsRuleset.Tests/bmson_test_songs)。BMS 候选格式将规则通道行的数据记为长度、零值间隔和原始非零对象对，其他字节原样保留，已核对 33 份逐字节还原。
 
 - BMS 自定义格式叠加 Zstd 比原文件直接 Zstd 合计少 6.3%，但只有 14/33 份更小，单文件中位数从 13,614 增至 14,105 字节。大谱和高重复样本影响合计。仅比较了这一种可逆编码，未测试 BMSON 自定义编码。
 - 首选原文件 Zstd，保留完整原文并减少格式维护。若首版希望只使用 .NET 内置压缩，可选 Brotli。曲库只需补齐缺失原件，新成绩无需重复传谱。
 
 ### 回放
 
-当前 [v5 回放](../../osu.Game.Rulesets.BmsRuleset/Gameplay/Replays/BmsReplayArchive.cs)保存版本、判定算法和输入帧，使用 GZip 压缩 JSON。本次按文件名排序从本地既有 `replay-equivalence/current-fixed-final` 输入记录中每 9 份取 1 份，共 48 份。按 v5 规则保留首尾帧和动作变化帧，共 343,599 帧。统一以算法编号 0 模拟序列化，基线由 Python 重建，未直接测量玩家原始附件。
+当前 [v5 回放](../../Ruleset/osu.Game.Rulesets.BmsRuleset/Gameplay/Replays/BmsReplayArchive.cs)保存版本、判定算法和输入帧，使用 GZip 压缩 JSON。本次按文件名排序从本地既有 `replay-equivalence/current-fixed-final` 输入记录中每 9 份取 1 份，共 48 份。按 v5 规则保留首尾帧和动作变化帧，共 343,599 帧。统一以算法编号 0 模拟序列化，基线由 Python 重建，未直接测量玩家原始附件。
 
 - 候选格式保留版本、算法和帧数，将每帧毫秒时间的 IEEE 754 双精度值按字节位置分成八列，动作数量及动作编号按原顺序用变长整数记录。保留负时间、同刻顺序、空动作及末帧。Zstd 往返后逐帧核对时间位和动作序列。
 - 分列二进制加 Brotli 的合计体积较模拟 GZip 基线减少约 42.0%。建议保留本地 v5 格式，网络层试用该可逆表示。下载后恢复等价输入，不承诺重新压缩后的 GZip 文件逐字节相同。回放去重依据带版本、算法和完整输入的稳定表示。
@@ -85,10 +85,10 @@
 
 ## 成绩验证与网页回放预览
 
-1. 服务端把原谱、输入和玩法设置绑定到同一成绩，保存最终生效的 Mods 及顺序、随机种子、[分支决策](../../osu.Game.Rulesets.BmsRuleset/Gameplay/Replays/BmsBranchReplayState.cs)、倍速、判定参数、长条模式、初始血条与结束状态。上传摘要保留对应玩法的分数、上限、准确率、判定统计、最大连击、血条归属和灯。
-2. 后台验证进程直接读取服务端已保存的原谱，不依赖项目方另行备齐曲库。用对应版本重建谱面和输入，复用 [RhythmEngine 回放推进](../../RhythmEngine/RhythmEngine/Hosting/ReplaySimulation.cs)。[谱面编译](../../osu.Game.Rulesets.BmsRuleset/Gameplay/Judgement/BmsEngineChart.cs)、动作映射和血条配置仍有游戏层依赖，需先验证独立复算与[游戏内模拟](../../osu.Game.Rulesets.BmsRuleset/Gameplay/Replays/BmsReplaySimulation.cs)一致。
+1. 服务端把原谱、输入和玩法设置绑定到同一成绩，保存最终生效的 Mods 及顺序、随机种子、[分支决策](../../Ruleset/osu.Game.Rulesets.BmsRuleset/Gameplay/Replays/BmsBranchReplayState.cs)、倍速、判定参数、长条模式、初始血条与结束状态。上传摘要保留对应玩法的分数、上限、准确率、判定统计、最大连击、血条归属和灯。
+2. 后台验证进程直接读取服务端已保存的原谱，不依赖项目方另行备齐曲库。用对应版本重建谱面和输入，复用 [RhythmEngine 回放推进](../../Engine/RhythmEngine/Hosting/ReplaySimulation.cs)。[谱面编译](../../Ruleset/osu.Game.Rulesets.BmsRuleset/Gameplay/Judgement/BmsEngineChart.cs)、动作映射和血条配置仍有游戏层依赖，需先验证独立复算与[游戏内模拟](../../Ruleset/osu.Game.Rulesets.BmsRuleset/Gameplay/Replays/BmsReplaySimulation.cs)一致。
 3. 按谱面终点与引擎状态判定是否打完，核对分数、上限、判定、连击、血条归属和灯。同步成功、复算一致、允许上榜和可计 PP 分别判断。网页显示待补谱、待复算、版本暂不支持、结果不一致或通过及相应原因。私人记录也能生成预览，无须公开。
-4. 一次复算产出判定事件和血条数据，供验证、预览和 PP 使用。网页打开详情时先加载摘要，再按需加载图表。按[游戏结算页](../../osu.Game.Rulesets.BmsRuleset/UI/Result/Statistic/BmsResultStatisticsData.cs)提供血量曲线、音符与判定时间线、Fast/Slow、击打散点、偏移分布和逐键统计。拖动或悬停时间线联动查看该段输入与判定，缺少复算结果时仅显示已有摘要和原因。
+4. 一次复算产出判定事件和血条数据，供验证、预览和 PP 使用。网页打开详情时先加载摘要，再按需加载图表。按[游戏结算页](../../Ruleset/osu.Game.Rulesets.BmsRuleset/UI/Result/Statistic/BmsResultStatisticsData.cs)提供血量曲线、音符与判定时间线、Fast/Slow、击打散点、偏移分布和逐键统计。拖动或悬停时间线联动查看该段输入与判定，缺少复算结果时仅显示已有摘要和原因。
 
 复算证明给定输入和谱面在指定规则下能产生对应结果，无法证明真人操作。玩家提供的谱面哈希用于确认文件一致性，不能单独赋予谱面计入 PP 的资格。
 
@@ -103,14 +103,14 @@
 
 ### 单曲排行榜
 
-- [游戏选歌榜单](../../osu.Game.Rulesets.BmsRuleset/UI/SongSelect/Components/BmsBeatmapLeaderboardWedge.cs)和网页共用公开查询。浏览无需登录。游戏在选歌稳定后后台请求当前谱面与玩法分组，优先展示已有本地内容。快速切歌取消旧请求，过期响应不能串页。榜单未变时复用缓存，不预取他人的回放、图表或全部历史。
+- [游戏选歌榜单](../../Ruleset/osu.Game.Rulesets.BmsRuleset/UI/SongSelect/Components/BmsBeatmapLeaderboardWedge.cs)和网页共用公开查询。浏览无需登录。游戏在选歌稳定后后台请求当前谱面与玩法分组，优先展示已有本地内容。快速切歌取消旧请求，过期响应不能串页。榜单未变时复用缓存，不预取他人的回放、图表或全部历史。
 - 每名玩家在当前组只返回一条公开、已验证、符合资格的最高分。最佳灯可来自另一局，单独标明。当前玩家即使不在当前页也能查看本人公开名次。在线行不写入本地成绩库，不调用 osu! 官方成绩提交或删除接口。
 - 默认 BMS 榜按 EX 降序，其他玩法按各自计分规则。相同分数按服务端接收时间和成绩 ID 稳定排序。按原谱身份、分支、键型、判定与长条规则、倍速、影响玩法的 Mod 类别和计分版本分组。随机算法分类，具体种子仅用于复现，纯显示选项不拆榜。
 - 建议完整打完的通关及未通关成绩均可按规则参榜。提前失败、退出、暂停、辅助或未知配置先仅供本人保存。自动血条按实际结算归属记录。服务端统一判断资格。成绩隐藏或删除时自动递补同一人的下一条合格记录。
 
 ## PP 基础设施
 
-PP 与单曲成绩榜独立计算。现有[难度计算器](../../osu.Game.Rulesets.BmsRuleset/Gameplay/Difficulty/BmsDifficultyCalculator.cs)能提供星级和最大连击，尚需建立独立的表现计算及校准流程。
+PP 与单曲成绩榜独立计算。现有[难度计算器](../../Ruleset/osu.Game.Rulesets.BmsRuleset/Gameplay/Difficulty/BmsDifficultyCalculator.cs)能提供星级和最大连击，尚需建立独立的表现计算及校准流程。
 
 | 层级 | 功能 |
 | --- | --- |

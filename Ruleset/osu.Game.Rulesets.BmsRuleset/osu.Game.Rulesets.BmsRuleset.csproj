@@ -55,7 +55,7 @@
         <ProjectReference Include="$(OsuSourcePath)\osu.Game\osu.Game.csproj"/>
     </ItemGroup>
     <ItemGroup>
-        <ProjectReference Include="..\RhythmEngine\RhythmEngine\RhythmEngine.csproj" />
+        <ProjectReference Include="..\..\Engine\RhythmEngine\RhythmEngine.csproj" />
         <InternalsVisibleTo Include="osu.Game.Rulesets.BmsRuleset.Tests"/>
         <InternalsVisibleTo Include="MonoMod.Utils.Cil.ILGeneratorProxy"/>
     </ItemGroup>

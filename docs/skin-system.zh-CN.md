@@ -477,4 +477,4 @@ HitPoor : j-poor
 ```
 
 完整内置皮肤（覆盖全部 6 种布局）位于
-`osu.Game.Rulesets.BmsRuleset/Resources/Skins/Modern/skin.ini` — 可作为参考。
+`Ruleset/osu.Game.Rulesets.BmsRuleset/Resources/Skins/Modern/skin.ini` — 可作为参考。
