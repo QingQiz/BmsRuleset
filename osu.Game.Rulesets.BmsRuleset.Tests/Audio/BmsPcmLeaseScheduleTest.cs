@@ -6,7 +6,6 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Mixing.Pcm;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
 using osu.Game.Rulesets.BmsRuleset.Tests.Performance;
@@ -155,7 +154,7 @@ public class BmsPcmLeaseScheduleTest
         var (cache, pins) = BmsPcmMaintenanceTest.CreatePinnedCache(2);
         using var controller = new BmsPcmPlaybackController(new Dictionary<int, BmsSampleDefinition> { [0] = new("0"), [1] = new("1") }, null, 1,
             [new BmsSampleUsage(0, 100, ResumeAfterSeek: true), new BmsSampleUsage(1, 20)],
-            new BindableDouble(1), () => chartTime, new BmsPcmVoiceMixer());
+            () => 1, () => chartTime, new BmsPcmVoiceMixer());
         typeof(BmsPcmPlaybackController).GetField("assetCache", instance)!.SetValue(controller, cache);
         var resources = BmsPcmMaintenanceTest.Field<Dictionary<int, string>>(controller, "resolvedResources");
         resources[0] = "0";
@@ -199,7 +198,7 @@ public class BmsPcmLeaseScheduleTest
     private static void observeLengthRead() => lengthReads++;
 
     private static BmsPcmPlaybackController createController(double rate = 1)
-        => new(new Dictionary<int, BmsSampleDefinition>(), null, rate, null, new BindableDouble(1), () => 0, new BmsPcmVoiceMixer());
+        => new(new Dictionary<int, BmsSampleDefinition>(), null, rate, null, () => 1, () => 0, new BmsPcmVoiceMixer());
 
     private static Dictionary<int, double> ends(BmsPcmPlaybackController controller)
         => BmsPcmMaintenanceTest.Field<Dictionary<int, double>>(controller, "lifetimeEnds");

@@ -6,7 +6,6 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.IO.ResourceStore;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Mixing.Pcm;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Processing;
@@ -22,7 +21,8 @@ internal sealed class BmsPcmPlaybackController : IDisposable
     private readonly IReadOnlyList<BmsSampleUsage>? sampleUsages;
     private readonly string? basePath;
     private readonly double rate;
-    private readonly IBindable<double> aggregateVolume;
+    /// <summary>Current output gain including global volume, with unity at 1.</summary>
+    private readonly Func<double> outputGain;
     private readonly Func<double> currentTime;
     private readonly BmsPcmVoiceMixer mixer;
     private readonly BmsPlaybackClockMapper clockMapper;
@@ -85,7 +85,7 @@ internal sealed class BmsPcmPlaybackController : IDisposable
         string? basePath,
         double rate,
         IEnumerable<BmsSampleUsage>? sampleUsages,
-        IBindable<double> aggregateVolume,
+        Func<double> outputGain,
         Func<double> currentTime,
         BmsPcmVoiceMixer mixer)
     {
@@ -93,7 +93,7 @@ internal sealed class BmsPcmPlaybackController : IDisposable
         this.basePath = basePath;
         this.rate = rate;
         this.sampleUsages = sampleUsages?.ToArray();
-        this.aggregateVolume = aggregateVolume;
+        this.outputGain = outputGain;
         this.currentTime = currentTime;
         this.mixer = mixer;
         clockMapper = new BmsPlaybackClockMapper(rate);
@@ -568,7 +568,7 @@ internal sealed class BmsPcmPlaybackController : IDisposable
 
     private float sanitiseAggregateVolume()
     {
-        var value = aggregateVolume.Value;
+        var value = outputGain();
         return double.IsFinite(value) ? (float)Math.Max(0, value) : 0;
     }
 

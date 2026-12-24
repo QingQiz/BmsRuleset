@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using osu.Framework.Audio;
-using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
 
 namespace osu.Game.Rulesets.BmsRuleset.Media.Audio.Preview;
@@ -17,12 +16,9 @@ internal enum BmsPreviewPlaybackStartState
 
 internal sealed class BmsEventPreviewPlayback : IDisposable
 {
-    private readonly BmsPreviewTrack owner;
-    private readonly AudioManager audioManager;
     private readonly IReadOnlyList<BmsPreviewTimelineEntry> sortedEvents;
     private readonly bool deriveLengthFromSamples;
     private readonly bool extendLengthFromSamples;
-    private readonly BindableDouble masterGain = new(1);
     private readonly CancellationTokenSource cancellation;
     private readonly Dictionary<int, double> sampleEndTimes = [];
 
@@ -47,8 +43,6 @@ internal sealed class BmsEventPreviewPlayback : IDisposable
         CancellationToken cancellationToken)
     {
         cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        this.owner = owner;
-        this.audioManager = audioManager;
         sortedEvents = timeline.Entries;
         Length = timeline.Length;
         deriveLengthFromSamples = timeline.DeriveLengthFromSamples;
@@ -77,7 +71,7 @@ internal sealed class BmsEventPreviewPlayback : IDisposable
             sampleUsages,
             audioManager,
             () => owner.CurrentTime,
-            masterGain);
+            () => owner.PreviewPlaybackGain);
         try
         {
             playbackSession.Initialise(cancellation.Token, owner.CurrentTime, waitForInitialAssets: false);
@@ -151,7 +145,6 @@ internal sealed class BmsEventPreviewPlayback : IDisposable
 
     public BmsPreviewPlaybackStartState Update(double currentTime, bool requireDueAudioReady)
     {
-        updateMasterGain();
         playbackSession?.Update(currentTime);
         updateLengthFromPreparedSamples();
 
@@ -292,13 +285,6 @@ internal sealed class BmsEventPreviewPlayback : IDisposable
 
         if (deriveLengthFromSamples)
             derivedLengthResolutionComplete = true;
-    }
-
-    private void updateMasterGain()
-    {
-        var global = audioManager.AggregateVolume.Value;
-        var gain = owner.PreviewPlaybackGain * (double.IsFinite(global) ? Math.Max(0, global) : 0);
-        masterGain.Value = double.IsFinite(gain) ? Math.Max(0, gain) : 0;
     }
 
     private void stopPlayback() => playbackSession?.Controller?.StopAll();

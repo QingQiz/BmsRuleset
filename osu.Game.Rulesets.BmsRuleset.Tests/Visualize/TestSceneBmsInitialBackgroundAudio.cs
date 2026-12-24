@@ -4,6 +4,8 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Audio;
+using osu.Framework.Bindables;
 using osu.Framework.Testing;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
@@ -65,11 +67,12 @@ public partial class TestSceneBmsInitialBackgroundAudio : BmsPlayerTestScene
         var hitsounds = 0d;
         var holdDelay = 0d;
         var initial = 0d;
+        var focus = new BindableDouble(0.35);
 
         double progress() => exit ? Player.ChildrenOfType<HotkeyExitOverlay>().Single().Progress.Value
                                   : Player.ChildrenOfType<HotkeyRetryOverlay>().Single().Progress.Value;
 
-        double gain() => getSamplePlayback().MasterVolume.Result.Value;
+        double gain() => BmsAudioTestAccess.GetPlaybackOutputGain(getSamplePlayback());
 
         AddStep("load player with muted hitsounds", () =>
         {
@@ -77,32 +80,38 @@ public partial class TestSceneBmsInitialBackgroundAudio : BmsPlayerTestScene
             holdDelay = LocalConfig.Get<double>(OsuSetting.UIHoldActivationDelay);
             LocalConfig.SetValue(OsuSetting.HitsoundVolume, 0d);
             LocalConfig.SetValue(OsuSetting.UIHoldActivationDelay, 500d);
+            initial = Audio.AggregateVolume.Value;
+            Audio.AddAdjustment(AdjustableProperty.Volume, focus);
             LoadPlayer();
         });
-        AddUntilStep("player ready", () => Player.IsLoaded && Player.Alpha == 1 && getSamplePlayback().IsLoaded);
+        AddUntilStep("background is sounding", () => Player.IsLoaded && Player.Alpha == 1 && BmsAudioTestAccess.GetActiveVoiceCount(getSamplePlayback()) > 0);
         AddStep("mute effects", () =>
         {
             effects = Audio.VolumeSample.Value;
             Audio.VolumeSample.Value = 0;
-            initial = Audio.AggregateVolume.Value;
         });
-        AddAssert("PCM follows master alone", () => initial > 0 && gain() == initial);
+        AddUntilStep("PCM follows inactive volume alone", () => initial > 0 && Math.Abs(gain() - initial * focus.Value) < 1e-6);
         AddStep("hold quick action", () =>
         {
             if (exit)
                 InputManager.PressKey(Key.ControlLeft);
             InputManager.PressKey(Key.Tilde);
         });
-        AddUntilStep("PCM follows hold progress", () => progress() is > 0 and < 1 && Math.Abs(gain() - initial * (1 - progress())) < 1e-6);
-        AddStep("cancel hold", () =>
+        AddUntilStep("hold fades inactive PCM", () => progress() is > 0.15 and < 1 && gain() > 0 && gain() < initial * focus.Value);
+        AddStep("regain focus and cancel hold", () =>
         {
+            focus.Value = 1;
             InputManager.ReleaseKey(Key.Tilde);
             if (exit)
                 InputManager.ReleaseKey(Key.ControlLeft);
         });
-        AddUntilStep("PCM fully restored", () => progress() == 0 && gain() == initial);
+        // The overlay updates after gameplay. Compare the submitted gain while cancellation
+        // holds the progress steady, before its return animation begins.
+        AddUntilStep("PCM follows hold progress", () => progress() is > 0 and < 1 && Math.Abs(gain() - initial * (1 - progress())) < 1e-6);
+        AddUntilStep("PCM fully restored", () => progress() == 0 && Math.Abs(gain() - initial) < 1e-6);
         AddStep("restore audio and hotkey settings", () =>
         {
+            Audio.RemoveAdjustment(AdjustableProperty.Volume, focus);
             Audio.VolumeSample.Value = effects;
             LocalConfig.SetValue(OsuSetting.HitsoundVolume, hitsounds);
             LocalConfig.SetValue(OsuSetting.UIHoldActivationDelay, holdDelay);

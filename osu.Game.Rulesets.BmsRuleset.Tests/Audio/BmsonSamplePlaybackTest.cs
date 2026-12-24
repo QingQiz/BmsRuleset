@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Mixing.Pcm;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Processing;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
@@ -93,7 +92,7 @@ public class BmsonSamplePlaybackTest
     private static BmsPcmPlaybackController controllerFor(BmsPcmAsset asset, BmsPcmVoiceMixer mixer, double rate,
                                                           IReadOnlyDictionary<int, BmsSampleDefinition> definitions)
     {
-        var controller = new BmsPcmPlaybackController(definitions, null, rate, null, new BindableDouble(1), () => 0, mixer);
+        var controller = new BmsPcmPlaybackController(definitions, null, rate, null, () => 1, () => 0, mixer);
         var resources = BmsPcmMaintenanceTest.Field<Dictionary<int, string>>(controller, "resolvedResources");
         var leases = BmsPcmMaintenanceTest.Field<Dictionary<int, BmsPcmAssetLease>>(controller, "leases");
         foreach (var (key, definition) in definitions)

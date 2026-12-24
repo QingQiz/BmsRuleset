@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Mixing.Pcm;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
 
@@ -111,7 +110,7 @@ public class BmsPcmMaintenanceTest
     internal static BmsPcmPlaybackController CreateController(int count)
     {
         var controller = new BmsPcmPlaybackController(Enumerable.Range(0, count).ToDictionary(key => key, _ => new BmsSampleDefinition("sample")), null, 1, null,
-            new BindableDouble(1), () => 0, new BmsPcmVoiceMixer());
+            () => 1, () => 0, new BmsPcmVoiceMixer());
         var leases = Field<Dictionary<int, BmsPcmAssetLease>>(controller, "leases");
         for (var i = 0; i < count; i++)
             leases.Add(i, new BmsPcmAssetLease(CreateAsset(), Task.CompletedTask, () => { }));

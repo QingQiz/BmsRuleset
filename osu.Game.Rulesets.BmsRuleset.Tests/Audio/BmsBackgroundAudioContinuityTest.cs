@@ -23,6 +23,7 @@ public class BmsBackgroundAudioContinuityTest
     private BmsPcmPlaybackController controller = null!;
     private BmsPcmVoiceMixer mixer = null!;
     private BmsSamplePlayback playback = null!;
+    private double gain;
     private BmsBackgroundAudioPlayer background = null!;
     private readonly BindableBool disabled = new();
     private readonly BindableBool paused = new();
@@ -35,9 +36,10 @@ public class BmsBackgroundAudioContinuityTest
         disabled.Value = paused.Value = false;
         clock = new TestClock(source);
         mixer = new BmsPcmVoiceMixer();
+        gain = 1;
         playback = new BmsSamplePlayback(new Dictionary<int, BmsSampleDefinition>());
         controller = new BmsPcmPlaybackController(Enumerable.Range(0, 2).ToDictionary(key => key, key => new BmsSampleDefinition($"sample-{key}")), null, 1, null,
-            playback.MasterVolume.Result, () => source.CurrentTime, mixer);
+            () => gain, () => source.CurrentTime, mixer);
         var leases = BmsPcmMaintenanceTest.Field<Dictionary<int, BmsPcmAssetLease>>(controller, "leases");
         var resources = BmsPcmMaintenanceTest.Field<Dictionary<int, string>>(controller, "resolvedResources");
         for (int key = 0; key < 2; key++)
@@ -48,7 +50,7 @@ public class BmsBackgroundAudioContinuityTest
         }
 
         // Drive the real controller and mixer synchronously so assertions measure PCM, not audio-thread timing.
-        var session = new BmsPcmPlaybackSession(new Dictionary<int, BmsSampleDefinition>(), null, 1, null, null!, () => source.CurrentTime, playback.MasterVolume.Result);
+        var session = new BmsPcmPlaybackSession(new Dictionary<int, BmsSampleDefinition>(), null, 1, null, null!, () => source.CurrentTime, () => gain);
         typeof(BmsPcmPlaybackSession).GetProperty(nameof(BmsPcmPlaybackSession.Controller), private_instance)!.SetValue(session, controller);
         typeof(BmsSamplePlayback).GetField("PlaybackSession", private_instance)!.SetValue(playback, session);
     }
@@ -65,15 +67,13 @@ public class BmsBackgroundAudioContinuityTest
     [Test]
     public void GameplayGainFadesAndRestoresActiveBackgroundAndKeysound()
     {
-        var gain = new BindableDouble(1);
-        playback.MasterVolume.AddSource(gain);
         createBackground([new BmsSampleEvent(0, 1, 100)]);
         advanceTo(0);
         controller.QueueLivePlay(0, 100);
         controller.SubmitLivePlayBatch();
         foreach (var volume in new[] { 1, 0.5, 0, 1 })
         {
-            gain.Value = volume;
+            gain = volume;
             controller.Update(source.CurrentTime);
             Assert.That(BmsPcmTestHelpers.RenderFrames(mixer, 441)[^1], Is.EqualTo(0.2 * volume).Within(1e-6));
             Assert.That(mixer.ActiveVoiceCount, Is.EqualTo(2));

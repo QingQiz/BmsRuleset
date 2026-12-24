@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Mixing;
-using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Mixing.Pcm;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Native;
 
@@ -23,7 +22,8 @@ internal sealed class BmsPcmPlaybackSession : IDisposable
     private readonly IEnumerable<BmsSampleUsage>? sampleUsages;
     private readonly AudioManager audioManager;
     private readonly Func<double> currentTime;
-    private readonly IBindable<double> aggregateVolume;
+    /// <summary>Gameplay or preview gain before global volume, with unity at 1.</summary>
+    private readonly Func<double> localGain;
 
     private BmsPcmVoiceMixer? pcmMixer;
     private BmsBassMixerBridge? pcmBridge;
@@ -36,7 +36,7 @@ internal sealed class BmsPcmPlaybackSession : IDisposable
         IEnumerable<BmsSampleUsage>? sampleUsages,
         AudioManager audioManager,
         Func<double> currentTime,
-        IBindable<double> aggregateVolume)
+        Func<double> localGain)
     {
         this.sampleDefinitions = sampleDefinitions;
         this.basePath = basePath;
@@ -44,7 +44,7 @@ internal sealed class BmsPcmPlaybackSession : IDisposable
         this.sampleUsages = sampleUsages;
         this.audioManager = audioManager;
         this.currentTime = currentTime;
-        this.aggregateVolume = aggregateVolume;
+        this.localGain = localGain;
     }
 
     internal bool IsInitialised => Controller?.IsInitialised == true;
@@ -71,7 +71,9 @@ internal sealed class BmsPcmPlaybackSession : IDisposable
             basePath,
             rate,
             sampleUsages,
-            aggregateVolume,
+            // Background binding can miss the final focus fade between copying and subscribing.
+            // Read both sources when submitting gain, outside the native render callback.
+            () => audioManager.AggregateVolume.Value * localGain(),
             currentTime,
             pcmMixer);
         Controller.Initialise(cancellationToken, chartTime, waitForInitialAssets, knownLengths);

@@ -48,7 +48,7 @@ public partial class BmsDrawableRuleset : DrawableRuleset<BmsHitObject>
                        ?? new BmsEngineChart((BmsBeatmap)Beatmap, GameplayProfile.FromMods(Mods));
         dependencies.CacheAs(compiled);
         audioController = createGameplayAudioController((BmsBeatmap)Beatmap, Mods, compiled);
-        audioController.SamplePlayback.MasterVolume.AddSource(Audio.AggregateVolume);
+        audioController.SamplePlayback.GameplayAudio = Audio;
         dependencies.CacheAs(audioController.SamplePlayback);
         return dependencies;
     }

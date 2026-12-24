@@ -87,15 +87,15 @@ internal static class BmsAudioTestAccess
         return playback == null ? 0 : getRequiredPropertyValue<int>(playback, "ActiveVoiceCount");
     }
 
-    internal static double GetPreviewOutputGain(BmsPreviewTrack track)
+    internal static float GetPlaybackOutputGain(BmsSamplePlayback playback)
     {
-        var playback = getPreviewPlayback(track);
-        if (playback == null)
-            return 0;
-
-        var masterGain = getRequiredFieldValue<object>(playback, "masterGain");
-        return getRequiredPropertyValue<double>(masterGain, "Value");
+        var session = getSession(playback);
+        return getOutputGain(session == null ? null : getOptionalPropertyValue<object>(session, "Controller"));
     }
+
+    internal static double GetPreviewOutputGain(BmsPreviewTrack track) => getOutputGain(getPreviewController(track));
+
+    private static float getOutputGain(object? controller) => controller == null ? 0 : getRequiredFieldValue<float>(controller, "lastMasterGain");
 
     internal static double GetRestoreFadeVolume(BmsPreviewTrack track) => getBindableDoubleValue(track, "restoreFadeVolume");
 

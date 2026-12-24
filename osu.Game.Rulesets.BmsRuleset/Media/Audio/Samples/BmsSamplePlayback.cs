@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
-using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 
 namespace osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
@@ -26,8 +25,8 @@ public partial class BmsSamplePlayback(
     private bool gameplayFrameOpen;
     private bool maintainedInFrame;
 
-    /// <summary>Combined master and gameplay gain for background samples and keysounds, with unity at 1.</summary>
-    internal readonly AggregateBindable<double> MasterVolume = new((a, b) => a * b, new BindableDouble(1));
+    /// <summary>Gameplay adjustments before hitsound volume. Standalone playback uses unity gain.</summary>
+    internal IAggregateAudioAdjustment? GameplayAudio { private get; set; }
 
     internal void BeginGameplayFrame()
     {
@@ -103,14 +102,10 @@ public partial class BmsSamplePlayback(
     }
 
     [BackgroundDependencyLoader]
-    private void load(CancellationToken? cancellationToken)
-    {
-        MasterVolume.AddSource(audioManager.AggregateVolume);
-        LoadSamples(cancellationToken ?? CancellationToken.None);
-    }
+    private void load(CancellationToken? cancellationToken) => LoadSamples(cancellationToken ?? CancellationToken.None);
 
     private protected BmsPcmPlaybackSession CreatePlaybackSession(IEnumerable<BmsSampleUsage>? usages)
-        => new(sampleDefinitions, basePath, rate, usages, audioManager, () => Time.Current, MasterVolume.Result);
+        => new(sampleDefinitions, basePath, rate, usages, audioManager, () => Time.Current, () => GameplayAudio?.AggregateVolume.Value ?? 1);
 
     internal virtual void LoadSamples(CancellationToken cancellationToken)
     {

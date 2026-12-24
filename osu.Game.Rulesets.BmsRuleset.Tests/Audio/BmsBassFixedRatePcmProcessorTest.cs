@@ -8,7 +8,6 @@ using System.Reflection;
 using System.Threading.Tasks;
 using ManagedBass;
 using NUnit.Framework;
-using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice.Audio;
 using osu.Game.Rulesets.BmsRuleset.IO.ResourceStore;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Mixing.Pcm;
@@ -124,7 +123,7 @@ public class BmsBassFixedRatePcmProcessorTest
             var chartTime = 6000d;
             var mixer = new BmsPcmVoiceMixer();
             using var playback = new BmsPcmPlaybackController(new Dictionary<int, BmsSampleDefinition> { [1] = new("key.wav") },
-                directory.FullName, 1, [new BmsSampleUsage(1, 1000)], new BindableDouble(1), () => chartTime, mixer);
+                directory.FullName, 1, [new BmsSampleUsage(1, 1000)], () => 1, () => chartTime, mixer);
             playback.Initialise(default, chartTime);
             Assert.That(playback.PreparedSampleKeys, Is.Empty);
 
@@ -251,7 +250,7 @@ public class BmsBassFixedRatePcmProcessorTest
             Assert.That(calls, Is.EqualTo(2), "Sample aliases and repeated attempts share one query per resource.");
             var (playbackUsages, offsets, knownLengths) = plan.Complete(resources.ToDictionary(pair => pair.Key, pair => durations[pair.Value]));
             using var controller = new BmsPcmPlaybackController(definitions, directory, rate, playbackUsages,
-                new BindableDouble(1), () => chartTime, new BmsPcmVoiceMixer());
+                () => 1, () => chartTime, new BmsPcmVoiceMixer());
             controller.Initialise(default, chartTime, knownLengths: knownLengths);
             await controller.WaitForPreparedSamplesAsync(default, offsets);
             Assert.That(controller.PreparedSampleKeys, Is.EquivalentTo((ushort[])[1, 3, 4]));

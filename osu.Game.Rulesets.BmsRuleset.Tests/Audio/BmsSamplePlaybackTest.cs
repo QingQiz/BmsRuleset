@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Bindables;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
 using osu.Game.Rulesets.BmsRuleset.Beatmaps;
@@ -99,6 +102,32 @@ public partial class BmsSamplePlaybackTest : TestScene
             engine.ProcessFrame(new BmsFrameContext(manualClock.CurrentTime, 1), 0);
             playback.SubmitLivePlayBatch();
         }
+    }
+
+    [Test]
+    public void FirstUpdatePicksUpFocusChangeAfterBackgroundLoad()
+    {
+        var focus = new BindableDouble(0.35);
+        var initial = 0d;
+        AddStep("load PCM while inactive", () =>
+        {
+            var audio = Dependencies.Get<AudioManager>();
+            initial = audio.AggregateVolume.Value;
+            audio.AddAdjustment(AdjustableProperty.Volume, focus);
+            createWav("focus.wav", 1);
+            var samples = new Dictionary<int, BmsSampleDefinition> { [1] = new("focus.wav") };
+            LoadComponentAsync(new BmsSamplePlayback(samples, tempDir), loaded =>
+            {
+                // Complete the focus fade before the prepared session gets its first update.
+                Assert.That(BmsAudioTestAccess.GetPlaybackOutputGain(loaded), Is.EqualTo(initial * focus.Value).Within(1e-6));
+                focus.Value = 1;
+                Add(playback = loaded);
+            });
+        });
+        AddUntilStep("playback attached", () => playback?.Parent != null && playback.IsLoaded);
+        AddAssert("current gain without another volume event", () => initial > 0 && Math.Abs(BmsAudioTestAccess.GetPlaybackOutputGain(playback) - initial) < 1e-6);
+        AddStep("remove focus fade", () => Dependencies.Get<AudioManager>().RemoveAdjustment(AdjustableProperty.Volume, focus));
+        addCleanupSteps();
     }
 
     [Test]

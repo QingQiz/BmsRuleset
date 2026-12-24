@@ -6,7 +6,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using osu.Framework.Bindables;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Practice.Audio;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Mixing.Pcm;
 using osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
@@ -51,7 +50,7 @@ public class BmsPracticeAudioPreparationTest
         var chartTime = 1000d;
         var mixer = new BmsPcmVoiceMixer();
         using var controller = new BmsPcmPlaybackController(new Dictionary<int, BmsSampleDefinition>(), null, rate,
-            [new BmsSampleUsage(1, 0, ResumeAfterSeek: true)], new BindableDouble(1), () => chartTime, mixer);
+            [new BmsSampleUsage(1, 0, ResumeAfterSeek: true)], () => 1, () => chartTime, mixer);
         var asset = new BmsPcmAsset(44100, 2);
         asset.SetOriginalDuration(2000);
         publish(8192);
@@ -75,7 +74,7 @@ public class BmsPracticeAudioPreparationTest
         var chartTime = 1000d;
         var mixer = new BmsPcmVoiceMixer();
         using var controller = new BmsPcmPlaybackController(new Dictionary<int, BmsSampleDefinition>(), null, 1,
-            null, new BindableDouble(1), () => chartTime, mixer);
+            null, () => 1, () => chartTime, mixer);
         var asset = new BmsPcmAsset(44100, 2);
         asset.SetOriginalDuration(2000);
         asset.Publish(new BmsPcmChunk(0, 8192, new float[16384]));
@@ -99,7 +98,7 @@ public class BmsPracticeAudioPreparationTest
     public async Task PreparationCanBeCancelledWhileWaitingForTheSeekBuffer()
     {
         using var controller = new BmsPcmPlaybackController(new Dictionary<int, BmsSampleDefinition>(), null, 1,
-            [new BmsSampleUsage(1, 0, ResumeAfterSeek: true)], new BindableDouble(1), () => 1000, new BmsPcmVoiceMixer());
+            [new BmsSampleUsage(1, 0, ResumeAfterSeek: true)], () => 1, () => 1000, new BmsPcmVoiceMixer());
         var asset = new BmsPcmAsset(44100, 2);
         asset.Publish(new BmsPcmChunk(0, 8192, new float[16384]));
         asset.MarkReady();
