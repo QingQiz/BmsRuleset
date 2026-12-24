@@ -1,11 +1,9 @@
 using System;
 using osu.Framework.Allocation;
-using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
-using osu.Game.Database;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play.HUD;
 using osuTK;
@@ -14,14 +12,15 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 
 internal partial class BmsResultModDisplay : CompositeDrawable
 {
-    private readonly ScoreInfo score;
+    [Resolved]
+    private BmsResultLayout? layout { get; set; }
+
     private readonly StarRatingDisplay? stars;
     private readonly FillFlowContainer flow;
     private readonly BmsResultProfileSelector? selector;
 
     internal BmsResultModDisplay(ScoreInfo score, bool showStarRating = true, BmsResultProfileSelector? selector = null)
     {
-        this.score = score;
         this.selector = selector;
         RelativeSizeAxes = Axes.Both;
         AddInternal(flow = new FillFlowContainer
@@ -92,11 +91,10 @@ internal partial class BmsResultModDisplay : CompositeDrawable
             selector.X = (width + gap) / 2;
     }
 
-    [BackgroundDependencyLoader]
-    private void load(RealmAccess realm, BeatmapDifficultyCache difficultyCache)
+    protected override void LoadComplete()
     {
-        // Local beatmaps can use mod-adjusted difficulty; remote scores retain their supplied star rating.
-        if (stars != null && realm.Run(database => database.Find<BeatmapInfo>(score.BeatmapInfo!.ID)) != null)
-            stars.Current.Value = difficultyCache.GetDifficultyAsync(score.BeatmapInfo!, score.Ruleset, score.Mods).GetResultSafely() ?? stars.Current.Value;
+        base.LoadComplete();
+        if (stars != null && layout != null)
+            stars.Current.BindTarget = layout.Difficulty;
     }
 }

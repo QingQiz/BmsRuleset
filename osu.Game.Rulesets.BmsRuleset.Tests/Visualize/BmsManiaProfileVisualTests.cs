@@ -479,7 +479,7 @@ public partial class TestSceneBmsResultScreenStatistics
             second.TotalScoreWithoutMods = second.TotalScore = 600000;
             var scores = new[] { first, second };
             summary = BmsScoreAggregation.CreateScore(scores, first.BeatmapInfo!, first.Mods, true);
-            Child = overview = new BmsResultOverview(summary, new Container(), plays: scores);
+            Child = overview = new BmsResultOverview(summary, () => new Container(), plays: scores);
         });
         AddUntilStep("overview loaded", () => overview.IsLoaded);
         AddAssert("summary uses both maxima", progress, () => Is.EqualTo(0.7));

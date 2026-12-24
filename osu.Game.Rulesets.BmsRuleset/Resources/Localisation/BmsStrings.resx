@@ -193,11 +193,6 @@
   <data name="note" xml:space="preserve"><value>note</value></data>
   <data name="long_note" xml:space="preserve"><value>ln</value></data>
   <data name="mine" xml:space="preserve"><value>mine</value></data>
-  <data name="poor" xml:space="preserve"><value>Poor</value></data>
-  <data name="bad" xml:space="preserve"><value>Bad</value></data>
-  <data name="good" xml:space="preserve"><value>Good</value></data>
-  <data name="great" xml:space="preserve"><value>Great</value></data>
-  <data name="perfect" xml:space="preserve"><value>Perfect</value></data>
   <data name="difficulty_table_already_imported" xml:space="preserve"><value>Difficulty table already imported: {0}</value></data>
   <data name="loaded_table" xml:space="preserve"><value>Loaded table: {0} ({1} charts)</value></data>
   <data name="failed_to_load_table" xml:space="preserve"><value>Failed to load difficulty table from: {0}</value></data>
@@ -713,6 +708,8 @@ Click to open the BMS log for the complete list and error details.</value>
   <data name="gauge_name_exhardclass" xml:space="preserve">
     <value>ExHard Class</value>
   </data>
+  <data name="result_beatmap" xml:space="preserve"><value>Beatmap information</value></data>
+  <data name="result_rating" xml:space="preserve"><value>Rank and mods</value></data>
   <data name="result_score" xml:space="preserve">
     <value>SCORE</value>
   </data>

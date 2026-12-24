@@ -57,10 +57,12 @@ public sealed partial class BmsGaugeHistoryGraph : CompositeDrawable, IBmsResult
     [BackgroundDependencyLoader]
     private void load() => rebuild();
 
-    internal void SetData(IReadOnlyList<GaugeSeries> newSeries, IReadOnlyList<float> boundaries)
+    Drawable IBmsResultStatistic.CreateCopy() => new BmsGaugeHistoryGraph(series, stageBoundaries);
+
+    void IBmsResultStatistic.SetData(BmsResultStatisticsData data)
     {
-        series = newSeries;
-        stageBoundaries = boundaries;
+        series = data.Gauges;
+        stageBoundaries = data.StageBoundaries;
         if (LoadState >= LoadState.Ready)
             rebuild();
     }

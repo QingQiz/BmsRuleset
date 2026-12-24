@@ -105,7 +105,12 @@ internal static class BmsReplaySimulation
         if (target != null)
             mods.Add(target.CreateInstance());
 
-        var score = new ScoreInfo(source.BeatmapInfo, source.Ruleset) { Mods = [.. GameplayProfile.ResolveModConflicts(mods)] };
+        var score = new ScoreInfo(source.BeatmapInfo, source.Ruleset)
+        {
+            User = source.User,
+            Date = source.Date,
+            Mods = [.. GameplayProfile.ResolveModConflicts(mods)],
+        };
         var beatmap = (BmsBeatmap)workingBeatmap.GetPlayableBeatmap(score.Ruleset, score.Mods, cancellationToken);
         if (beatmap.HitObjects.Count == 0)
             throw new InvalidOperationException("The selected profile removed all playable objects.");

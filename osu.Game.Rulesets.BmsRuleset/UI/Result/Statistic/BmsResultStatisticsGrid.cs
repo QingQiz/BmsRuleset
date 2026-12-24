@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -16,6 +16,8 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 
 internal interface IBmsResultStatistic
 {
+    void SetData(BmsResultStatisticsData data);
+    Drawable CreateCopy();
     void FitSummaryToHeight(float height);
 }
 
@@ -23,30 +25,32 @@ internal partial class BmsResultStatisticsGrid : CompositeDrawable
 {
     private const float vertical_padding = 8;
     private const float heading_spacing = 4;
-    private readonly StatisticCell[] cells;
-    private readonly BmsGaugeHistoryGraph gauge;
-    private readonly BmsTimelineStatistic timeline;
-    private readonly BmsHitScatterStatistic scatter;
-    private readonly BmsHitOffsetStatistic offset;
+    private readonly StatisticSlot gauge;
+    private readonly StatisticSlot timeline;
+    private readonly StatisticSlot scatter;
+    private readonly StatisticSlot offset;
+    private readonly OsuScrollContainer scroll;
+
+    [Resolved]
+    private BmsResultLayout? layout { get; set; }
+
+    private float plotScale => Math.Clamp(MathF.Sqrt(DrawHeight / 450), 0.9f, 1.35f);
 
     internal BmsResultStatisticsGrid(GameplayProfile profile, BmsResultStatisticsData? data = null)
     {
         RelativeSizeAxes = Axes.Both;
-        gauge = new BmsGaugeHistoryGraph(data?.Gauges ?? [], data?.StageBoundaries ?? []);
-        timeline = new BmsTimelineStatistic(data?.Timeline ?? BmsTimelineStatistic.CreateData(profile, new BmsBeatmap(), [], []));
-        scatter = new BmsHitScatterStatistic(data?.Scatter ?? new(BmsHitScatterStatistic.FromSortedPoints([], 0), []), profile);
-        offset = new BmsHitOffsetStatistic(data?.Offset ?? BmsHitOffsetStatistic.CreateStatistics([], []), profile);
-        cells =
-        [
-            new StatisticCell(this, BmsStrings.GaugeHistory, gauge, gauge.EndingValue),
-            new StatisticCell(this, BmsStrings.Timeline, timeline),
-            new StatisticCell(this, BmsStrings.HitScatter, scatter, scatter.TimingFilter),
-            new StatisticCell(this, BmsStrings.HitOffset, offset, offset.TimingFilter),
-        ];
+        gauge = new(this, typeof(BmsResultGauge), BmsStrings.GaugeHistory,
+            new BmsGaugeHistoryGraph(data?.Gauges ?? [], data?.StageBoundaries ?? []));
+        timeline = new(this, typeof(BmsResultTimeline), BmsStrings.Timeline,
+            new BmsTimelineStatistic(data?.Timeline ?? BmsTimelineStatistic.CreateData(profile, new BmsBeatmap(), [], [])));
+        scatter = new(this, typeof(BmsResultScatter), BmsStrings.HitScatter,
+            new BmsHitScatterStatistic(data?.Scatter ?? new(BmsHitScatterStatistic.FromSortedPoints([], 0), []), profile));
+        offset = new(this, typeof(BmsResultOffset), BmsStrings.HitOffset,
+            new BmsHitOffsetStatistic(data?.Offset ?? BmsHitOffsetStatistic.CreateStatistics([], []), profile));
 
         // Let the scrollbar use the cards' right padding. Reserving extra width on overflow
         // can wrap a legend and repeatedly toggle the scrollbar during a scale change.
-        InternalChild = new OsuScrollContainer
+        InternalChild = scroll = new OsuScrollContainer
         {
             RelativeSizeAxes = Axes.Both,
             Masking = true,
@@ -62,9 +66,10 @@ internal partial class BmsResultStatisticsGrid : CompositeDrawable
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
                         RowDimensions = [new Dimension(GridSizeMode.AutoSize)],
-                        Content = new[] { cells.Take(2).Cast<Drawable>().ToArray() },
+                        Content = new Drawable[][] { [gauge, timeline] },
                     },
-                    .. cells.Skip(2),
+                    scatter,
+                    offset,
                 ],
             },
         };
@@ -72,10 +77,10 @@ internal partial class BmsResultStatisticsGrid : CompositeDrawable
 
     internal void SetData(BmsResultStatisticsData data)
     {
-        gauge.SetData(data.Gauges, data.StageBoundaries);
-        timeline.SetData(data.Timeline);
-        scatter.SetData(data.Scatter);
-        offset.SetData(data.Offset);
+        gauge.SetData(data);
+        timeline.SetData(data);
+        scatter.SetData(data);
+        offset.SetData(data);
     }
 
     internal static IEnumerable<Box> CreateStageDividers(IReadOnlyList<float> boundaries, float alpha = 0.18f)
@@ -108,28 +113,102 @@ internal partial class BmsResultStatisticsGrid : CompositeDrawable
         base.UpdateAfterChildren();
 
         // Allow the plots to shrink faster than their legends and axes when vertical space is tight.
-        var plotScale = Math.Clamp(MathF.Sqrt(DrawHeight / 450), 0.9f, 1.35f);
-        var offsetHeight = Math.Max(cells[3].HeadingHeight + 66 * plotScale, DrawHeight * 0.22f);
+        var scale = plotScale;
+        var offsetHeight = Math.Max(offset.Cell.HeadingHeight + 66 * scale, DrawHeight * 0.22f);
         var remainingHeight = DrawHeight - offsetHeight;
         var firstRowHeight = remainingHeight * 0.52f;
-        cells[0].FitSummaryToHeight(firstRowHeight, plotScale);
-        cells[1].FitSummaryToHeight(firstRowHeight, plotScale);
-        cells[2].FitSummaryToHeight(remainingHeight - firstRowHeight, plotScale);
-        cells[3].FitSummaryToHeight(offsetHeight, plotScale);
+        var half = DrawWidth / 2;
+        scroll.Alpha = layout?.IsCustom == true ? 0 : 1;
+        gauge.Arrange(Vector2.Zero, new Vector2(half, firstRowHeight), scale);
+        timeline.Arrange(new Vector2(half, 0), new Vector2(half, firstRowHeight), scale);
+        scatter.Arrange(new Vector2(0, firstRowHeight), new Vector2(DrawWidth, remainingHeight - firstRowHeight), scale);
+        offset.Arrange(new Vector2(0, remainingHeight), new Vector2(DrawWidth, offsetHeight), scale);
     }
 
-    private partial class StatisticCell : BmsResultSection
+    // The original column scrolls as a unit. In a custom layout each slot moves its live
+    // cell to an independent viewport so expanding a chart cannot displace its neighbours.
+    private sealed partial class StatisticSlot : Container
     {
+        private readonly BmsResultStatisticsGrid column;
+        private readonly Type cardType;
+        private readonly LocalisableString title;
+        internal readonly StatisticCell Cell;
+        private OsuScrollContainer? viewport;
+        private Func<Drawable> createCopy;
+
+        internal StatisticSlot(BmsResultStatisticsGrid column, Type cardType, LocalisableString title, Drawable graph)
+        {
+            this.column = column;
+            this.cardType = cardType;
+            this.title = title;
+            RelativeSizeAxes = Axes.X;
+            AutoSizeAxes = Axes.Y;
+            Child = Cell = new StatisticCell(column, title, graph);
+            createCopy = createViewport;
+        }
+
+        internal void SetData(BmsResultStatisticsData data)
+        {
+            Cell.Graph.SetData(data);
+            createCopy = createViewport;
+        }
+
+        // A new factory invalidates existing previews when a late replay fills the original graph.
+        private Drawable createViewport()
+        {
+            var cell = new StatisticCell(column, title, Cell.Graph.CreateCopy());
+            var copy = new OsuScrollContainer { RelativeSizeAxes = Axes.Both, Masking = true, Child = cell };
+            copy.OnUpdate += v => cell.FitSummaryToHeight(v.DrawHeight, column.plotScale);
+            return copy;
+        }
+
+        internal void Arrange(Vector2 topLeft, Vector2 size, float scale)
+        {
+            if (column.layout?.IsCustom == true)
+            {
+                if (viewport == null)
+                {
+                    Remove(Cell, false);
+                    column.AddInternal(viewport = new OsuScrollContainer { Masking = true, Child = Cell });
+                }
+
+                column.layout.Arrange(cardType, viewport, createCopy, topLeft, size);
+                Cell.FitSummaryToHeight(viewport.DrawHeight, scale);
+                return;
+            }
+
+            if (viewport != null)
+            {
+                viewport.Remove(Cell, false);
+                column.RemoveInternal(viewport, true);
+                viewport = null;
+                Add(Cell);
+            }
+
+            Cell.FitSummaryToHeight(size.Y, scale);
+            column.layout?.Arrange(cardType, Cell, createCopy);
+        }
+    }
+
+    private sealed partial class StatisticCell : BmsResultSection
+    {
+        internal IBmsResultStatistic Graph => (IBmsResultStatistic)statistic;
         private readonly Drawable statistic;
         private readonly Drawable heading;
 
-        internal StatisticCell(BmsResultStatisticsGrid column, LocalisableString name, Drawable statistic, Drawable? controls = null)
+        internal StatisticCell(BmsResultStatisticsGrid column, LocalisableString title, Drawable graph)
             : base(column)
         {
-            this.statistic = statistic;
+            statistic = graph;
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
-            heading = CreateHeading(name, controls);
+            heading = CreateHeading(title, graph switch
+            {
+                BmsGaugeHistoryGraph gauge => gauge.EndingValue,
+                BmsHitScatterStatistic scatter => scatter.TimingFilter,
+                BmsHitOffsetStatistic offset => offset.TimingFilter,
+                _ => null,
+            });
 
             Children =
             [
@@ -159,7 +238,7 @@ internal partial class BmsResultStatisticsGrid : CompositeDrawable
             statistic.Width = 1 / scale;
             var available = Math.Max(0, height - HeadingHeight) / scale;
             // Only the overall plots share the viewport budget; expanded key rows remain scrollable.
-            ((IBmsResultStatistic)statistic).FitSummaryToHeight(available);
+            Graph.FitSummaryToHeight(available);
         }
     }
 }

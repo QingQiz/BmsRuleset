@@ -64,9 +64,11 @@ public sealed partial class BmsHitOffsetStatistic : CompositeDrawable, IBmsResul
         rebuild();
     }
 
-    internal void SetData(HitOffsetStatistics data)
+    Drawable IBmsResultStatistic.CreateCopy() => new BmsHitOffsetStatistic(statistics, profile);
+
+    void IBmsResultStatistic.SetData(BmsResultStatisticsData data)
     {
-        statistics = data;
+        statistics = data.Offset;
         if (LoadState >= LoadState.Ready)
             rebuild();
     }

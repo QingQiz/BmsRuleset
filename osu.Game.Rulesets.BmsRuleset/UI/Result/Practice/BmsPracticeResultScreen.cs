@@ -14,7 +14,7 @@ internal abstract partial class BmsPracticeResultScreen : BmsResultsScreen
     private OsuColour colours { get; set; } = null!;
 
     protected BmsPracticeResultScreen()
-        : base(null)
+        : base(null, BmsResultScene.Practice)
     {
         AllowWatchingReplay = false;
     }

@@ -796,7 +796,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             first = fullCombo(100);
             var scores = new[] { first, fullCombo(secondLength) };
             aggregate = BmsScoreAggregation.CreateScore(scores, first.BeatmapInfo!, first.Mods, true);
-            Child = overview = new BmsResultOverview(aggregate, new Container(), plays: scores);
+            Child = overview = new BmsResultOverview(aggregate, () => new Container(), plays: scores);
         });
         AddUntilStep("full combo and total EX score", () =>
             showsFullCombo(secondLength) && overview.ChildrenOfType<BmsResultTextGroup>().Single(group => group.Name == "Score value")
@@ -811,7 +811,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             older.MaximumStatistics.Clear();
             var scores = new[] { first, older };
             aggregate = BmsScoreAggregation.CreateScore(scores, first.BeatmapInfo!, first.Mods, true);
-            Child = overview = new BmsResultOverview(aggregate, new Container(), plays: scores);
+            Child = overview = new BmsResultOverview(aggregate, () => new Container(), plays: scores);
         });
         AddAssert("earned EX points remain without a partial maximum", () => overview.ChildrenOfType<BmsResultTextGroup>()
             .Single(group => group.Name == "Score value").ChildrenOfType<SpriteText>().Single().Text.Equals(BmsStrings.ResultNumber((100 + secondLength) * 2)));

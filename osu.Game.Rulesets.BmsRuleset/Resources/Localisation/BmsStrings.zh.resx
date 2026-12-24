@@ -193,11 +193,6 @@
   <data name="note" xml:space="preserve"><value>单键</value></data>
   <data name="long_note" xml:space="preserve"><value>长按</value></data>
   <data name="mine" xml:space="preserve"><value>地雷</value></data>
-  <data name="poor" xml:space="preserve"><value>POOR</value></data>
-  <data name="bad" xml:space="preserve"><value>BAD</value></data>
-  <data name="good" xml:space="preserve"><value>GOOD</value></data>
-  <data name="great" xml:space="preserve"><value>GREAT</value></data>
-  <data name="perfect" xml:space="preserve"><value>PGREAT</value></data>
   <data name="difficulty_table_already_imported" xml:space="preserve"><value>难度表已导入：{0}</value></data>
   <data name="loaded_table" xml:space="preserve"><value>已载入难度表：{0}（{1} 张谱面）</value></data>
   <data name="failed_to_load_table" xml:space="preserve"><value>无法从以下位置载入难度表：{0}</value></data>
@@ -713,6 +708,8 @@
   <data name="gauge_name_exhardclass" xml:space="preserve">
     <value>ExHard Class</value>
   </data>
+  <data name="result_beatmap" xml:space="preserve"><value>谱面信息</value></data>
+  <data name="result_rating" xml:space="preserve"><value>评级与模组</value></data>
   <data name="result_score" xml:space="preserve">
     <value>分数</value>
   </data>

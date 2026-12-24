@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -22,13 +23,16 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Course;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Mods.Gauge;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring.Gauge;
+using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.Icons;
+using osu.Game.Rulesets.BmsRuleset.UI.Result;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Ranking.Expanded.Statistics;
+using osu.Game.Skinning;
 using osu.Game.Tests.Visual;
 using osuTK;
 using osuTK.Graphics;
@@ -255,6 +259,65 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         AddStep($"leave {name}", () => InputManager.MoveMouseTo(new Vector2(-100)));
         AddUntilStep($"{name} restores native appearance", () =>
             Math.Abs(getButton().DrawWidth - restingWidth) < 0.05f && getButton().IconLayer.Colour == backgroundColour);
+    }
+
+    [Test]
+    public void TestCourseLayoutSeparateFromSoloResults()
+    {
+        BmsCourseResultsScreen screen = null!;
+        BmsResultLayout layout = null!;
+        SkinManager skins = null!;
+        var session = createAbortedSession();
+        var headerPosition = Vector2.Zero;
+        IScoreInfo summary = null!;
+        IScoreInfo displayedScore() => layout.Dependencies.Get<IBindable<IScoreInfo>>().Value;
+        bool copyShows(IScoreInfo score) => layout.Components.OfType<BmsResultScore>().Last().ChildrenOfType<OsuSpriteText>()
+            .Any(t => t.Text.Equals(BmsStrings.ResultPercentage(score.Accuracy)));
+
+        AddStep("open course with customised solo layout", () =>
+        {
+            skins = Dependencies.Get<SkinManager>();
+            skins.EnsureMutableSkin();
+            var group = new SkinLayoutInfo();
+            using var timing = new BmsResultTiming { X = 43 };
+            group.Update(session.Stages[0].Score!.Ruleset, [timing.CreateSerialisedInfo()]);
+            skins.CurrentSkin.Value.LayoutInfos[GlobalSkinnableContainers.Results] = group;
+            Stack.Push(screen = new BmsCourseResultsScreen(session, recordResult: false));
+        });
+        AddUntilStep("default course layout", () => screen.IsLoaded
+            && (layout = screen.ChildrenOfType<BmsResultLayout>().Single()).ComponentsLoaded
+            && layout.Components.Count == 8 && TestSceneBmsResultScreenStatistics.ChartsFitViewport(screen));
+        AddStep("move and save stage list", () =>
+        {
+            summary = displayedScore();
+            layout.Add(new BmsResultScore { Position = new Vector2(20) });
+            var header = layout.Components.OfType<BmsResultHeader>().Single();
+            headerPosition = header.Position += new Vector2(10, 4);
+            var skin = skins.CurrentSkin.Value;
+            skin.UpdateDrawableTarget(layout);
+            var layouts = skin.LayoutInfos[GlobalSkinnableContainers.Results].DrawableInfo;
+            Assert.That(layouts[Constant.SHORT_NAME].Single().Position.X, Is.EqualTo(43));
+            var offset = layouts[layout.Lookup.Ruleset!.ShortName].Single(i => i.Type == typeof(BmsResultHeader)).Position;
+            Assert.That(Vector2.Distance(offset, new Vector2(10, 4)), Is.LessThan(0.01f));
+            layout.Reload();
+        });
+        AddUntilStep("custom course layout restored", () => layout.IsCustom && copyShows(summary)
+            && layout.Components.OfType<BmsResultHeader>().Single().Position == headerPosition);
+        AddStep("select a stage", () => clickCourseStage("Course stage 1 result"));
+        AddUntilStep("stage displayed in same layout", () => screen.SelectedScore.Value == session.Stages[0].Score
+            && ReferenceEquals(displayedScore(), session.Stages[0].Score)
+            && copyShows(session.Stages[0].Score!)
+            && layout.Components.OfType<BmsResultHeader>().Single().Position == headerPosition);
+        AddStep("return to course summary", () => clickCourseStage("Course stage 1 result"));
+        AddUntilStep("skin displays summary again", () => screen.SelectedScore.Value == null && ReferenceEquals(displayedScore(), summary)
+            && copyShows(summary));
+        AddStep("reset course only", () =>
+        {
+            var skin = skins.CurrentSkin.Value;
+            skin.ResetDrawableTarget(layout);
+            Assert.That(skin.LayoutInfos[GlobalSkinnableContainers.Results].DrawableInfo.Keys, Is.EquivalentTo(new[] { Constant.SHORT_NAME }));
+            skins.CurrentSkinInfo.SetDefault();
+        });
     }
 
     [Test]
@@ -537,6 +600,7 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         AddUntilStep("stage statistics expanded", () => screen.ChildrenOfType<BmsStatisticsPanel>().Single().State.Value == Visibility.Visible);
 
         AddAssert("result uses score copy", () => screen.Score, () => Is.Not.SameAs(sourceScore));
+        AddAssert("stage uses solo layout", () => screen.ChildrenOfType<BmsResultLayout>().Single().Scene, () => Is.EqualTo(BmsResultScene.Solo));
         AddAssert("watch replay disabled", () => screen.AllowWatchingReplay, () => Is.False);
         AddAssert("retry disabled", () => screen.AllowRetry, () => Is.False);
         AddAssert("no retry action", () => screen.ChildrenOfType<RetryButton>(), () => Is.Empty);

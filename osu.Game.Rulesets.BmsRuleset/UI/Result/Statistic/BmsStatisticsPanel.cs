@@ -48,6 +48,9 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
     [Resolved]
     private ScoreManager scores { get; set; } = null!;
 
+    [Resolved]
+    private BmsResultLayout? resultLayout { get; set; }
+
     internal BmsStatisticsPanel(bool showOverview = true, bool allowSimulation = false)
     {
         this.allowSimulation = allowSimulation;
@@ -129,6 +132,7 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
                     }
 
                     AddInternal(preview = loaded);
+                    resultLayout?.SetScore(score);
                 }, token);
             });
         }
@@ -154,6 +158,8 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
         RemoveInternal(preview, true);
         preview = null;
         original.Show();
+        if (Score.Value is { } saved)
+            resultLayout?.SetScore(saved);
         profileSelector!.SetReady();
     }
 

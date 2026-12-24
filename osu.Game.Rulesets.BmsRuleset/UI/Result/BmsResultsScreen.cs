@@ -57,6 +57,9 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
 
     protected BmsStatisticsPanel StatisticsPanel { get; private set; } = null!;
 
+    [Cached]
+    internal readonly BmsResultLayout ResultLayout;
+
     [Resolved]
     private Player? player { get; set; }
 
@@ -71,8 +74,9 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
     private PoolableSkinnableSample? rankApplauseSound;
     private bool skipExitTransition;
 
-    internal BmsResultsScreen(ScoreInfo? score)
+    internal BmsResultsScreen(ScoreInfo? score, BmsResultScene scene = BmsResultScene.Solo)
     {
+        ResultLayout = new BmsResultLayout(scene);
         Score = score;
         SelectedScore.Value = score;
         FooterContent.Value = ScreenFooterContent.None;
@@ -105,11 +109,30 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
                 },
             ],
         };
+
+        SelectedScore.BindValueChanged(change =>
+        {
+            if (change.NewValue is { } selected)
+                ShowLayout(selected);
+            else
+                ResultLayout.Hide();
+        }, true);
+    }
+
+    // Native results components read the score during loading. Practice has no score until
+    // the first attempt ends, and a course summary has its own aggregate instead of a selection.
+    protected void ShowLayout(ScoreInfo score)
+    {
+        ResultLayout.SetScore(score);
+        if (ResultLayout.Parent == null)
+            ResultsContent.AddRange([ResultLayout, ResultLayout.Layers]);
+        ResultLayout.Show();
     }
 
     protected override void Update()
     {
         base.Update();
+        ResultLayout.BeginFrame();
 
         // Follow 40% of the host zoom so the summary still fits at high scales. The live viewport
         // keeps cards and popovers in sync during the host's scale animation.

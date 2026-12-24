@@ -506,9 +506,11 @@ public sealed partial class BmsHitScatterStatistic : CompositeDrawable, IBmsResu
         rebuild();
     }
 
-    internal void SetData(HitScatterStatistics data)
+    Drawable IBmsResultStatistic.CreateCopy() => new BmsHitScatterStatistic(statistics, profile);
+
+    void IBmsResultStatistic.SetData(BmsResultStatisticsData data)
     {
-        statistics = data;
+        statistics = data.Scatter;
         if (LoadState >= LoadState.Ready)
             rebuild();
     }

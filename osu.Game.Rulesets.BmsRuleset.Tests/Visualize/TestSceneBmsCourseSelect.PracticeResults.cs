@@ -4,6 +4,8 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
@@ -128,6 +130,7 @@ public partial class TestSceneBmsCourseSelect
         RealPracticeRoot root = null!;
         BmsPracticeResultsScreen results = null!;
         ScoreInfo aggregate = null!;
+        IScoreInfo displayedScore() => results.ResultLayout.Dependencies.Get<IBindable<IScoreInfo>>().Value;
         BmsPracticeOverviewHeader header = null!;
 
         void clickAttempt(int index)
@@ -177,6 +180,7 @@ public partial class TestSceneBmsCourseSelect
             results = (BmsPracticeResultsScreen)Stack.CurrentScreen;
             aggregate = results.SelectedScore.Value!;
             header = results.ChildrenOfType<BmsPracticeOverviewHeader>().Single();
+            Assert.That(results.ChildrenOfType<BmsResultLayout>().Single().Scene, Is.EqualTo(BmsResultScene.Practice));
             Assert.That(session.AttemptResults, Has.Count.EqualTo(2));
             Assert.That(results.ChildrenOfType<BmsPracticeAttemptCard>().Count(), Is.EqualTo(2));
         });
@@ -186,6 +190,7 @@ public partial class TestSceneBmsCourseSelect
             AddStep($"click round {index + 1}", () => clickAttempt(attemptIndex));
             AddUntilStep($"round {index + 1} score and full statistics loaded", () =>
                 ReferenceEquals(results.SelectedScore.Value, session.AttemptResults[attemptIndex].Score)
+                && ReferenceEquals(displayedScore(), session.AttemptResults[attemptIndex].Score)
                 && results.ChildrenOfType<BmsHitScatterStatistic>().Single().ChildrenOfType<OsuSpriteText>()
                     .Any(text => text.Text.Equals(BmsStrings.HitCount(session.AttemptResults[attemptIndex].Statistics.Scatter.Overall.Points.Count))));
             AddAssert($"round {index + 1} is highlighted and fits", () =>
@@ -200,10 +205,15 @@ public partial class TestSceneBmsCourseSelect
                 AddStep("summary heading returns to the aggregate", () => results.ChildrenOfType<OsuClickableContainer>()
                     .Single(container => container.Name == "Practice aggregate selector").TriggerClick());
             AddUntilStep("aggregate restored without leaving the screen", () => Stack.CurrentScreen == results
+                && ReferenceEquals(displayedScore(), aggregate)
                 && ReferenceEquals(results.SelectedScore.Value, aggregate) && results.ChildrenOfType<BmsPracticeAttemptCard>().All(card => !card.IsSelected));
         }
+        BmsResultScatter copy = null!;
+        AddStep("duplicate scatter chart", () => results.ResultLayout.Add(copy = new BmsResultScatter { Position = new Vector2(20) }));
+        AddUntilStep("aggregate scatter displayed twice", () => copy.ChildrenOfType<BmsHitScatterStatistic>().Any());
         AddStep("select the second round again", () => clickAttempt(1));
-        AddUntilStep("second round selected again", () => ReferenceEquals(results.SelectedScore.Value, session.AttemptResults[1].Score));
+        AddUntilStep("second round selected again", () => ReferenceEquals(results.SelectedScore.Value, session.AttemptResults[1].Score)
+            && copy.ChildrenOfType<OsuSpriteText>().Any(text => text.Text.Equals(BmsStrings.HitCount(session.AttemptResults[1].Statistics.Scatter.Overall.Points.Count))));
         AddStep("click selected round to return to aggregate", () => clickAttempt(1));
         AddUntilStep("selected card toggles back to aggregate", () => ReferenceEquals(results.SelectedScore.Value, aggregate));
         AddStep("select a round before starting next practice", () => clickAttempt(0));
@@ -271,6 +281,7 @@ public partial class TestSceneBmsCourseSelect
             var text = practice.ChildrenOfType<OsuSpriteText>().Where(drawable => drawable.IsPresent)
                 .Select(drawable => drawable.Text.ToString()).ToArray();
             Assert.That(practice, Is.InstanceOf<BmsResultsScreen>());
+            Assert.That(practice.ChildrenOfType<BmsResultLayout>().Single().Scene, Is.EqualTo(BmsResultScene.Practice));
             Assert.That(practice.ChildrenOfType<BmsResultOverview>().Single().Score, Is.SameAs(result.Score));
             Assert.That(practice.ChildrenOfType<BmsResultStatisticsGrid>().Count(), Is.EqualTo(1));
             Assert.That(practice.ChildrenOfType<BmsResultComparisonButton>(), Is.Empty);

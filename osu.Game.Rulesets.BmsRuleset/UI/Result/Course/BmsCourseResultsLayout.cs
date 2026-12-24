@@ -24,7 +24,7 @@ internal partial class BmsCourseResultsLayout : CompositeDrawable
         RelativeSizeAxes = Axes.Both;
         InternalChildren =
         [
-            new BmsResultColumns(Overview = new BmsResultOverview(aggregate, new BmsCourseOverviewHeader(session, aggregate, selectedStage),
+            new BmsResultColumns(Overview = new BmsResultOverview(aggregate, () => new BmsCourseOverviewHeader(session, aggregate, selectedStage),
                 plays: session.Stages.Select(stage => stage.Score).OfType<ScoreInfo>())),
             new PopoverContainer
             {

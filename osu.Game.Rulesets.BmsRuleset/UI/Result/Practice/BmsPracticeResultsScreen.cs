@@ -26,7 +26,7 @@ internal partial class BmsPracticeResultsScreen : BmsPracticeResultScreen
 
     protected override BmsStatisticsPanel CreateStatisticsPanel() => new BmsPracticeStatisticsPanel(
         () => selectedAttempt.Value?.Statistics ?? (aggregateStatistics ??= BmsPracticeScoreAggregation.CreateStatistics(session)),
-        () => new BmsResultOverview(aggregate, new BmsPracticeOverviewHeader(session, aggregate, selectedAttempt),
+        () => new BmsResultOverview(aggregate, () => new BmsPracticeOverviewHeader(session, aggregate, selectedAttempt),
             plays: session.AttemptResults.Select(attempt => attempt.Score)));
 
     protected override void LoadComplete()

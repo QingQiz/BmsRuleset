@@ -16,6 +16,7 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
 using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.Drawables;
 using osu.Game.Database;
 using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
@@ -37,9 +38,12 @@ using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Screens.Select;
+using osu.Game.Skinning.Components;
 using osuTK;
 using osuTK.Input;
 
@@ -209,8 +213,59 @@ public partial class TestSceneBmsSongSelectLampHack
     }
 
     [Test]
+    public void TestNativeResultPanelUsesScoreDifficulty()
+    {
+        BmsResultsScreen screen = null!;
+        ArgonBeatmapInfoPanel panel = null!;
+        Task<StarDifficulty?> expected = null!;
+        var directory = string.Empty;
+        Task import = null!;
+        AddStep("import chart with rate-sensitive difficulty", () =>
+        {
+            directory = Path.Combine(LocalStorage.GetFullPath(string.Empty), $"result-stars-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "stars.bms"), """
+                #PLAYER 1
+                #TITLE Result stars
+                #ARTIST Test
+                #BPM 150
+                #PLAYLEVEL 1
+                #00111:0101010101010101
+                #00212:0101010101010101
+                #00311:0101010101010101
+                #00412:0101010101010101
+                """);
+            import = new BmsFileImporter(Realm, LocalStorage).Import(directory);
+        });
+        AddUntilStep("chart imported", () => import.IsCompleted);
+        AddStep("open half time result with double time selected", () =>
+        {
+            import.GetAwaiter().GetResult();
+            var chart = Realm.Run(r => r.All<BeatmapInfo>().AsEnumerable().Single(b => b.Metadata.Source == directory).Detach());
+            Beatmap.Value = beatmaps.GetWorkingBeatmap(chart);
+            SelectedMods.Value = [new BmsModDoubleTime()];
+            var score = createScore(chart, ScoreRank.X, stats((HitResult.Perfect, 32)), new BmsModHalfTime());
+            score.MaximumStatistics[HitResult.Perfect] = score.MaxCombo = 32;
+            expected = Dependencies.Get<BeatmapDifficultyCache>().GetDifficultyAsync(chart, score.Ruleset, score.Mods);
+            Stack.Push(screen = new BmsResultsScreen(score));
+        });
+        AddUntilStep("skin and difficulty ready", () => screen.ResultLayout.ComponentsLoaded && expected.IsCompleted);
+        AddStep("add native beatmap panel", () =>
+        {
+            Assert.That(expected.Result!.Value.Stars, Is.Not.EqualTo(screen.Score!.BeatmapInfo!.StarRating));
+            screen.ResultLayout.Add(panel = new ArgonBeatmapInfoPanel());
+        });
+        AddUntilStep("both panels show half time stars", () =>
+            panel.ChildrenOfType<StarRatingDisplay>().Single().Current.Value.Stars == expected.Result!.Value.Stars
+            && screen.ChildrenOfType<BmsResultModDisplay>().Single().ChildrenOfType<StarRatingDisplay>().Single().Current.Value.Stars == expected.Result.Value.Stars);
+        AddAssert("selection still uses double time", () => SelectedMods.Value.Single() is BmsModDoubleTime);
+    }
+
+    [Test]
     public void TestReplayProfilePreview()
     {
+        ScoreAttributeText combo = null!;
+        SkinnableModDisplay mods = null!;
         Task work = null!;
         Score saved = null!;
         BmsResultsScreen screen = null!;
@@ -229,6 +284,13 @@ public partial class TestSceneBmsSongSelectLampHack
             Stack.Push(screen = new BmsResultsScreen(saved.ScoreInfo));
         });
         AddUntilStep("complete input enables selector", () => screen.ChildrenOfType<BmsResultProfileSelector>().SingleOrDefault()?.Enabled.Value == true);
+        AddUntilStep("skin ready", () => screen.ResultLayout.ComponentsLoaded);
+        AddStep("add native score and mod components", () =>
+        {
+            screen.ResultLayout.Add(combo = new ScoreAttributeText { Template = { Value = "{MaxCombo}" } });
+            screen.ResultLayout.Add(mods = new SkinnableModDisplay());
+        });
+        AddAssert("native components show saved result", nativeMatchesOverview);
         AddStep("hide original press timings", () =>
         {
             popovers = screen.ChildrenOfType<PopoverContainer>().Single();
@@ -245,6 +307,7 @@ public partial class TestSceneBmsSongSelectLampHack
                    && preview.GetMaximumAchievableCombo() == 3 && preview.MaxCombo == 3
                    && preview.Accuracy == 1 && preview.TotalScoreWithoutMods == 1_000_000 && preview.Rank == ScoreRank.X;
         });
+        AddAssert("native components show simulated result", nativeMatchesOverview);
         AddAssert("preview keeps the score label and identifies the simulation in the selector", () =>
         {
             var preview = visibleColumns();
@@ -290,6 +353,7 @@ public partial class TestSceneBmsSongSelectLampHack
         });
         selectProfile(BmsStrings.ResultProfileBms);
         AddUntilStep("original entry restores saved result and filter", savedResultVisible);
+        AddAssert("native components restore saved result", nativeMatchesOverview);
         selectProfile(mania);
         AddUntilStep("restore button available", () => visibleColumns().ChildrenOfType<IconButton>().Any(b => b.TooltipText.Equals(BmsStrings.ResultRestore)));
         AddStep("restore with cross", () => click(visibleColumns().ChildrenOfType<IconButton>().Single(b => b.TooltipText.Equals(BmsStrings.ResultRestore))));
@@ -302,6 +366,16 @@ public partial class TestSceneBmsSongSelectLampHack
         AddUntilStep("can exit during preview load", () => Stack.CurrentScreen != screen);
 
         BmsResultColumns visibleColumns() => screen.ChildrenOfType<BmsResultColumns>().Single(c => c.IsPresent);
+
+        bool nativeMatchesOverview()
+        {
+            var score = visibleColumns().ChildrenOfType<BmsResultOverview>().Single().Score;
+            var stars = visibleColumns().ChildrenOfType<BmsResultModDisplay>().Single().ChildrenOfType<StarRatingDisplay>().Single();
+            return combo.ChildrenOfType<OsuSpriteText>().Single().Text.ToString() == $"{score.MaxCombo}x"
+                   && screen.ResultLayout.Dependencies.Get<IBindable<StarDifficulty>>().Value == stars.Current.Value
+                   && mods.ChildrenOfType<ModDisplay>().Single().Current.Value.SequenceEqual(score.Mods)
+                   && score.User.Id == saved.ScoreInfo.User.Id && score.Date == saved.ScoreInfo.Date;
+        }
 
         bool savedResultVisible()
         {

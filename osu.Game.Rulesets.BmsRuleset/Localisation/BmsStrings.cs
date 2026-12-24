@@ -447,6 +447,10 @@ public static class BmsStrings
 
     public static LocalisableString ResultComparisonDate(DateTimeOffset date) => get("result_comparison_date", date);
 
+    public static LocalisableString ResultBeatmap => get("result_beatmap");
+
+    public static LocalisableString ResultRating => get("result_rating");
+
     public static LocalisableString ResultScore => get("result_score");
 
     public static LocalisableString RankLetter(string letter) => get($"rank_letter_{letter}");
@@ -972,16 +976,6 @@ public static class BmsStrings
     public static LocalisableString LongNote => get("long_note");
 
     public static LocalisableString Mine => get("mine");
-
-    public static LocalisableString Poor => get("poor");
-
-    public static LocalisableString Bad => get("bad");
-
-    public static LocalisableString Good => get("good");
-
-    public static LocalisableString Great => get("great");
-
-    public static LocalisableString Perfect => get("perfect");
 
     public static LocalisableString DifficultyTableAlreadyImported(string source) => get("difficulty_table_already_imported", source);
 

@@ -42,9 +42,11 @@ public sealed partial class BmsTimelineStatistic : CompositeDrawable, IBmsResult
     [BackgroundDependencyLoader]
     private void load() => rebuild();
 
-    internal void SetData(TimelineData newData)
+    Drawable IBmsResultStatistic.CreateCopy() => new BmsTimelineStatistic(data);
+
+    void IBmsResultStatistic.SetData(BmsResultStatisticsData statistics)
     {
-        data = newData;
+        data = statistics.Timeline;
         if (LoadState >= LoadState.Ready)
             rebuild();
     }

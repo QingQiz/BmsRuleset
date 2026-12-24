@@ -32,7 +32,7 @@ internal partial class BmsCourseResultsScreen : BmsResultsScreen
     private OsuColour colours { get; set; } = null!;
 
     internal BmsCourseResultsScreen(BmsCourseSession session, bool recordResult = true)
-        : base(null)
+        : base(null, BmsResultScene.Course)
     {
         this.session = session;
         this.recordResult = recordResult;
@@ -129,6 +129,7 @@ internal partial class BmsCourseResultsScreen : BmsResultsScreen
             StatisticsPanel.Hide();
             courseLayout.AggregateStatistics.Show();
             courseLayout.ShowSummary();
+            ShowLayout(courseLayout.Overview.Score);
             Beatmap.Value = summaryBeatmap;
             return;
         }
