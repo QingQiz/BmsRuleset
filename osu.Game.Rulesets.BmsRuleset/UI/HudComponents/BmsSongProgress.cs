@@ -3,9 +3,11 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Configuration;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Screens.Play;
@@ -19,7 +21,7 @@ namespace osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
 /// <summary>
 /// A BMS-style vertical song progress indicator.
 /// </summary>
-public sealed partial class BmsSongProgress : SongProgress
+public sealed partial class BmsSongProgress : SongProgress, IHasTooltip
 {
     [SettingSource(typeof(BmsStrings), nameof(BmsStrings.SongProgressColour), nameof(BmsStrings.SongProgressColourDescription))]
     public BindableColour4 IndicatorColour { get; } = new(new Color4(255, 45, 45, 255));
@@ -31,6 +33,19 @@ public sealed partial class BmsSongProgress : SongProgress
 
     private double? dragProgress;
     private bool handleClick;
+
+    public LocalisableString TooltipText
+    {
+        get
+        {
+            if (!Interactive.Value)
+                return default;
+
+            var progress = dragProgress ?? progressAt(GetContainingInputManager()!.CurrentState.Mouse.Position);
+            var elapsed = TimeSpan.FromMilliseconds(Math.Round((LastHitTime - FirstHitTime) * progress));
+            return BmsStrings.SongProgressTooltip((int)elapsed.TotalMinutes, elapsed.Seconds, progress);
+        }
+    }
 
     public BmsSongProgress()
     {

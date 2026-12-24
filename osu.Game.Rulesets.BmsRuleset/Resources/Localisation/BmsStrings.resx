@@ -303,6 +303,7 @@
   <data name="gauge_description" xml:space="preserve"><value>Use the {0} BMS gauge.</value></data>
   <data name="song_progress_colour" xml:space="preserve"><value>Indicator colour</value></data>
   <data name="song_progress_colour_description" xml:space="preserve"><value>Colour of the glowing song progress indicator.</value></data>
+  <data name="song_progress_tooltip" xml:space="preserve"><value>{0}:{1:D2} ({2:P0})</value></data>
   <data name="include_scratch" xml:space="preserve"><value>Include Scratch</value></data>
   <data name="include_scratch_shuffle_description" xml:space="preserve"><value>Whether to include scratch lanes in the shuffle.</value></data>
   <data name="include_scratch_rotation_description" xml:space="preserve"><value>Whether to include scratch lanes in the rotation.</value></data>

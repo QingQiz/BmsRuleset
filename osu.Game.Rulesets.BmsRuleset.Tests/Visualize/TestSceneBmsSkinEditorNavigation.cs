@@ -36,6 +36,7 @@ using osu.Game.Screens;
 using osu.Game.Screens.Edit.Compose.Components;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.HUD;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
@@ -49,9 +50,11 @@ namespace osu.Game.Rulesets.BmsRuleset.Tests.Visualize;
 [TestFixture]
 public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
 {
-    [TestCase(false)]
-    [TestCase(true)]
-    public void TestResultsPreviewUsesCurrentRuleset(bool afterReplay)
+    [TestCase(false, null)]
+    [TestCase(true, null)]
+    [TestCase(true, typeof(ArgonScoreRankDisplay))]
+    [TestCase(true, typeof(LegacyRankingGrade))]
+    public void TestResultsPreviewUsesCurrentRuleset(bool afterReplay, Type nativeGrade)
     {
         var directory = string.Empty;
         Task work = null!;
@@ -64,7 +67,7 @@ public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
         AddStep("import preview chart", () =>
         {
             Game.Ruleset.Value = Game.Dependencies.Get<RulesetStore>().AvailableRulesets.Single(r => r.ShortName == Constant.SHORT_NAME).Clone();
-            Game.LocalConfig.SetValue(OsuSetting.UseResultsV2, !afterReplay);
+            Game.LocalConfig.SetValue(OsuSetting.UseResultsV2, !afterReplay || nativeGrade != null);
             directory = Path.Combine(Game.Storage.GetFullPath(string.Empty), "preview");
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, "preview.bms"), "#PLAYER 1\n#TITLE Preview\n#ARTIST Test\n#BPM 120\n#PLAYLEVEL 1\n#00111:01\n");
@@ -121,6 +124,21 @@ public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
         AddUntilStep("replay archived", () => work.IsCompleted);
         if (afterReplay)
         {
+            if (nativeGrade != null)
+            {
+                AddStep("save mixed results skin", () =>
+                {
+                    var skins = Game.Dependencies.Get<SkinManager>();
+                    skins.EnsureMutableSkin();
+                    var layout = new SkinLayoutInfo();
+                    using var beatmap = new ArgonBeatmapInfoPanel();
+                    using var rating = new BmsResultRating();
+                    using Drawable grade = nativeGrade == typeof(LegacyRankingGrade) ? new LegacyRankingGrade() : new ArgonScoreRankDisplay();
+                    layout.Update(Game.Ruleset.Value, [beatmap.CreateSerialisedInfo(), rating.CreateSerialisedInfo(), grade.CreateSerialisedInfo()]);
+                    skins.CurrentSkin.Value.LayoutInfos[GlobalSkinnableContainers.Results] = layout;
+                });
+            }
+
             AddStep("play replay", () =>
             {
                 work.GetAwaiter().GetResult();
@@ -129,6 +147,26 @@ public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
             AddUntilStep("watching replay", () => Game.ScreenStack.CurrentScreen is ReplayPlayer);
             AddUntilStep("results above player", () => Game.ScreenStack.CurrentScreen is BmsResultsScreen results
                 && results.GetParentScreen() is ReplayPlayer && results.ResultLayout.ComponentsLoaded);
+            AddStep("get post-play results", () => currentScreen = (BmsResultsScreen)Game.ScreenStack.CurrentScreen!);
+            AddAssert("post-play intro enabled", () => currentScreen.ShouldPlayFlair);
+            AddUntilStep("applause source created", () => currentScreen.ChildrenOfType<SkinnableApplauseSample>().Count() == 1);
+            AddUntilStep("rating reaches full size", () => currentScreen.ChildrenOfType<BmsAccuracyCircle>().Single().Scale.X == 1);
+            AddAssert("applause samples loaded", () => currentScreen.ChildrenOfType<SkinnableApplauseSample>().Single().Any(s => s.Sample != null));
+            AddUntilStep("one rating plays applause", () => currentScreen.ChildrenOfType<SkinnableApplauseSample>().SingleOrDefault()?.Any(s => s.Played) == true);
+            AddAssert("only the chosen rating owns applause", () =>
+            {
+                var circle = currentScreen.ChildrenOfType<BmsAccuracyCircle>().Single();
+                return circle.ChildrenOfType<SkinnableApplauseSample>().Any() == (nativeGrade == null)
+                       && (nativeGrade == null || currentScreen.ResultLayout.Components.Any(c => c.GetType() == nativeGrade));
+            });
+            if (nativeGrade != null)
+            {
+                AddStep("reload mixed skin", () => currentScreen.ResultLayout.LoadLayout());
+                AddUntilStep("reloaded grade stays silent", () => currentScreen.ResultLayout.ComponentsLoaded
+                    && currentScreen.ChildrenOfType<SkinnableApplauseSample>().Single().All(s => !s.Played));
+                return;
+            }
+
             AddStep("open editor on post-play results", openEditor);
             AddUntilStep("results toolbox ready", () => Game.ChildrenOfType<SkinComponentToolbox>().Any(t => t.ChildrenOfType<ArgonScoreRankDisplay>().Any())
                 && Game.ChildrenOfType<SkinComponentToolbox>().Any(t => t.ChildrenOfType<BmsResultScore>().Any()));
@@ -159,6 +197,7 @@ public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
         AddUntilStep("editor targets BMS score", () => Game.ScreenStack.CurrentScreen is BmsResultsScreen { IsLoaded: true } results
             && results.Score?.ID == saved.ScoreInfo.ID && results.ChildrenOfType<BmsResultLayout>().Single().ComponentsLoaded);
         AddAssert("BMS remains selected", () => Game.Ruleset.Value.ShortName, () => Is.EqualTo(Constant.SHORT_NAME));
+        AddAssert("editor preview has no applause", () => !((BmsResultsScreen)Game.ScreenStack.CurrentScreen!).ChildrenOfType<SkinnableApplauseSample>().Any());
         AddStep("preview again", () =>
         {
             currentScreen = (BmsResultsScreen)Game.ScreenStack.CurrentScreen!;

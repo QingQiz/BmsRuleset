@@ -32,6 +32,7 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
 
     private readonly Container content;
     private readonly Container? overview;
+    internal BmsAccuracyCircle? AccuracyCircle => (overview?.Children.SingleOrDefault() as BmsResultOverview)?.AccuracyCircle;
     private readonly BmsResultColumns original;
     private readonly bool allowSimulation;
     private BmsResultProfileSelector? profileSelector;
@@ -126,8 +127,7 @@ internal partial class BmsStatisticsPanel : VisibilityContainer
                         RemoveInternal(preview, true);
                     else
                     {
-                        if (overview?.Child is BmsResultOverview saved)
-                            saved.AccuracyCircle?.FinishIntro();
+                        AccuracyCircle?.FinishIntro();
                         original.Hide();
                     }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 
 namespace osu.Game.Rulesets.BmsRuleset.Media.Audio.Samples;
@@ -20,9 +21,13 @@ public partial class BmsSamplePlayback(
     double rate = 1.0,
     IEnumerable<BmsSampleUsage>? sampleUsages = null) : Component
 {
-    private protected BmsPcmPlaybackSession? playbackSession;
+    /// <summary>Active PCM session, or null until preparation completes or after disposal.</summary>
+    private protected BmsPcmPlaybackSession? PlaybackSession;
     private bool gameplayFrameOpen;
     private bool maintainedInFrame;
+
+    /// <summary>Combined master and gameplay gain for background samples and keysounds, with unity at 1.</summary>
+    internal readonly AggregateBindable<double> MasterVolume = new((a, b) => a * b, new BindableDouble(1));
 
     internal void BeginGameplayFrame()
     {
@@ -32,7 +37,7 @@ public partial class BmsSamplePlayback(
 
     internal void EndGameplayFrame() => gameplayFrameOpen = false;
 
-    private BmsPcmPlaybackController? controller => playbackSession?.Controller;
+    private BmsPcmPlaybackController? controller => PlaybackSession?.Controller;
 
     [Resolved]
     private AudioManager audioManager { get; set; } = null!;
@@ -43,8 +48,8 @@ public partial class BmsSamplePlayback(
 
     protected override void Dispose(bool isDisposing)
     {
-        playbackSession?.Dispose();
-        playbackSession = null;
+        PlaybackSession?.Dispose();
+        PlaybackSession = null;
         base.Dispose(isDisposing);
     }
 
@@ -94,23 +99,27 @@ public partial class BmsSamplePlayback(
         maintainedInFrame = true;
 
         var now = Time.Current;
-        playbackSession?.Update(now);
+        PlaybackSession?.Update(now);
     }
 
     [BackgroundDependencyLoader]
-    private void load(CancellationToken? cancellationToken) => LoadSamples(cancellationToken ?? CancellationToken.None);
+    private void load(CancellationToken? cancellationToken)
+    {
+        MasterVolume.AddSource(audioManager.AggregateVolume);
+        LoadSamples(cancellationToken ?? CancellationToken.None);
+    }
 
-    protected private BmsPcmPlaybackSession CreatePlaybackSession(IEnumerable<BmsSampleUsage>? usages)
-        => new(sampleDefinitions, basePath, rate, usages, audioManager, () => Time.Current);
+    private protected BmsPcmPlaybackSession CreatePlaybackSession(IEnumerable<BmsSampleUsage>? usages)
+        => new(sampleDefinitions, basePath, rate, usages, audioManager, () => Time.Current, MasterVolume.Result);
 
     internal virtual void LoadSamples(CancellationToken cancellationToken)
     {
         try
         {
-            playbackSession = CreatePlaybackSession(sampleUsages);
-            playbackSession.Initialise(cancellationToken, Time.Current);
+            PlaybackSession = CreatePlaybackSession(sampleUsages);
+            PlaybackSession.Initialise(cancellationToken, Time.Current);
 
-            if (playbackSession.IsInitialised)
+            if (PlaybackSession.IsInitialised)
                 return;
         }
         catch (Exception exception)
@@ -118,7 +127,7 @@ public partial class BmsSamplePlayback(
             BmsLogger.LogAudioFailure("Failed to initialise BMS PCM playback. Gameplay samples will be unavailable.", exception);
         }
 
-        playbackSession?.Dispose();
-        playbackSession = null;
+        PlaybackSession?.Dispose();
+        PlaybackSession = null;
     }
 }

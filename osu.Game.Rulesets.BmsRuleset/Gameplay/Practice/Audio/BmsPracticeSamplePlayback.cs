@@ -80,8 +80,8 @@ internal partial class BmsPracticeSamplePlayback(BmsBeatmap beatmap, IReadOnlyLi
     internal void ApplyPreparedSamples()
     {
         var prepared = preparation!.GetAwaiter().GetResult();
-        playbackSession?.Dispose();
-        playbackSession = prepared;
+        PlaybackSession?.Dispose();
+        PlaybackSession = prepared;
         preparation = null;
     }
 

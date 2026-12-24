@@ -21,6 +21,7 @@ using osu.Game.Rulesets.BmsRuleset.Gameplay.Judgement.Profiles;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking.Expanded.Accuracy;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Skinning;
 using osuTK;
 
@@ -66,6 +67,7 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
     private PoolableSkinnableSample? badgeMaxSound;
     private PoolableSkinnableSample? swooshUpSound;
     private PoolableSkinnableSample? rankImpactSound;
+    private SkinnableApplauseSample? applause;
 
     private readonly Bindable<double> tickPlaybackRate = new();
 
@@ -78,7 +80,6 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
     private readonly double accuracyB;
     private readonly double accuracyC;
     private readonly double accuracyD;
-    private bool withFlair;
 
     internal bool SkipIntro { get; init; }
 
@@ -98,7 +99,6 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
     [BackgroundDependencyLoader]
     private void load()
     {
-        withFlair = !SkipIntro && resultsScreen?.ShouldPlayFlair == true;
         InternalChildren =
         [
             new CircularProgress
@@ -151,11 +151,25 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
             },
             rankText = new BmsRankText(score.Rank, profile)
         ];
+    }
 
+    protected override void LoadComplete()
+    {
+        base.LoadComplete();
+        this.ScaleTo(0);
+
+        // Post-play results wait for the skin to choose which rating owns the reveal.
+        if (SkipIntro || resultsScreen?.ShouldPlayFlair != true)
+            StartIntro(Time.Current, false);
+    }
+
+    internal double StartIntro(double startTime, bool withFlair = true)
+    {
         if (withFlair)
         {
             AddRangeInternal(
             [
+                applause = new SkinnableApplauseSample(),
                 rankImpactSound = new PoolableSkinnableSample(new SampleInfo(impactSampleName)),
                 scoreTickSound = new PoolableSkinnableSample(new SampleInfo(@"Results/score-tick")),
                 badgeTickSound = new PoolableSkinnableSample(new SampleInfo(@"Results/badge-dink")),
@@ -163,24 +177,23 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
                 swooshUpSound = new PoolableSkinnableSample(new SampleInfo(@"Results/swoosh-up")),
             ]);
         }
-    }
 
-    protected override void LoadComplete()
-    {
-        base.LoadComplete();
-
-        this.ScaleTo(0).Then().ScaleTo(1, APPEAR_DURATION, Easing.OutQuint);
+        using var sequence = BeginAbsoluteSequence(startTime);
+        this.ScaleTo(1, APPEAR_DURATION, Easing.OutQuint);
 
         if (withFlair)
         {
             const double swoosh_pre_delay = 443f;
             const double swoosh_volume = 0.4f;
 
-            this.Delay(swoosh_pre_delay).Schedule(() =>
+            using (BeginDelayedSequence(swoosh_pre_delay))
             {
-                swooshUpSound!.VolumeTo(swoosh_volume);
-                swooshUpSound!.Play();
-            });
+                Schedule(() =>
+                {
+                    swooshUpSound!.VolumeTo(swoosh_volume);
+                    swooshUpSound!.Play();
+                });
+            }
         }
 
         using (BeginDelayedSequence(RANK_CIRCLE_TRANSFORM_DELAY))
@@ -286,19 +299,26 @@ internal partial class BmsAccuracyCircle : CompositeDrawable
                     const double applause_pre_delay = 545f;
 
                     using (BeginDelayedSequence(applause_pre_delay))
-                        Schedule(() => resultsScreen?.PlayApplause(score.Rank));
+                        Schedule(() => applause!.Play(score.Rank));
                 }
             }
         }
 
         if (SkipIntro)
             FinishTransforms(true);
+
+        return startTime + TOTAL_DURATION;
     }
 
     internal void FinishIntro()
     {
         // A hidden result stops updating. Pending sounds would otherwise all play on the first frame after restoring it.
         Scheduler.CancelDelayedTasks();
+        if (applause != null)
+        {
+            foreach (var sample in applause)
+                sample.Stop();
+        }
         isTicking = false;
         FinishTransforms(true);
     }

@@ -154,7 +154,7 @@ internal static class BmsAudioTestAccess
         });
     }
 
-    private static object? getSession(BmsSamplePlayback playback) => getOptionalFieldValue<object>(playback, "playbackSession");
+    private static object? getSession(BmsSamplePlayback playback) => getOptionalFieldValue<object>(playback, "PlaybackSession");
 
     private static object? getPreviewPlayback(BmsPreviewTrack track) => getOptionalFieldValue<object>(track, "playback");
 

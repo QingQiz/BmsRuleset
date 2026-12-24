@@ -610,6 +610,9 @@ public static class BmsStrings
 
     public static LocalisableString SongProgressColourDescription => get("song_progress_colour_description");
 
+    public static LocalisableString SongProgressTooltip(int minutes, int seconds, double progress)
+        => get("song_progress_tooltip", minutes, seconds, progress);
+
     public static LocalisableString IncludeScratch => get("include_scratch");
 
     public static LocalisableString IncludeScratchShuffleDescription => get("include_scratch_shuffle_description");

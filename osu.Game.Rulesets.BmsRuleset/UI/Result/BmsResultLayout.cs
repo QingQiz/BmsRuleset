@@ -7,16 +7,19 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Audio;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Rulesets.BmsRuleset.Localisation;
 using osu.Game.Rulesets.BmsRuleset.UI.HudComponents;
+using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
+using osu.Game.Screens.RankingV2.Argon;
 using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
 using osu.Game.Utils;
@@ -31,7 +34,7 @@ internal enum BmsResultScene
     Practice,
 }
 
-internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisableDrawableContainer
+internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisableDrawableContainer, ISamplePlaybackDisabler
 {
     private const string course_key = Constant.SHORT_NAME + "-course";
     private const string practice_key = Constant.SHORT_NAME + "-practice";
@@ -40,6 +43,9 @@ internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisabl
     private SkinManager skins { get; set; } = null!;
 
     private BmsResultCard[]? defaults;
+
+    private readonly BindableBool samplePlaybackDisabled = new(true);
+    IBindable<bool> ISamplePlaybackDisabler.SamplePlaybackDisabled => samplePlaybackDisabled;
 
     internal BmsResultScene Scene { get; }
 
@@ -74,9 +80,49 @@ internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisabl
         if (ReferenceEquals(displayedScore.Value, score))
             return;
 
+        FinishIntro();
         displayedMods.Value = score.Mods;
         difficulty.Value = new StarDifficulty(score.BeatmapInfo!.StarRating, 0);
         displayedScore.Value = score;
+    }
+
+    internal double StartIntro(BmsAccuracyCircle? circle)
+    {
+        var rating = Components.OfType<BmsResultRating>().SingleOrDefault();
+        var argon = Components.Any(component => component is ArgonScoreRankDisplay);
+        if (circle != null)
+        {
+            if (rating != null && !argon && !Components.Any(component => component is LegacyRankingGrade))
+                rating.IntroCircle = circle;
+            else
+            {
+                // The live overview survives a removed card. Keep its final state for later edits,
+                // but let the native grade own all rank sounds and applause.
+                circle.StartIntro(Time.Current, false);
+                circle.FinishIntro();
+            }
+        }
+
+        if (argon && !CanAnimateArgonRank(displayedScore.Value))
+            return Time.Current;
+
+        samplePlaybackDisabled.Value = false;
+        return this.StartAnimationSequence();
+    }
+
+    // Argon's inverse easing search cannot reach a threshold above the stored accuracy.
+    // It uses an unmodded processor even for historical profile scores, and treats X as 100%.
+    internal static bool CanAnimateArgonRank(IScoreInfo score)
+        => score.Rank is < ScoreRank.C or > ScoreRank.SH
+           || score.Accuracy >= score.Ruleset.CreateInstance().CreateScoreProcessor().AccuracyCutoffFromRank(score.Rank);
+
+    internal void FinishIntro()
+    {
+        if (samplePlaybackDisabled.Value)
+            return;
+
+        this.FinishAnimationSequence();
+        samplePlaybackDisabled.Value = true;
     }
 
     protected override void LoadComplete()
@@ -206,6 +252,8 @@ internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisabl
 
     internal void LoadLayout()
     {
+        FinishIntro();
+
         // A regular Results lookup falls back to the skin's native solo components. Only an
         // explicit layout for this scene may replace the responsive BMS grid, including an empty one.
         if (skins.CurrentSkin.Value.LayoutInfos.TryGetValue(Lookup.Lookup, out var layouts)

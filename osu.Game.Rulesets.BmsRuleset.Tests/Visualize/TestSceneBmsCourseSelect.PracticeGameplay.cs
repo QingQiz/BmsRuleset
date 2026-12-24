@@ -400,7 +400,7 @@ public partial class TestSceneBmsCourseSelect
             var player = practice.Players.Single();
             var start = player.ChildrenOfType<GameplayClockContainer>().Single().CurrentTime;
             var playback = player.PracticeRuleset.SamplePlayback;
-            var controller = BmsPcmMaintenanceTest.Field<BmsPcmPlaybackSession>(playback, "playbackSession").Controller!;
+            var controller = BmsPcmMaintenanceTest.Field<BmsPcmPlaybackSession>(playback, "PlaybackSession").Controller!;
             Assert.That(start, Is.EqualTo(21000 - leadIn * 1000 * rate).Within(0.001));
             Assert.That(controller.IsSampleReady(1, start), Is.True, "The actual preroll seek position must be buffered before count-in starts.");
             Assert.That(controller.GetSampleLength(1), Is.EqualTo(30000).Within(1));

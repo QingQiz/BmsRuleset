@@ -147,8 +147,17 @@ public sealed partial class BmsResultHeader : BmsResultCard
     };
 }
 
-public sealed partial class BmsResultRating : BmsResultCard, ISerialisableDrawable
+public sealed partial class BmsResultRating : BmsResultCard, ISerialisableDrawable, IAnimatableSkinnable
 {
+    /// <summary>The live rating for the initial reveal, absent when a native grade owns the reveal.</summary>
+    internal BmsAccuracyCircle? IntroCircle { get; set; }
+
+    int IAnimatableSkinnable.GroupNumber => 2;
+
+    double IAnimatableSkinnable.StartAnimating(double startTime) => IntroCircle?.StartIntro(startTime) ?? startTime;
+
+    void IAnimatableSkinnable.FinishAnimating() => IntroCircle?.FinishIntro();
+
     public bool CanBePlaced(IEnumerable<ISerialisableDrawable> otherComponents) => !otherComponents.OfType<BmsResultRating>().Any();
 
     internal override LocalisableString GetLabel(BmsResultScene scene) => BmsStrings.ResultRating;

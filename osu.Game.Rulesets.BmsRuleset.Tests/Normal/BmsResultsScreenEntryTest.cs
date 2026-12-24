@@ -17,6 +17,18 @@ public class BmsResultsScreenEntryTest
     [SetUp]
     public void SetUp() => score = new ScoreInfo { Ruleset = new BmsRuleset().RulesetInfo };
 
+    [TestCase(ScoreRank.A, 0.6, false)]
+    [TestCase(ScoreRank.A, 7.0 / 9, true)]
+    [TestCase(ScoreRank.SH, 0.8, false)]
+    [TestCase(ScoreRank.X, 0.98, true)]
+    [TestCase(ScoreRank.F, 0, true)]
+    public void TestArgonRankAnimationWithStoredAccuracy(ScoreRank rank, double accuracy, bool expected)
+    {
+        score.Rank = rank;
+        score.Accuracy = accuracy;
+        Assert.That(BmsResultLayout.CanAnimateArgonRank(score), Is.EqualTo(expected));
+    }
+
     [Test]
     public void TestSoloResultsPreserveScoreAndCapabilities([Values] bool useV2, [Values] bool retry, [Values] bool replay)
     {

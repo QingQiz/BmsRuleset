@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
 using osu.Framework.Bindables;
 using osu.Framework.Configuration;
 using osu.Framework.Input;
@@ -32,7 +33,12 @@ public partial class BmsDrawableRuleset : DrawableRuleset<BmsHitObject>
     public BmsDrawableRuleset(Ruleset ruleset, IBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
         : base(ruleset, beatmap, mods)
     {
+        // Keep the host's hitsound volume on its mixer. Gameplay adjustments (including
+        // hold-to-retry and hold-to-exit) must reach both that mixer and the BMS PCM output.
+        base.Audio.BindAdjustments(Audio);
     }
+
+    public override IAdjustableAudioComponent Audio { get; } = new AudioAdjustments();
 
     protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
     {
@@ -42,6 +48,7 @@ public partial class BmsDrawableRuleset : DrawableRuleset<BmsHitObject>
                        ?? new BmsEngineChart((BmsBeatmap)Beatmap, GameplayProfile.FromMods(Mods));
         dependencies.CacheAs(compiled);
         audioController = createGameplayAudioController((BmsBeatmap)Beatmap, Mods, compiled);
+        audioController.SamplePlayback.MasterVolume.AddSource(Audio.AggregateVolume);
         dependencies.CacheAs(audioController.SamplePlayback);
         return dependencies;
     }

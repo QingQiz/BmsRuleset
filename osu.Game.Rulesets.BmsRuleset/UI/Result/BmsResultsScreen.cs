@@ -3,7 +3,6 @@
 // Navigation and result controls adapted from osu.Game.Screens.Ranking.ResultsScreen.
 
 using System;
-using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
@@ -15,7 +14,6 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Screens;
-using osu.Game.Audio;
 using osu.Game.Graphics;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
@@ -28,7 +26,6 @@ using osu.Game.Scoring;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
-using osu.Game.Skinning;
 using osuTK;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Result;
@@ -71,7 +68,7 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
 
     private PopoverContainer layout = null!;
     private Sample? popInSample;
-    private PoolableSkinnableSample? rankApplauseSound;
+    private bool introPending;
     private bool skipExitTransition;
 
     internal BmsResultsScreen(ScoreInfo? score, BmsResultScene scene = BmsResultScene.Solo)
@@ -260,8 +257,23 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
         });
         BottomPanel.FadeIn(250);
         popInSample?.Play();
-        Scheduler.AddDelayed(() => OverlayActivationMode.Value = OverlayActivation.All,
-            ShouldPlayFlair ? BmsAccuracyCircle.TOTAL_DURATION + 1000 : 0);
+        introPending = ShouldPlayFlair;
+        if (!introPending)
+            OverlayActivationMode.Value = OverlayActivation.All;
+    }
+
+    protected override void UpdateAfterChildren()
+    {
+        base.UpdateAfterChildren();
+
+        // Native rank and score panels initialise their animation targets in LoadComplete,
+        // after the skin container announces its asynchronously loaded children.
+        if (!introPending || !ResultLayout.ComponentsLoaded || StatisticsPanel.AccuracyCircle is { IsLoaded: false })
+            return;
+
+        introPending = false;
+        var endTime = ResultLayout.StartIntro(StatisticsPanel.AccuracyCircle);
+        Scheduler.AddDelayed(() => OverlayActivationMode.Value = OverlayActivation.All, endTime - Time.Current + 1000);
     }
 
     public override bool OnExiting(ScreenExitEvent e)
@@ -270,42 +282,13 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
             return true;
 
         // Hit events retain gameplay hit objects; release them when the result leaves the stack.
+        introPending = false;
+        ResultLayout.FinishIntro();
         StatisticsPanel.CancelLoading();
         Score?.HitEvents.Clear();
         if (!skipExitTransition)
             this.FadeOut(100);
-        rankApplauseSound?.Stop();
         return false;
-    }
-
-    internal void PlayApplause(ScoreRank rank)
-    {
-        if (!this.IsCurrentScreen())
-            return;
-
-        rankApplauseSound?.Dispose();
-        var samples = new List<string>();
-        if (rank >= ScoreRank.B)
-            samples.Add("applause");
-
-        samples.Add(rank switch
-        {
-            ScoreRank.C => "Results/applause-c",
-            ScoreRank.B => "Results/applause-b",
-            ScoreRank.A => "Results/applause-a",
-            ScoreRank.S or ScoreRank.SH or ScoreRank.X or ScoreRank.XH => "Results/applause-s",
-            _ => "Results/applause-d",
-        });
-
-        LoadComponentAsync(rankApplauseSound = new PoolableSkinnableSample(new SampleInfo(samples.ToArray())), sample =>
-        {
-            if (!this.IsCurrentScreen() || sample != rankApplauseSound)
-                return;
-
-            AddInternal(sample);
-            sample.VolumeTo(0.8);
-            sample.Play();
-        });
     }
 
     public override bool OnBackButton() => false;

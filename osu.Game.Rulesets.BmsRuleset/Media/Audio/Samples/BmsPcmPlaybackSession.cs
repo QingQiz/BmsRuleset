@@ -23,7 +23,7 @@ internal sealed class BmsPcmPlaybackSession : IDisposable
     private readonly IEnumerable<BmsSampleUsage>? sampleUsages;
     private readonly AudioManager audioManager;
     private readonly Func<double> currentTime;
-    private readonly IBindable<double>? aggregateVolume;
+    private readonly IBindable<double> aggregateVolume;
 
     private BmsPcmVoiceMixer? pcmMixer;
     private BmsBassMixerBridge? pcmBridge;
@@ -36,7 +36,7 @@ internal sealed class BmsPcmPlaybackSession : IDisposable
         IEnumerable<BmsSampleUsage>? sampleUsages,
         AudioManager audioManager,
         Func<double> currentTime,
-        IBindable<double>? aggregateVolume = null)
+        IBindable<double> aggregateVolume)
     {
         this.sampleDefinitions = sampleDefinitions;
         this.basePath = basePath;
@@ -71,7 +71,7 @@ internal sealed class BmsPcmPlaybackSession : IDisposable
             basePath,
             rate,
             sampleUsages,
-            aggregateVolume ?? audioManager.AggregateVolume,
+            aggregateVolume,
             currentTime,
             pcmMixer);
         Controller.Initialise(cancellationToken, chartTime, waitForInitialAssets, knownLengths);
