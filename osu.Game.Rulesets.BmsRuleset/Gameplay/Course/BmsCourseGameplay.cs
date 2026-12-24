@@ -8,12 +8,11 @@ using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.BmsRuleset.Gameplay.Scoring;
 using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
-using osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
 using osu.Game.Rulesets.BmsRuleset.UI.Result;
+using osu.Game.Rulesets.BmsRuleset.UI.Result.Course;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
-using osu.Game.Screens.Ranking;
 
 namespace osu.Game.Rulesets.BmsRuleset.Gameplay.Course;
 
@@ -120,15 +119,15 @@ internal partial class BmsCoursePlayer : SoloPlayer
             playfield.ScrollController.LockScrollSpeedMultiplier();
     }
 
-    protected override ResultsScreen CreateResults(ScoreInfo score)
+    protected override BmsResultsScreen CreateResults(ScoreInfo score)
     {
         session.CompleteCurrentStage(score, currentHealth);
 
         if (session.CurrentStageIndex < session.Stages.Count - 1 && session.CanContinue)
-            return new BmsResultsScreenRequest(createStageResults(score));
+            return createStageResults(score);
 
         session.SummaryShown = true;
-        return new BmsResultsScreenRequest(new BmsCourseResultsScreen(session));
+        return new BmsCourseResultsScreen(session);
     }
 
     protected override async void ConcludeFailedScore(Score score)

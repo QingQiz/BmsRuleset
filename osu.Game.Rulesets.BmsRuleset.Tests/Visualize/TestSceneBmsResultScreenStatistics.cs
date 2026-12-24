@@ -47,6 +47,7 @@ using osu.Game.Screens;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Tests.Visual;
 using osuTK;
 using osuTK.Input;
@@ -90,7 +91,7 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             config.SetValue(OsuSetting.UIScale, initialScale);
             InputManager.MoveMouseTo(new Vector2(-100));
             stack = new OsuScreenStack { RelativeSizeAxes = Axes.Both };
-            var backReceptor = new ScreenFooter.BackReceptor();
+            var inputReceptor = new ScreenFooter.InputReceptor();
             Child = viewport = new Container
             {
                 Size = new Vector2(width, height),
@@ -99,12 +100,12 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
                 {
                     Children =
                     [
-                        backReceptor,
+                        inputReceptor,
                         stack,
                         new PopoverContainer
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Child = footer = new ScreenStackFooter(stack, backReceptor)
+                            Child = footer = new ScreenStackFooter(stack, inputReceptor)
                             {
                                 BackButtonPressed = () =>
                                 {
@@ -272,9 +273,9 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
 
     [TestCase(false)]
     [TestCase(true)]
-    public void TestNativeEntryReplacedBeforeLoading(bool gameplayRequest)
+    public void TestNativeEntryReplacedBeforeLoading(bool useV2)
     {
-        ResultsScreen original = null!;
+        OsuScreen original = null!;
         BmsResultsScreen screen = null!;
         ScoreInfo score = null!;
         var hitCount = 0;
@@ -285,8 +286,8 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             hitCount = score.HitEvents.Count;
             var stack = new OsuScreenStack { RelativeSizeAxes = Axes.Both };
             Child = stack;
-            original = gameplayRequest
-                ? new BmsResultsScreenRequest(new BmsResultsScreen(score) { AllowWatchingReplay = false })
+            original = useV2
+                ? new SoloResultsScreenV2(score) { AllowWatchingReplay = false }
                 : new SoloResultsScreen(score) { AllowWatchingReplay = false };
             stack.Push(original);
             screen = (BmsResultsScreen)stack.CurrentScreen;

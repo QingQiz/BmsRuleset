@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
+using osu.Framework.Bindables;
 using osu.Framework.Screens;
-using osu.Game;
+using osu.Game.Scoring;
+using osu.Game.Screens;
 using osu.Game.Screens.OnlinePlay.DailyChallenge;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
 using NativeSongSelect = osu.Game.Screens.Select.SongSelect;
 
 namespace osu.Game.Rulesets.BmsRuleset.UI.Result;
@@ -46,7 +50,7 @@ internal static class BmsResultsScreenEntryPatcher
         if (GetReplacement(newScreen) is not { } replacement)
             return;
 
-        var original = (ResultsScreen)newScreen;
+        var original = (OsuScreen)newScreen;
         newScreen = replacement;
         original.Dispose();
     }
@@ -67,19 +71,23 @@ internal static class BmsResultsScreenEntryPatcher
 
     internal static BmsResultsScreen? GetReplacement(IScreen screen)
     {
-        if (screen is BmsResultsScreenRequest request)
-            return request.Screen;
-
         // BMS uses solo results; specialised online screens have separate navigation and score ownership.
-        if (screen.GetType() != typeof(SoloResultsScreen)
-            || screen is not SoloResultsScreen { Score: { } score } results
-            || score.Ruleset.ShortName != Constant.SHORT_NAME)
-            return null;
-
-        return new BmsResultsScreen(score)
+        return screen switch
         {
-            AllowRetry = results.AllowRetry,
-            AllowWatchingReplay = results.AllowWatchingReplay,
+            SoloResultsScreen results when screen.GetType() == typeof(SoloResultsScreen)
+                => create(results.Score, results.AllowRetry, results.AllowWatchingReplay),
+            SoloResultsScreenV2 results when screen.GetType() == typeof(SoloResultsScreenV2)
+                => create(getScore(results).Value as ScoreInfo, results.CanRetry, results.AllowWatchingReplay),
+            _ => null,
         };
+
+        static BmsResultsScreen? create(ScoreInfo? score, bool retry, bool replay)
+            => score?.Ruleset.ShortName == Constant.SHORT_NAME
+                ? new BmsResultsScreen(score) { AllowRetry = retry, AllowWatchingReplay = replay }
+                : null;
     }
+
+    // V2 only exposes the score to its children after loading. Intercept it before the native UI takes ownership.
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "score")]
+    private static extern ref Bindable<IScoreInfo> getScore(SoloResultsScreenV2 screen);
 }

@@ -21,7 +21,6 @@ using osu.Game.Rulesets.BmsRuleset.UI.Gameplay;
 using osu.Game.Scoring;
 using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Play;
-using osu.Game.Screens.Ranking;
 using osu.Game.Screens;
 using osuTK.Input;
 using osuTK;
@@ -93,7 +92,7 @@ internal partial class BmsPracticePlayer : Player
     protected override GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart)
         => new PracticeGameplayClockContainer(beatmap, gameplayStart);
 
-    protected override ResultsScreen CreateResults(ScoreInfo score) => throw new InvalidOperationException("Practice results belong to the practice session.");
+    protected override IOsuScreen CreateResults(ScoreInfo score) => throw new InvalidOperationException("Practice results belong to the practice session.");
 
     protected override void LoadComplete()
     {

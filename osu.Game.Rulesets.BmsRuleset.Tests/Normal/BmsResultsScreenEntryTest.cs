@@ -1,9 +1,9 @@
 using NUnit.Framework;
-using osu.Framework.Screens;
 using osu.Game.Rulesets.BmsRuleset.UI.Result;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.OnlinePlay.DailyChallenge;
 using NativeSongSelect = osu.Game.Screens.Select.SongSelect;
 
@@ -17,17 +17,12 @@ public class BmsResultsScreenEntryTest
     [SetUp]
     public void SetUp() => score = new ScoreInfo { Ruleset = new BmsRuleset().RulesetInfo };
 
-    [TestCase(false, false)]
-    [TestCase(true, false)]
-    [TestCase(false, true)]
-    [TestCase(true, true)]
-    public void TestSoloResultsPreserveScoreAndCapabilities(bool retry, bool replay)
+    [Test]
+    public void TestSoloResultsPreserveScoreAndCapabilities([Values] bool useV2, [Values] bool retry, [Values] bool replay)
     {
-        using var original = new SoloResultsScreen(score)
-        {
-            AllowRetry = retry,
-            AllowWatchingReplay = replay,
-        };
+        using ScreenWithBeatmapBackground original = useV2
+            ? new SoloResultsScreenV2(score) { CanRetry = retry, AllowWatchingReplay = replay }
+            : new SoloResultsScreen(score) { AllowRetry = retry, AllowWatchingReplay = replay };
         using var replacement = BmsResultsScreenEntryPatcher.GetReplacement(original);
 
         Assert.Multiple(() =>
@@ -42,10 +37,10 @@ public class BmsResultsScreenEntryTest
     }
 
     [Test]
-    public void TestOtherRulesetKeepsNativeResults()
+    public void TestOtherRulesetKeepsNativeResults([Values] bool useV2)
     {
         score.Ruleset = new RulesetInfo { ShortName = "mania" };
-        using var screen = new SoloResultsScreen(score);
+        using ScreenWithBeatmapBackground screen = useV2 ? new SoloResultsScreenV2(score) : new SoloResultsScreen(score);
         Assert.That(BmsResultsScreenEntryPatcher.GetReplacement(screen), Is.Null);
     }
 
@@ -61,14 +56,6 @@ public class BmsResultsScreenEntryTest
     {
         using var screen = new BmsResultsScreen(score);
         Assert.That(BmsResultsScreenEntryPatcher.GetReplacement(screen), Is.Null);
-    }
-
-    [Test]
-    public void TestGameplayRequestRetainsOwnedScreen()
-    {
-        using var screen = new BmsResultsScreen(null);
-        using var request = new BmsResultsScreenRequest(screen);
-        Assert.That(BmsResultsScreenEntryPatcher.GetReplacement(request), Is.SameAs(screen));
     }
 
     [Test]

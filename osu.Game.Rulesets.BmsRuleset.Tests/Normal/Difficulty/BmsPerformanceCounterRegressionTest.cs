@@ -6,6 +6,7 @@ using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.BmsRuleset.Tests.Performance;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Scoring;
@@ -92,6 +93,6 @@ public class BmsPerformanceCounterRegressionTest
 
     private sealed class TestPerformanceCalculator(BmsRuleset ruleset) : PerformanceCalculator(ruleset)
     {
-        protected override PerformanceAttributes CreatePerformanceAttributes(ScoreInfo score, DifficultyAttributes attributes) => new();
+        protected override PerformanceAttributes CreatePerformanceAttributes(IScoreInfo score, Mod[] mods, DifficultyAttributes attributes) => new();
     }
 }

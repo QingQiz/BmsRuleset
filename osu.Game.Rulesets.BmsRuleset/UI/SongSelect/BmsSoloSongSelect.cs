@@ -3,7 +3,6 @@
 // Copied from osu.Game.Screens.Select.SoloSongSelect at osu! revision
 // 3c1c96f742e7aae2ff67a7361e058fe91ca3b955.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -51,12 +50,9 @@ public partial class BmsSoloSongSelect : BmsSongSelect
     private BmsPracticeSetupOverlay? practiceSetup;
     private BmsPracticeScreen? practiceScreen;
     private bool resumePracticeSetup;
-    private FooterButtonMods? footerModsButton;
     private BmsPracticeFooterButton? footerPracticeButton;
     private readonly Dictionary<ScreenFooterButton, bool> footerAvailabilityBeforePractice = [];
     private IReadOnlyList<ScreenFooterButton> footerButtons = [];
-
-    protected override Bindable<IReadOnlyList<Mod>> FooterMods => practiceSetup?.State.Value == Visibility.Visible ? ModSelectOverlay.SelectedMods : Mods;
 
     public BmsSoloSongSelect()
     {
@@ -81,7 +77,6 @@ public partial class BmsSoloSongSelect : BmsSongSelect
         buttons.InsertRange(buttons.FindIndex(button => button is FooterButtonMods) + 1,
             [footerPracticeButton, new BmsCourseFooterButton(courseController)]);
         footerButtons = buttons;
-        footerModsButton = buttons.OfType<FooterButtonMods>().Single();
 
         if (!initialModeScheduled)
         {
@@ -339,7 +334,7 @@ public partial class BmsSoloSongSelect : BmsSongSelect
             // Detach song selection from those instances before switching the overlay to practice.
             Mods.Value = Mods.Value.Select(mod => mod.DeepClone()).ToArray();
             practiceSetup!.ActivateModSelection();
-            foreach (var button in footerButtons.Where(button => button != footerModsButton && button != footerPracticeButton))
+            foreach (var button in footerButtons.Where(button => button is not FooterButtonMods && button != footerPracticeButton))
             {
                 footerAvailabilityBeforePractice[button] = button.Enabled.Value;
                 button.Enabled.Value = false;
@@ -363,8 +358,6 @@ public partial class BmsSoloSongSelect : BmsSongSelect
             footerAvailabilityBeforePractice.Clear();
         }
 
-        if (footerModsButton != null)
-            footerModsButton.Mods = FooterMods;
         if (footerPracticeButton != null)
             footerPracticeButton.OverlayState.Value = change.NewValue;
     }
@@ -445,14 +438,5 @@ public partial class BmsSoloSongSelect : BmsSongSelect
 
         Mods.Value = modsAtGameplayStart;
         playerLoader = null;
-    }
-
-    private partial class PlayerLoader : osu.Game.Screens.Play.PlayerLoader
-    {
-        public PlayerLoader(Func<Player> createPlayer)
-            : base(createPlayer)
-        {
-            FooterContent.Value = ScreenFooterContent.Argon();
-        }
     }
 }

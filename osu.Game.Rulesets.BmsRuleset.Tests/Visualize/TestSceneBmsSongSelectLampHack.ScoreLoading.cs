@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Graphics.Cursor;
@@ -32,10 +33,13 @@ using osu.Game.Rulesets.BmsRuleset.UI.Result;
 using osu.Game.Rulesets.BmsRuleset.UI.Result.Statistic;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect;
 using osu.Game.Rulesets.BmsRuleset.UI.SongSelect.Components;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.Select;
 using osuTK;
 using osuTK.Input;
 
@@ -121,14 +125,10 @@ public partial class TestSceneBmsSongSelectLampHack
         AddStep("release empty space beside score", () => InputManager.ReleaseButton(MouseButton.Left));
     }
 
-    [Test]
-    public void TestReplayProfilePreview()
+    private void importReplayChart()
     {
         var directory = string.Empty;
         Task work = null!;
-        Score saved = null!;
-        BmsResultsScreen screen = null!;
-        PopoverContainer popovers = null!;
 
         AddStep("import solo chart", () =>
         {
@@ -146,27 +146,80 @@ public partial class TestSceneBmsSongSelectLampHack
             work = new BmsFileImporter(Realm, LocalStorage).Import(directory);
         });
         AddUntilStep("chart imported", () => work.IsCompleted);
-        AddStep("archive a hard gauge play", () =>
+        AddStep("select imported chart", () =>
         {
             work.GetAwaiter().GetResult();
             var chart = Realm.Run(r => r.All<BeatmapInfo>().AsEnumerable().Single(b => b.Metadata.Source == directory).Detach());
             Beatmap.Value = beatmaps.GetWorkingBeatmap(chart);
-            var info = createScore(chart, ScoreRank.X, stats((HitResult.Perfect, 2)), new BmsModHardGauge());
-            info.MaxCombo = 2;
-            info.MaximumStatistics[HitResult.Perfect] = 2;
-            info.TotalScore = info.TotalScoreWithoutMods = 1_000_000;
-            saved = new Score
+        });
+    }
+
+    private Score createReplayScore(Mod mod)
+    {
+        var info = createScore(Beatmap.Value.BeatmapInfo, ScoreRank.X, stats((HitResult.Perfect, 2)), mod);
+        info.MaxCombo = 2;
+        info.MaximumStatistics[HitResult.Perfect] = 2;
+        info.TotalScore = info.TotalScoreWithoutMods = 1_000_000;
+        return new Score
+        {
+            ScoreInfo = scoreManager.Import(info)!.Value.Detach(),
+            Replay =
             {
-                ScoreInfo = scoreManager.Import(info)!.Value.Detach(),
-                Replay =
-                {
-                    Frames =
-                    [
-                        new BmsReplayFrame(2000, BmsAction.Key1), new BmsReplayFrame(2100),
-                        new BmsReplayFrame(4000, BmsAction.Key1), new BmsReplayFrame(5000), new BmsReplayFrame(6000),
-                    ],
-                },
-            };
+                Frames =
+                [
+                    new BmsReplayFrame(2000, BmsAction.Key1), new BmsReplayFrame(2100),
+                    new BmsReplayFrame(4000, BmsAction.Key1), new BmsReplayFrame(5000), new BmsReplayFrame(6000),
+                ],
+            },
+        };
+    }
+
+    [Test]
+    public void TestReplayKeepsOutgoingFooterMods()
+    {
+        FooterButtonMods outgoing = null!;
+        importReplayChart();
+        AddStep("select double time", () =>
+        {
+            SelectedMods.Value = [new BmsModDoubleTime()];
+            Stack.Push(songSelect = new BmsSoloSongSelect());
+        });
+        AddUntilStep("footer shows double time", () => songSelect.IsLoaded && songSelect.CarouselItemsPresented
+            && ScreenFooter.ChildrenOfType<FooterButtonMods>().Any(button => button.Mods.Value.SingleOrDefault() is BmsModDoubleTime));
+        AddStep("start a half time replay", () =>
+        {
+            outgoing = ScreenFooter.ChildrenOfType<FooterButtonMods>().Single();
+            // Hold the outgoing button on screen even if the replay takes longer to load than its exit animation.
+            outgoing.Clock = new FramedClock(new ManualClock { CurrentTime = outgoing.Time.Current });
+            songSelect.Push(new ReplayPlayerLoader(createReplayScore(new BmsModHalfTime())));
+        });
+        AddUntilStep("replay applies half time", () => SelectedMods.Value.SingleOrDefault() is BmsModHalfTime);
+        AddStep("check outgoing footer and return", () =>
+        {
+            Assert.That(outgoing.IsPresent, Is.True);
+            Assert.That(outgoing.Mods.Value.Single(), Is.TypeOf<BmsModDoubleTime>());
+            outgoing.ProcessCustomClock = false;
+            outgoing.Clock = outgoing.Parent!.Clock;
+            Stack.Exit();
+        });
+        AddUntilStep("song mods restored", () => Stack.CurrentScreen == songSelect && SelectedMods.Value.SingleOrDefault() is BmsModDoubleTime);
+        AddStep("clear song mods", () => SelectedMods.Value = []);
+        AddUntilStep("resumed footer follows selection", () => ScreenFooter.ChildrenOfType<FooterButtonMods>().Any(button =>
+            button.State.Value == Visibility.Visible && button.Mods.Value.Count == 0));
+    }
+
+    [Test]
+    public void TestReplayProfilePreview()
+    {
+        Task work = null!;
+        Score saved = null!;
+        BmsResultsScreen screen = null!;
+        PopoverContainer popovers = null!;
+
+        importReplayChart();
+        AddStep("archive a hard gauge play", () =>
+        {
+            saved = createReplayScore(new BmsModHardGauge());
             work = BmsReplayPatcher.AttachReplayAsync(scoreManager, Realm, saved);
         });
         AddUntilStep("replay saved", () => work.IsCompleted);

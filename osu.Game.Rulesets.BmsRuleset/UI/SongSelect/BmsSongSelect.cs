@@ -177,7 +177,6 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Bottom = ScreenFooter.HEIGHT },
                 Child = new OsuContextMenuContainer
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -348,21 +347,20 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
     /// </summary>
     protected abstract void OnStart();
 
-    protected virtual Bindable<IReadOnlyList<Mod>> FooterMods => Mods;
-
     public virtual IReadOnlyList<ScreenFooterButton> CreateFooterButtons() =>
     [
         new FooterButtonMods(ModSelectOverlay)
         {
             Hotkey = GlobalAction.ToggleModSelection,
-            Mods = FooterMods,
+            // The overlay detaches from global mods on suspension, before a replay can change the fading button.
+            Mods = ModSelectOverlay.SelectedMods,
             Ruleset = Ruleset,
             RequestDeselectAllMods = () =>
             {
                 if (ModSelectOverlay.State.Value == Visibility.Visible)
                     ModSelectOverlay.DeselectAll();
                 else
-                    FooterMods.Value = [];
+                    ModSelectOverlay.SelectedMods.Value = [];
             },
         },
         new FooterButtonRandom
@@ -408,7 +406,7 @@ public abstract partial class BmsSongSelect : ScreenWithBeatmapBackground, IKeyB
 
         DetailsArea.Height = WedgesContainer.ChildSize.Y - TitleWedge.LayoutSize.Y - 4;
 
-        var widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2f);
+        var widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2.14f);
 
         mainGridContainer.ColumnDimensions =
         [
