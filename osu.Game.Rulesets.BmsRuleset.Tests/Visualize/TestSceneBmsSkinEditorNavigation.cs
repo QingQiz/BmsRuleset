@@ -218,7 +218,9 @@ public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
         BmsResultScore score() => layout().Components.OfType<BmsResultScore>().Single();
         var movedBy = new Vector2(16, 2);
         var editedSize = Vector2.Zero;
-        Drawable scoreLayer = null!;
+        Container placements() => (Container)score().Parent!;
+        GridContainer scoreView() => score().ChildrenOfType<GridContainer>().Single(g => g.Name == "Result score");
+        GridContainer originalScore = null!;
         var savedPositions = new Dictionary<Type, (Vector2 Centre, Vector2 Size)>();
 
         AddUntilStep("both toolboxes populated", () => editor().ChildrenOfType<BmsResultCard>().Count() == 8
@@ -244,18 +246,18 @@ public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
         AddStep("delete score card", () => editor().DeleteItems([score()]));
         AddUntilStep("card removed", () => layout().Components.Count == 8);
         AddStep("restore score from toolbox", place<BmsResultScore>);
-        AddUntilStep("card returns to grid", () => score().DrawWidth > 100 && layout().Layers.Count == 9);
-        AddStep("track restored score layer", () => scoreLayer = layout().Layers.Children.Last());
+        AddUntilStep("card returns to grid", () => score().DrawWidth > 100 && placements().Count == 9 && placements().Children.Last() == score());
+        AddStep("track live score", () => originalScore = scoreView());
         AddStep("add native rank", place<ArgonScoreRankDisplay>);
         AddUntilStep("native rank loaded", () => layout().Components.OfType<ArgonScoreRankDisplay>().SingleOrDefault()?.IsLoaded == true);
-        AddAssert("native rank above score", () => layout().Layers.Children.Last() != scoreLayer);
+        AddAssert("native rank above score", () => placements().Children.Last() is ArgonScoreRankDisplay);
         AddStep("bring score to front", () =>
         {
             editor().SelectedComponents.Clear();
             editor().SelectedComponents.Add(score());
             editor().BringSelectionToFront();
         });
-        AddUntilStep("score drawn above native rank", () => layout().Layers.Children.Last() == scoreLayer);
+        AddUntilStep("score drawn above native rank", () => placements().Children.Last() == score() && scoreView() == originalScore);
         AddStep("nudge score and save", () =>
         {
             editedSize = layout().DrawSize;
@@ -268,7 +270,7 @@ public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
         AddStep("reload edited layout", () => layout().Reload());
         AddUntilStep("both component types restored", () => layout().ComponentsLoaded && score().DrawWidth > 100
             && layout().Components.OfType<ArgonScoreRankDisplay>().SingleOrDefault()?.IsLoaded == true);
-        AddUntilStep("draw order survives reload", () => layout().Layers.Count == 10 && layout().Layers.Children.Last() == scoreLayer);
+        AddUntilStep("draw order survives reload", () => placements().Count == 10 && placements().Children.Last() == score() && scoreView() == originalScore);
         AddStep("compare against unedited grid", () =>
         {
             foreach (var card in layout().Components.OfType<BmsResultCard>())
@@ -375,8 +377,13 @@ public partial class TestSceneBmsSkinEditorNavigation : OsuGameTestScene
             AddStep("hover resized copy", () => InputManager.MoveMouseTo(copy()));
             AddStep("reset position", () => selection().ContextMenuItems.Single(i => i.Text.Value.Equals(SkinEditorStrings.ResetPosition)).Action.Value!());
             AddUntilStep("back at original grid position", () => Vector2.Distance(copy().ScreenSpaceDrawQuad.Centre, centre) < 0.1f);
-            AddStep("remove extra score", () => editor().DeleteItems([copy()]));
-            AddUntilStep("single score left", () => layout().Components.OfType<BmsResultScore>().Count() == 1);
+            AddStep("remove original score", () =>
+            {
+                var first = layout().Components.OfType<BmsResultScore>().First();
+                originalScore = first.ChildrenOfType<GridContainer>().Single(g => g.Name == "Result score");
+                editor().DeleteItems([first]);
+            });
+            AddUntilStep("remaining card takes over live score", () => scoreView() == originalScore);
 
             void drag(Anchor anchor, Vector2 delta)
             {

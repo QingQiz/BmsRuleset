@@ -294,14 +294,14 @@ public partial class TestSceneBmsSongSelectLampHack
         AddStep("hide original press timings", () =>
         {
             popovers = screen.ChildrenOfType<PopoverContainer>().Single();
-            click(visibleColumns().ChildrenOfType<BmsResultTimingFilterButton>().First(b => b.TooltipText.Equals(BmsStrings.ResultTimingPress)));
+            click(screen.ResultLayout.ChildrenOfType<BmsResultTimingFilterButton>().First(b => b.TooltipText.Equals(BmsStrings.ResultTimingPress)));
         });
-        AddUntilStep("saved chart filtered", () => visibleColumns().ChildrenOfType<BmsResultTimingFilter>().Any(f => !f.ShowPresses));
+        AddUntilStep("saved chart filtered", () => screen.ResultLayout.ChildrenOfType<BmsResultTimingFilter>().Any(f => !f.ShowPresses));
         var mania = BmsStrings.ModManiaProfileName;
         selectProfile(mania);
         AddUntilStep("mania replay scores both endpoints", () =>
         {
-            var preview = visibleColumns().ChildrenOfType<BmsResultOverview>().Single().Score;
+            var preview = visibleScore();
             return preview.Mods.Any(m => m is BmsModManiaProfile)
                    && preview.Statistics[HitResult.Perfect] == 3 && preview.HitEvents.Count == 3
                    && preview.GetMaximumAchievableCombo() == 3 && preview.MaxCombo == 3
@@ -310,7 +310,7 @@ public partial class TestSceneBmsSongSelectLampHack
         AddAssert("native components show simulated result", nativeMatchesOverview);
         AddAssert("preview keeps the score label and identifies the simulation in the selector", () =>
         {
-            var preview = visibleColumns();
+            var preview = screen.ResultLayout;
             var headline = preview.ChildrenOfType<GridContainer>().Single(grid => grid.Name == "Result score");
             return headline.ChildrenOfType<BmsResultFittedText>().Single().ChildrenOfType<SpriteText>().Single().Text.Equals(BmsStrings.ResultScore)
                    && preview.ChildrenOfType<BmsResultProfileSelector>().Single().ChildrenOfType<SpriteText>()
@@ -318,7 +318,7 @@ public partial class TestSceneBmsSongSelectLampHack
         });
         AddAssert("preview has its own charts and no comparison", () =>
         {
-            var preview = visibleColumns();
+            var preview = screen.ResultLayout;
             return preview.ChildrenOfType<BmsGaugeHistoryGraph.GaugePath>().Any()
                    && preview.ChildrenOfType<BmsResultTimingFilter>().All(f => f.ShowPresses)
                    && !preview.ChildrenOfType<BmsResultComparisonButton>().Any();
@@ -326,11 +326,11 @@ public partial class TestSceneBmsSongSelectLampHack
         AddAssert("replay button targets saved score", () => screen.BottomPanel.ChildrenOfType<ReplayDownloadButton>().Single().Score.Value?.ID,
             () => Is.EqualTo(saved.ScoreInfo.ID));
         selectProfile(BmsStrings.ModMalodyProfileName);
-        AddUntilStep("Malody preview loaded", () => visibleColumns().ChildrenOfType<BmsResultOverview>().Single().Score.Mods.Any(m => m is BmsModMalodyProfile));
+        AddUntilStep("Malody preview loaded", () => visibleScore().Mods.Any(m => m is BmsModMalodyProfile));
         AddStep("Malody counts hold ticks", () =>
         {
-            var columns = visibleColumns();
-            var preview = columns.ChildrenOfType<BmsResultOverview>().Single().Score;
+            var columns = screen.ResultLayout;
+            var preview = visibleScore();
             Assert.That(preview.Mods.Any(m => m is BmsModHardGauge), Is.False);
             Assert.That(preview.Statistics[HitResult.Perfect], Is.EqualTo(2));
             // Classic processes the release at 5000 ms before the simultaneous tenth tick.
@@ -346,7 +346,7 @@ public partial class TestSceneBmsSongSelectLampHack
         selectProfile(BmsStrings.ModLr2Name);
         AddUntilStep("LR2 reuses original compatible gauge", () =>
         {
-            var preview = visibleColumns().ChildrenOfType<BmsResultOverview>().Single().Score;
+            var preview = visibleScore();
             return preview.Mods.Any(m => m is BmsModLr2)
                    && preview.Mods.Any(m => m is BmsModHardGauge)
                    && preview.GetMaximumAchievableCombo() == 2;
@@ -355,8 +355,8 @@ public partial class TestSceneBmsSongSelectLampHack
         AddUntilStep("original entry restores saved result and filter", savedResultVisible);
         AddAssert("native components restore saved result", nativeMatchesOverview);
         selectProfile(mania);
-        AddUntilStep("restore button available", () => visibleColumns().ChildrenOfType<IconButton>().Any(b => b.TooltipText.Equals(BmsStrings.ResultRestore)));
-        AddStep("restore with cross", () => click(visibleColumns().ChildrenOfType<IconButton>().Single(b => b.TooltipText.Equals(BmsStrings.ResultRestore))));
+        AddUntilStep("restore button available", () => screen.ResultLayout.ChildrenOfType<IconButton>().Any(b => b.TooltipText.Equals(BmsStrings.ResultRestore)));
+        AddStep("restore with cross", () => click(screen.ResultLayout.ChildrenOfType<IconButton>().Single(b => b.TooltipText.Equals(BmsStrings.ResultRestore))));
         AddUntilStep("cross restores saved result and filter", savedResultVisible);
         AddAssert("one unchanged saved score", () =>
             saved.ScoreInfo.Mods.Single() is BmsModHardGauge
@@ -365,12 +365,12 @@ public partial class TestSceneBmsSongSelectLampHack
         selectProfile(mania, exitImmediately: true);
         AddUntilStep("can exit during preview load", () => Stack.CurrentScreen != screen);
 
-        BmsResultColumns visibleColumns() => screen.ChildrenOfType<BmsResultColumns>().Single(c => c.IsPresent);
+        ScoreInfo visibleScore() => screen.ChildrenOfType<BmsResultColumns>().Single(c => c.IsPresent).ChildrenOfType<BmsResultOverview>().Single().Score;
 
         bool nativeMatchesOverview()
         {
-            var score = visibleColumns().ChildrenOfType<BmsResultOverview>().Single().Score;
-            var stars = visibleColumns().ChildrenOfType<BmsResultModDisplay>().Single().ChildrenOfType<StarRatingDisplay>().Single();
+            var score = visibleScore();
+            var stars = screen.ResultLayout.ChildrenOfType<BmsResultModDisplay>().Single().ChildrenOfType<StarRatingDisplay>().Single();
             return combo.ChildrenOfType<OsuSpriteText>().Single().Text.ToString() == $"{score.MaxCombo}x"
                    && screen.ResultLayout.Dependencies.Get<IBindable<StarDifficulty>>().Value == stars.Current.Value
                    && mods.ChildrenOfType<ModDisplay>().Single().Current.Value.SequenceEqual(score.Mods)
@@ -379,8 +379,8 @@ public partial class TestSceneBmsSongSelectLampHack
 
         bool savedResultVisible()
         {
-            var columns = visibleColumns();
-            var score = columns.ChildrenOfType<BmsResultOverview>().Single().Score;
+            var columns = screen.ResultLayout;
+            var score = visibleScore();
             return score.ID == saved.ScoreInfo.ID && score.MaxCombo == 2
                    && columns.ChildrenOfType<BmsResultProfileSelector>().Single().Enabled.Value
                    && columns.ChildrenOfType<BmsResultComparisonButton>().Any()
@@ -395,7 +395,7 @@ public partial class TestSceneBmsSongSelectLampHack
 
         void selectProfile(LocalisableString name, bool exitImmediately = false)
         {
-            AddStep("open profile choices", () => click(visibleColumns().ChildrenOfType<BmsResultProfileSelector>().Single()));
+            AddStep("open profile choices", () => click(screen.ResultLayout.ChildrenOfType<BmsResultProfileSelector>().Single()));
             AddUntilStep($"{name} is available", () => popovers.CurrentPopover?.ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == name.ToString()) == true);
             AddStep($"choose {name}", () =>
             {

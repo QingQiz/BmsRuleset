@@ -122,7 +122,7 @@ internal partial class BmsResultsScreen : ScreenWithBeatmapBackground, IKeyBindi
     {
         ResultLayout.SetScore(score);
         if (ResultLayout.Parent == null)
-            ResultsContent.AddRange([ResultLayout, ResultLayout.Layers]);
+            ResultsContent.Add(ResultLayout);
         ResultLayout.Show();
     }
 

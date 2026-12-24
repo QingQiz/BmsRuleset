@@ -49,11 +49,8 @@ internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisabl
 
     internal BmsResultScene Scene { get; }
 
-    // The views stay in their statistics panels for input and score changes. Their draw nodes
-    // share one stacking order with native widgets, independent of the lifetime of editor handles.
-    internal readonly Container Layers = new() { RelativeSizeAxes = Axes.Both, Depth = -2 };
-    private readonly Dictionary<Drawable, Drawable> proxies = new();
-    private readonly Dictionary<Type, (int Index, Vector2 Position, Vector2 Size, Func<Drawable>? Create)> slots = new();
+    /// <summary>Current grid bounds and content per card type. Only the first custom placement takes the live view.</summary>
+    private readonly Dictionary<Type, (Drawable? View, Vector2 Position, Vector2 Size, Func<Drawable> Create, float Alpha)> slots = new();
 
     [Cached(typeof(IBindable<IScoreInfo>))]
     private readonly Bindable<IScoreInfo> displayedScore = new();
@@ -253,6 +250,8 @@ internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisabl
     internal void LoadLayout()
     {
         FinishIntro();
+        foreach (var card in Components.OfType<BmsResultCard>())
+            card.ReturnView();
 
         // A regular Results lookup falls back to the skin's native solo components. Only an
         // explicit layout for this scene may replace the responsive BMS grid, including an empty one.
@@ -260,16 +259,16 @@ internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisabl
             && layouts.TryGetDrawableInfo(Lookup.Ruleset, out var saved))
         {
             defaults = null;
-            Reload(new SavedLayout(saved) { RelativeSizeAxes = Axes.Both });
+            Reload(new CardContainer(saved) { RelativeSizeAxes = Axes.Both });
             return;
         }
 
         var cards = createDefaults();
-        Reload(new Container { RelativeSizeAxes = Axes.Both, Children = cards });
+        Reload(new CardContainer([]) { RelativeSizeAxes = Axes.Both, Children = cards });
         defaults = cards;
     }
 
-    private sealed partial class SavedLayout(SerialisedDrawableInfo[] saved) : Container
+    private sealed partial class CardContainer(SerialisedDrawableInfo[] saved) : Container
     {
         [BackgroundDependencyLoader]
         private void load(BmsResultLayout layout)
@@ -290,6 +289,15 @@ internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisabl
                     component.Dispose();
                 }
             }
+        }
+
+        public override bool Remove(Drawable drawable, bool disposeImmediately)
+        {
+            // Delete, reorder and undo can all remove a card before the next layout pass.
+            if (drawable is BmsResultCard card)
+                card.ReturnView();
+
+            return base.Remove(drawable, disposeImmediately);
         }
     }
 
@@ -334,122 +342,77 @@ internal sealed partial class BmsResultLayout : SkinnableContainer, ISerialisabl
         public bool UsesFixedAnchor { get; set; }
     }
 
-    protected override void UpdateAfterChildren()
-    {
-        base.UpdateAfterChildren();
-
-        for (var i = 0; i < Components.Count; i++)
-        {
-            if (Components[i] is not BmsResultCard card)
-            {
-                orderView((Drawable)Components[i], i);
-                continue;
-            }
-
-            if (!slots.TryGetValue(card.GetType(), out var slot) || slot.Create == null || slot.Index == i)
-            {
-                card.SetCopy(null);
-                continue;
-            }
-
-            card.Arrange(slot.Position, slot.Size, true);
-            card.SetCopy(slot.Create);
-            orderView(card, i);
-        }
-
-        // Hidden panels may return when restoring a saved score. Only release detached views.
-        foreach (var (view, proxy) in proxies)
-        {
-            if (view.Parent != null)
-                continue;
-
-            Layers.Remove(proxy, true);
-            proxies.Remove(view);
-        }
-    }
-
-    private void orderView(Drawable view, int index)
-    {
-        if (!proxies.TryGetValue(view, out var proxy))
-        {
-            proxies.Add(view, proxy = view.CreateProxy());
-            Layers.Add(proxy);
-        }
-
-        Layers.ChangeChildDepth(proxy, -index);
-    }
-
-    // Each visible panel publishes its current slots before the layout updates. A replay
-    // becoming unavailable must also remove any copies of its old charts.
     internal void BeginFrame()
     {
         if (HasEdits)
             defaults = null;
 
         slots.Clear();
-        // The first placement uses the panel's live view, including any open controls.
+    }
+
+    internal void Arrange(Type type, Drawable view, Func<Drawable> create, CompositeDrawable? column = null, Vector2 position = default, Vector2? size = null)
+    {
+        if (!ComponentsLoaded)
+            return;
+
+        if (!IsCustom)
+        {
+            view.Alpha = 1;
+            slots[type] = (null, ToLocalSpace(view.ToScreenSpace(Vector2.Zero)), view.DrawSize, create, 1);
+            return;
+        }
+
+        // Unplaced views stay hidden in the grid so restoring a card preserves its controls.
+        var card = view.Parent as BmsResultCard;
+        if (card == null)
+            view.Alpha = 0;
+
+        // The course summary and selected stage can both be fading. The outgoing
+        // panel may fill an empty slot, but must not replace the current stage.
+        var source = column ?? card?.GridParent ?? view.Parent!;
+        var panel = source.FindClosestParent<BmsStatisticsPanel>();
+        if (panel?.State.Value == Visibility.Hidden && slots.ContainsKey(type))
+            return;
+
+        var alpha = source.Alpha * (panel?.Alpha ?? 1);
+        slots[type] = (view, ToLocalSpace(source.ToScreenSpace(position)), size ?? source.ChildSize, create, alpha);
+    }
+
+    protected override void Update()
+    {
+        base.Update();
+
         for (var i = 0; i < Components.Count; i++)
         {
-            if (Components[i] is BmsResultCard card)
-                slots.TryAdd(card.GetType(), (i, default, default, null));
+            if (Components[i] is not BmsResultCard card)
+                continue;
+
+            var type = card.GetType();
+
+            if (!slots.TryGetValue(type, out var slot))
+            {
+                card.SetCopy(null);
+                continue;
+            }
+
+            card.Arrange(slot.Position, slot.Size, IsCustom);
+            if (!IsCustom)
+                continue;
+
+            if (slot.View != null)
+            {
+                card.SetView(slot.View, slot.Alpha);
+                slots[type] = slot with { View = null };
+            }
+            else
+                card.SetCopy(slot.Create, slot.Alpha);
         }
     }
 
     internal void UpdatePreview(BmsResultCard card)
     {
-        if (slots.TryGetValue(card.GetType(), out var slot) && slot.Create != null)
-        {
+        if (slots.TryGetValue(card.GetType(), out var slot))
             card.Size = slot.Size;
-            card.SetCopy(slot.Create);
-        }
-        else
-            card.SetCopy(null);
-    }
-
-    internal void Arrange(Type type, Drawable view, Func<Drawable> create, Vector2 slot = default, Vector2? size = null)
-    {
-        if (!ComponentsLoaded)
-            return;
-
-        var index = slots.TryGetValue(type, out var placement) ? placement.Index : -1;
-        var parent = view.Parent!;
-        var custom = IsCustom;
-        // Return overview cards to their grid cells before measuring them. Chart cells
-        // already use automatic sizing when they return to the shared scroll view.
-        if (!custom && view.RelativeSizeAxes == Axes.None)
-        {
-            view.RelativeSizeAxes = Axes.Both;
-            view.Size = view.Scale = Vector2.One;
-            view.Origin = Anchor.TopLeft;
-            view.Position = Vector2.Zero;
-            view.Rotation = 0;
-        }
-
-        var position = ToLocalSpace(custom ? parent.ToScreenSpace(slot) : view.ToScreenSpace(Vector2.Zero));
-        var dimensions = custom ? size ?? parent.ChildSize : view.DrawSize;
-        slots[type] = (index, position, dimensions, create);
-        if (index < 0)
-        {
-            view.Alpha = 0;
-            return;
-        }
-
-        view.Alpha = 1;
-        // The original scroll view must clip its own cells. Only custom chart viewports
-        // and overview cards that have already been proxied need a separate draw order.
-        if (custom || view.HasProxy)
-            orderView(view, index);
-
-        var card = (BmsResultCard)Components[index];
-        card.Arrange(position, dimensions, custom);
-        if (!custom)
-            return;
-
-        view.RelativeSizeAxes = Axes.None;
-        view.Size = card.DrawSize;
-        view.Origin = card.Origin;
-        view.Position = parent.ToLocalSpace(card.ToScreenSpace(card.OriginPosition));
-        view.Scale = card.Scale;
-        view.Rotation = card.Rotation;
+        card.SetCopy(slot.Create);
     }
 }

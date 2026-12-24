@@ -26,6 +26,9 @@ public abstract partial class BmsResultCard : CompositeDrawable, ISerialisableDr
     private Func<Drawable>? copySource;
     private BmsResultLayout? previewLayout;
 
+    /// <summary>Original grid cell while this placement hosts its live controls.</summary>
+    internal Container? GridParent { get; private set; }
+
     // The editor changes the viewport aspect ratio. Only the displacement from the live grid
     // and the resize factor belong in the skin, never the dimensions of the editor preview.
     // A manually pinned card keeps its offset from the chosen viewport anchor as the grid reflows.
@@ -78,18 +81,57 @@ public abstract partial class BmsResultCard : CompositeDrawable, ISerialisableDr
         previewLayout?.UpdatePreview(this);
     }
 
-    internal void SetCopy(Func<Drawable>? create)
+    internal void ReturnView()
     {
-        if (ReferenceEquals(copySource, create))
+        if (GridParent == null)
             return;
 
-        copySource = create;
-        if (create != null)
-            InternalChild = create();
-        else if (previewLayout != null)
-            showLabel(previewLayout.Scene);
+        // Switching profiles hides the original panel for reuse. A replaced score's
+        // panel, on the other hand, has already left the screen and may be disposing.
+        if (GridParent.FindClosestParent<BmsResultsScreen>() != null)
+        {
+            var view = InternalChild;
+            RemoveInternal(view, false);
+            view.Alpha = 0;
+            GridParent.Add(view);
+        }
         else
             ClearInternal();
+
+        GridParent = null;
+    }
+
+    internal void SetView(Drawable view, float alpha)
+    {
+        if (view.Parent != this)
+        {
+            ReturnView();
+            copySource = null;
+            GridParent = (Container)view.Parent!;
+            GridParent.Remove(view, false);
+            InternalChild = view;
+        }
+
+        view.Alpha = alpha;
+    }
+
+    internal void SetCopy(Func<Drawable>? create, float alpha = 1)
+    {
+        ReturnView();
+        if (!ReferenceEquals(copySource, create))
+        {
+            copySource = create;
+
+            if (create != null)
+                InternalChild = create();
+            else if (previewLayout != null)
+                showLabel(previewLayout.Scene);
+            else
+                ClearInternal();
+        }
+
+        if (create != null)
+            InternalChild.Alpha = alpha;
     }
 
     // A score without a replay has no charts to render in the toolbox.

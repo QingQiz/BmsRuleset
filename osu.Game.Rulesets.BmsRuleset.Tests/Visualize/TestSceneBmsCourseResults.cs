@@ -268,11 +268,15 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
         BmsResultLayout layout = null!;
         SkinManager skins = null!;
         var session = createAbortedSession();
+        session.Stages[0].Score!.HitEvents = [new HitEvent(-8, 1, HitResult.Perfect, new BmsNote { StartTime = 1000 }, null, null)];
+        session.Stages[1].Score!.HitEvents = [new HitEvent(24, 1, HitResult.Good, new BmsNote { StartTime = 1000 }, null, null)];
         var headerPosition = Vector2.Zero;
         IScoreInfo summary = null!;
         IScoreInfo displayedScore() => layout.Dependencies.Get<IBindable<IScoreInfo>>().Value;
         bool copyShows(IScoreInfo score) => layout.Components.OfType<BmsResultScore>().Last().ChildrenOfType<OsuSpriteText>()
             .Any(t => t.Text.Equals(BmsStrings.ResultPercentage(score.Accuracy)));
+        bool scatterShows(int hits) => layout.ChildrenOfType<BmsHitScatterStatistic>().SingleOrDefault()?
+            .ChildrenOfType<OsuSpriteText>().Any(t => t.Text.Equals(BmsStrings.HitCount(hits))) == true;
 
         AddStep("open course with customised solo layout", () =>
         {
@@ -301,16 +305,16 @@ public partial class TestSceneBmsCourseResults : ScreenTestScene
             Assert.That(Vector2.Distance(offset, new Vector2(10, 4)), Is.LessThan(0.01f));
             layout.Reload();
         });
-        AddUntilStep("custom course layout restored", () => layout.IsCustom && copyShows(summary)
+        AddUntilStep("custom course layout restored", () => layout.IsCustom && copyShows(summary) && scatterShows(2)
             && layout.Components.OfType<BmsResultHeader>().Single().Position == headerPosition);
         AddStep("select a stage", () => clickCourseStage("Course stage 1 result"));
         AddUntilStep("stage displayed in same layout", () => screen.SelectedScore.Value == session.Stages[0].Score
             && ReferenceEquals(displayedScore(), session.Stages[0].Score)
-            && copyShows(session.Stages[0].Score!)
+            && copyShows(session.Stages[0].Score!) && scatterShows(1)
             && layout.Components.OfType<BmsResultHeader>().Single().Position == headerPosition);
         AddStep("return to course summary", () => clickCourseStage("Course stage 1 result"));
         AddUntilStep("skin displays summary again", () => screen.SelectedScore.Value == null && ReferenceEquals(displayedScore(), summary)
-            && copyShows(summary));
+            && copyShows(summary) && scatterShows(2));
         AddStep("reset course only", () =>
         {
             var skin = skins.CurrentSkin.Value;

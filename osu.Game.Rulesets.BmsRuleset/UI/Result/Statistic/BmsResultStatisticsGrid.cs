@@ -144,22 +144,23 @@ internal partial class BmsResultStatisticsGrid : CompositeDrawable
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
             Child = Cell = new StatisticCell(column, title, graph);
-            createCopy = createViewport;
+            createCopy = createCopyViewport;
         }
 
         internal void SetData(BmsResultStatisticsData data)
         {
             Cell.Graph.SetData(data);
-            createCopy = createViewport;
+            createCopy = createCopyViewport;
         }
 
         // A new factory invalidates existing previews when a late replay fills the original graph.
-        private Drawable createViewport()
+        private Drawable createCopyViewport() => createViewport(new StatisticCell(column, title, Cell.Graph.CreateCopy()));
+
+        private OsuScrollContainer createViewport(StatisticCell cell)
         {
-            var cell = new StatisticCell(column, title, Cell.Graph.CreateCopy());
-            var copy = new OsuScrollContainer { RelativeSizeAxes = Axes.Both, Masking = true, Child = cell };
-            copy.OnUpdate += v => cell.FitSummaryToHeight(v.DrawHeight, column.plotScale);
-            return copy;
+            var scroll = new OsuScrollContainer { RelativeSizeAxes = Axes.Both, Masking = true, Child = cell };
+            scroll.OnUpdate += v => cell.FitSummaryToHeight(v.DrawHeight, column.plotScale);
+            return scroll;
         }
 
         internal void Arrange(Vector2 topLeft, Vector2 size, float scale)
@@ -169,18 +170,17 @@ internal partial class BmsResultStatisticsGrid : CompositeDrawable
                 if (viewport == null)
                 {
                     Remove(Cell, false);
-                    column.AddInternal(viewport = new OsuScrollContainer { Masking = true, Child = Cell });
+                    Add(viewport = createViewport(Cell));
                 }
 
-                column.layout.Arrange(cardType, viewport, createCopy, topLeft, size);
-                Cell.FitSummaryToHeight(viewport.DrawHeight, scale);
+                column.layout.Arrange(cardType, viewport, createCopy, column, topLeft, size);
                 return;
             }
 
             if (viewport != null)
             {
                 viewport.Remove(Cell, false);
-                column.RemoveInternal(viewport, true);
+                Remove(viewport, true);
                 viewport = null;
                 Add(Cell);
             }

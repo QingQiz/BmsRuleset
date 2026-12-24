@@ -585,12 +585,10 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
 
     internal static bool ChartsUseExpectedRows(Drawable screen)
     {
-        var grid = screen.ChildrenOfType<BmsResultStatisticsGrid>().Single(drawable => drawable.IsPresent
-                                                                                       && drawable.FindClosestParent<BmsStatisticsPanel>()!.State.Value == Visibility.Visible);
-        var gauge = grid.ChildrenOfType<BmsGaugeHistoryGraph>().Single().ScreenSpaceDrawQuad.AABBFloat;
-        var timeline = grid.ChildrenOfType<BmsTimelineStatistic>().Single().ScreenSpaceDrawQuad.AABBFloat;
-        var scatter = grid.ChildrenOfType<BmsHitScatterStatistic>().Single().ScreenSpaceDrawQuad.AABBFloat;
-        var offset = grid.ChildrenOfType<BmsHitOffsetStatistic>().Single().ScreenSpaceDrawQuad.AABBFloat;
+        var gauge = screen.ChildrenOfType<BmsGaugeHistoryGraph>().Single().ScreenSpaceDrawQuad.AABBFloat;
+        var timeline = screen.ChildrenOfType<BmsTimelineStatistic>().Single().ScreenSpaceDrawQuad.AABBFloat;
+        var scatter = screen.ChildrenOfType<BmsHitScatterStatistic>().Single().ScreenSpaceDrawQuad.AABBFloat;
+        var offset = screen.ChildrenOfType<BmsHitOffsetStatistic>().Single().ScreenSpaceDrawQuad.AABBFloat;
 
         return Math.Abs(gauge.Top - timeline.Top) < 1 && gauge.Right < timeline.Left
                                                       && scatter.Top > Math.Max(gauge.Bottom, timeline.Bottom) && offset.Top > scatter.Bottom
@@ -749,9 +747,10 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             () => Is.EqualTo(4));
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void TestOverviewWithoutReplay(bool empty)
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public void TestOverviewWithoutReplay(bool empty, bool custom)
     {
         BmsResultsScreen screen = null!;
         AddStep("load result without replay events", () =>
@@ -769,9 +768,24 @@ public partial class TestSceneBmsResultScreenStatistics : OsuManualInputManagerT
             Child = stack;
             stack.Push(screen = new BmsResultsScreen(score));
         });
+
+        if (custom)
+        {
+            AddUntilStep("layout loaded", () => screen.ResultLayout.ComponentsLoaded);
+            AddStep("duplicate gauge", () => screen.ResultLayout.Add(new BmsResultGauge { X = 20 }));
+            AddUntilStep("both gauges fade with unavailable statistics", () =>
+            {
+                var grid = screen.ChildrenOfType<BmsResultStatisticsGrid>().SingleOrDefault();
+                var gauges = screen.ResultLayout.ChildrenOfType<BmsGaugeHistoryGraph>().ToArray();
+                return grid is { Alpha: > 0 and < 1 } && gauges.Length == 2
+                                      && gauges.All(g => g.FindClosestParent<OsuScrollContainer>()!.Alpha == grid.Alpha);
+            });
+        }
+
         AddUntilStep("summary visible without replay", () => screen.ChildrenOfType<BmsResultJudgementRow>().Count() == 6);
         AddUntilStep("statistics replaced with replay prompt", () => screen.ChildrenOfType<BmsStatisticsPanel>().Single()
             .ChildrenOfType<ReplayDownloadButton>().Any());
+        AddAssert("no stale gauges", () => !screen.ChildrenOfType<BmsGaugeHistoryGraph>().Any());
         AddAssert("simulation requires a replay", () =>
         {
             var selector = screen.ChildrenOfType<BmsResultProfileSelector>().Single();
